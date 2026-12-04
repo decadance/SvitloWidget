@@ -7,10 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -75,7 +77,34 @@ class Widget : AppWidgetProvider() {
         fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, prefs: Prefs = Prefs(ctx), feed: Feed? = Store.load(ctx)) {
             val place = prefs.placeForWidget(widgetId)
             val region = feed?.region(place?.region)
-            mgr.updateAppWidget(widgetId, build(ctx, place, mgr.getAppWidgetOptions(widgetId), region = region, clickCode = widgetId, prefs = prefs))
+            val options = mgr.getAppWidgetOptions(widgetId)
+            val sizes = exactSizes(options)
+            val views = if (Build.VERSION.SDK_INT < 31 || sizes.isEmpty()) {
+                build(ctx, place, options, region = region, clickCode = widgetId, prefs = prefs)
+            } else {
+                // Android 12+: one layout per size the launcher really uses, so it never has to guess between
+                // the portrait and landscape bounds (some launchers report a max height taller than the widget).
+                val now = LocalDateTime.now(KYIV)
+                val elapsed = SystemClock.elapsedRealtime()
+                RemoteViews(sizes.associateWith { size ->
+                    val opts = Bundle().apply {
+                        putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
+                        putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
+                    }
+                    build(ctx, place, opts, now, region, elapsed, widgetId, prefs)
+                })
+            }
+            mgr.updateAppWidget(widgetId, views)
+        }
+
+        /** Sizes (dp) the launcher reports for this widget on Android 12+, at most a few distinct ones. */
+        private fun exactSizes(options: Bundle?): List<SizeF> {
+            if (Build.VERSION.SDK_INT < 31 || options == null) return emptyList()
+            @Suppress("DEPRECATION")
+            val list = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
+            return list.filter { it.width > 0 && it.height > 0 }
+                .distinctBy { it.width.toInt() to it.height.toInt() }
+                .take(4)
         }
 
         fun updateAll(ctx: Context) {
@@ -110,9 +139,13 @@ class Widget : AppWidgetProvider() {
             val widthDp = if (minW > 0) minW else 340
             val heightDp = if (maxH > 0) maxH else 260
 
+            fun dayLine(res: Int, day: DaySlots): String {
+                val base = ctx.getString(res, Notifier.describe(ctx, day))
+                return if (day.off.any { it }) ctx.getString(R.string.with_power_total, base, powerTotal(ctx, day)) else base
+            }
             val lines = buildList {
-                snap.today?.let { add(ctx.getString(R.string.intervals_today, Notifier.describe(ctx, it))) }
-                snap.tomorrow?.let { add(ctx.getString(R.string.intervals_tomorrow, Notifier.describe(ctx, it))) }
+                snap.today?.let { add(dayLine(R.string.intervals_today, it)) }
+                snap.tomorrow?.let { add(dayLine(R.string.intervals_tomorrow, it)) }
             }
             val rows = if (configured) upcomingRows(ctx, snap, now) else emptyList()
             // Narrow widgets wrap the interval text and the emergency banner; count the lines they really take.
@@ -296,6 +329,9 @@ class Widget : AppWidgetProvider() {
             return rows
         }
 
+        /** Hours with power by the schedule, e.g. "13 h 30 min". */
+        fun powerTotal(ctx: Context, day: DaySlots): String = duration(ctx, day.off.count { !it } * 30 * 60_000L)
+
         private fun duration(ctx: Context, ms: Long): String {
             val m = (ms / 60_000).toInt()
             return when {
@@ -371,23 +407,27 @@ object WidgetFit {
         val room = top - pill - alertH - TIMELINE_MARGIN
         if (room < Timeline.heightDp(1, false)) return Fit(1, false, false, 0, timeline = false).header()
 
-        val full = Timeline.heightDp(2, true)
-        val listSpace = room - full - LIST_MARGINS - listTitle
-        val listRows = minOf(listCount, (listSpace / row).toInt().coerceAtLeast(0))
-        if (listCount > 0 && listRows >= minOf(listCount, 2)) {
-            // Space left after the list goes, in turn, to thicker bars, roomier rows and a bigger status.
-            var left = listSpace - listRows * row
-            val bar = (Timeline.BAR_DP + left / 2).coerceAtMost(MAX_BAR)
-            left -= (bar - Timeline.BAR_DP) * 2
-            val extra = (left / listRows).coerceIn(0f, MAX_ROW_EXTRA)
-            left -= extra * listRows
-            val hero = left >= HERO_EXTRA * fs
-            return Fit(2, true, true, 0, list = listRows, barDp = bar, rowExtra = extra, hero = hero).header()
-        }
-
         fun linesH(n: Int) = if (n == 0) 0f else LINES_MARGIN + lineCounts.take(n).sum() * line
         val all = lineCounts.size
         val today = minOf(all, 1)
+
+        val full = Timeline.heightDp(2, true)
+        // With the list, the interval lines stay above it while they fit; tomorrow's goes first.
+        for (n in listOf(all, today, 0).distinct()) {
+            val listSpace = room - full - LIST_MARGINS - listTitle - linesH(n)
+            val listRows = minOf(listCount, (listSpace / row).toInt().coerceAtLeast(0))
+            if (listCount > 0 && listRows >= minOf(listCount, 2)) {
+                // Space left after the list goes, in turn, to thicker bars, roomier rows and a bigger status.
+                var left = listSpace - listRows * row
+                val bar = (Timeline.BAR_DP + left / 2).coerceAtMost(MAX_BAR)
+                left -= (bar - Timeline.BAR_DP) * 2
+                val extra = (left / listRows).coerceIn(0f, MAX_ROW_EXTRA)
+                left -= extra * listRows
+                val hero = left >= HERO_EXTRA * fs
+                return Fit(2, true, true, n, list = listRows, barDp = bar, rowExtra = extra, hero = hero).header()
+            }
+        }
+
         val candidates = listOf(
             Fit(2, true, true, all),
             Fit(2, true, false, all),

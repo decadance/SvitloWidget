@@ -92,12 +92,28 @@ class WidgetFitTest {
     @Test fun tallWidgetShowsUpcomingOutagesInsteadOfEmptySpace() {
         val tall = measure(withTomorrow(odesa), 420)
         assertTrue("list rows: ${tall.listRows}", tall.listRows >= 3)
-        assertEquals(0, tall.lines)
+        // The interval lines stay above the list when there's room.
+        assertTrue("lines: ${tall.lines}", tall.lines >= 1)
         // Whatever is left after the list makes the bars thicker, not blank space.
         val huge = WidgetFit.choose(600, 340, 1f, listOf(1, 1), 0, 4)
         assertEquals(4, huge.list)
         assertEquals(26f, huge.barDp)
         assertTrue(huge.hero)
+    }
+
+    @Test fun powerTotalFollowsTheIntervals() {
+        val day = odesa.days("2.1").first { it.date == morning.toLocalDate() }
+        val total = Widget.powerTotal(ctx, day)
+        assertEquals("13 год", total)
+        for (h in listOf(205, 460)) {
+            val root = Widget.build(ctx, Place(1, "", odesa.id, "2.1"), Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 340)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
+            }, morning, odesa).apply(ctx, FrameLayout(ctx))
+            val text = root.findViewById<TextView>(R.id.intervals)
+            assertEquals("h=$h", View.VISIBLE, text.visibility)
+            assertTrue("h=$h: ${text.text}", text.text.endsWith(" · світло 13 год"))
+        }
     }
 
     @Test fun shortWidgetDropsTimelineThenPill() {

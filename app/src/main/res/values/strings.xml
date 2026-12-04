@@ -114,4 +114,5 @@
     <string name="next_on_at">Back at %1$s</string>
     <string name="next_off_at_tomorrow">Off tomorrow at %1$s</string>
     <string name="next_on_at_tomorrow">Back tomorrow at %1$s</string>
+    <string name="with_power_total">%1$s · power %2$s</string>
 </resources>

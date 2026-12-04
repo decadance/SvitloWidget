@@ -114,4 +114,5 @@
     <string name="next_on_at">Увімкнуть о %1$s</string>
     <string name="next_off_at_tomorrow">Вимкнуть завтра о %1$s</string>
     <string name="next_on_at_tomorrow">Увімкнуть завтра о %1$s</string>
+    <string name="with_power_total">%1$s · світло %2$s</string>
 </resources>
