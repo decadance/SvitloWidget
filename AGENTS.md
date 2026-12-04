@@ -207,3 +207,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.1.3 | 5 | Code-review fixes: false "new schedule", DST countdown, no-schedule text |
 | 1.2.0 | 6 | Layouts for any widget size, app language kept in background |
 | 1.2.1 | 7 | Android optimizations: R8 shrinking (~3x smaller APK), lazy timeline bitmaps, faster parser, reliability fixes |
+| 1.2.2 | 8 | Power hours per day in the interval lines, interval lines kept on tall widgets, per-size layouts on Android 12+ (Samsung clipping) |
