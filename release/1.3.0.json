@@ -1,0 +1,4 @@
+{
+  "uk": "Новий блок «Фактичний стан»: оберіть на мапі СвітлоБот біля дому, і віджет поруч із графіком показуватиме, чи світло є насправді. Якщо факт розходиться з графіком, віджет це підсвітить.",
+  "en": "New “Actual state” section: pick a SvitloBot near your home on the map, and the widget shows whether the power is really on next to the schedule. If they differ, the widget highlights it."
+}

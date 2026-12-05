@@ -41,6 +41,8 @@ app/src/main/java/app/svitlograf/
   AppLanguage.kt                In-app language + Context.localized() for background code
   MainActivity.kt               Settings screen: addresses, region/group chips, notifications, language, updates card
   WidgetConfigActivity.kt       Pick which address a widget shows
+  Svitlobot.kt                  Actual power state from a public SvitloBot Telegram channel (t.me/s/ parser, group match)
+  MapActivity.kt                SvitloBot map in a WebView; catches the tapped t.me channel link
 app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
 app/src/play/                   Installer.kt stub (no self-updates)
 app/src/main/res/layout/        widget.xml, widget_row.xml, activity_*.xml, item_*.xml
@@ -75,6 +77,8 @@ keystore.properties.example     Template for local signing config
 - The timeline is drawn as ALPHA_8 mask bitmaps (`Timeline.kt`) and tinted with theme colours, so light/dark and Material You work without redrawing.
 - `WidgetFit.choose(heightDp, widthDp, fontScale, lineCounts, alertLines, listCount)` picks the layout for the current size: mini (status + next switch time), pill-only, medium (bars + intervals), tall (bars + "Upcoming outages" list, thicker bars, bigger status). Narrow widths use a shorter countdown label and hide refresh/badge. Wrapped text lines are measured with `StaticLayout` so nothing gets clipped at large font scales.
 - Size comes from `OPTION_APPWIDGET_MIN_WIDTH` / `OPTION_APPWIDGET_MAX_HEIGHT`.
+
+**SvitloBot (actual state, 1.3.0).** Each address may have `channel` (a public SvitloBot Telegram channel). SvitloBot closed its map API to third-party apps on 2026-12-01 (svitlobot.in.ua/api), so `Svitlobot.kt` reads Telegram's public web preview `https://t.me/s/<channel>` (~20 latest posts) during every sync, one request per distinct channel. It parses "🔴/🟢 HH:MM Світло зникло/з'явилося" posts (time in the text is Kyiv time; the `<time datetime>` is UTC) and the daily "Розклад: на сьогодні, DD.MM.YYYY" post, whose intervals are compared with every group in the feed to find the channel's region/group (`matches`/`pick`). State is stored in prefs `sb_<channel>`; the widget shows "· факт: є 2 год" next to the status and turns it red with ⚠ when it differs from the schedule; older than 1 h → "факт: ?". The channel is picked in `MapActivity` (svitlobot.in.ua/map in a WebView, the t.me link tap is intercepted), by pasting a link, or via Android Share from Telegram (`ACTION_SEND` on MainActivity). Test fixture: `src/test/resources/svitlobot_channel.html` (real markup). If Telegram changes the preview markup, `parsePosts` breaks first. `-Pproto` on a debug build installs `app.svitlograf.proto` next to the real app for trying prototypes on the owner's phone (wireless adb).
 
 **Language.** On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so every background entry point must use `context.localized()` (this was the 1.2.0 bug: the widget switched to the system language after a resize).
 
@@ -208,3 +212,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.2.0 | 6 | Layouts for any widget size, app language kept in background |
 | 1.2.1 | 7 | Android optimizations: R8 shrinking (~3x smaller APK), lazy timeline bitmaps, faster parser, reliability fixes |
 | 1.2.2 | 8 | Power hours per day in the interval lines, interval lines kept on tall widgets, per-size layouts on Android 12+ (Samsung clipping) |
+| 1.3.0 | 9 | Actual power state from a SvitloBot channel (map picker, link, share from Telegram), shown next to the schedule on the widget |
