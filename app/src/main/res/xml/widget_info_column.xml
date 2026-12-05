@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preset: WidgetColumn, 1×2. Same widget as widget_info.xml, with its own default size and look (Widget.kt). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="40dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="1"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:configure="app.svitlograf.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:initialLayout="@layout/widget_c12b"
+    android:previewLayout="@layout/widget_preview_column"
+    android:description="@string/preset_column_desc"
+    android:widgetCategory="home_screen|keyguard" />

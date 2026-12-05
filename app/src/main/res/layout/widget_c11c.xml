@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1×1 "Time": the time of the next change, large, under a small "until" and the state icon. Centred so it reads at one cell wide. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center" android:orientation="vertical" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+<ImageView android:id="@+id/icon" android:layout_width="22dp" android:layout_height="22dp" android:importantForAccessibility="no" />
+<TextView android:id="@+id/verb" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxLines="1" android:includeFontPadding="false" android:textColor="@color/power_on_on_container" android:textSize="12sp" android:fontFamily="google-sans" android:textFontWeight="500" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp"/>
+<TextView android:id="@+id/at" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center" android:maxLines="1" android:includeFontPadding="false" android:textColor="@color/power_on_on_container" android:textSize="28sp" android:fontFamily="google-sans" android:textFontWeight="500" android:fontFeatureSettings="tnum" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="28sp" android:autoSizeStepGranularity="1sp"/>
+</LinearLayout>

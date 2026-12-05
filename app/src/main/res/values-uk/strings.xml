@@ -91,6 +91,11 @@
     <string name="section_reminders">Нагадування</string>
     <string name="widget_config_title">Яку адресу показувати у віджеті?</string>
     <string name="widget_config_new">Нова адреса</string>
+    <string name="widget_style_title">Вигляд віджета</string>
+    <string name="widget_style_hint">Оберіть вигляд для кожного розміру або залиште той, що в застосунку в розділі «Вигляд віджета». Віджет перемкнеться, коли ви зміните його розмір; змінити потім: утримуйте віджет → Налаштування.</string>
+    <string name="widget_style_now">%1$s · зараз</string>
+    <string name="widget_style_app">Як у застосунку\n(%1$s)</string>
+    <string name="widget_done">Готово</string>
     <string name="allow_exact">Дозволити точні нагадування</string>
     <string name="ch_updates">Оновлення застосунку</string>
     <string name="notif_update_title">Доступний Світлограф %1$s</string>
@@ -165,4 +170,111 @@
     <string name="debug_chip_on">Чип у рядку стану: дозволено</string>
     <string name="debug_chip_off">Чип у рядку стану: вимкнено в налаштуваннях</string>
     <string name="debug_no_exact">Точні будильники заборонені: фази можуть мінятися із запізненням</string>
+    <string name="retry">Повторити</string>
+    <string name="c_off_short">Вимкнуть</string>
+    <string name="c_on_short">Увімкнуть</string>
+    <string name="c_off_two">Вимкнуть\nо %1$s</string>
+    <string name="c_on_two">Увімкнуть\nо %1$s</string>
+    <string name="c_until">до %1$s</string>
+    <string name="c_until_tomorrow">до завтра %1$s</string>
+    <string name="section_looks">Вигляд віджета</string>
+    <string name="looks_hint">Гортайте або торкніться розміру, щоб побачити його вигляд. Віджет перемкнеться, коли ви зміните його розмір на робочому столі.</string>
+    <string-array name="looks_11">
+        <item>Фігура</item>
+        <item>Кільце</item>
+        <item>Час</item>
+    </string-array>
+    <string-array name="looks_21">
+        <item>Статус</item>
+        <item>Відлік</item>
+        <item>Пігулка</item>
+    </string-array>
+    <string-array name="looks_12">
+        <item>Доба</item>
+        <item>Стовпчик</item>
+    </string-array>
+    <string-array name="looks_22">
+        <item>Циферблат</item>
+        <item>Відлік</item>
+        <item>Два дні</item>
+    </string-array>
+    <string-array name="looks_41">
+        <item>Смуга</item>
+        <item>Без фону</item>
+        <item>Класичний</item>
+    </string-array>
+    <string-array name="looks_42">
+        <item>Відлік</item>
+        <item>Циферблат</item>
+        <item>Класичний</item>
+    </string-array>
+    <string-array name="looks_43">
+        <item>Великий відлік</item>
+        <item>Пігулка</item>
+    </string-array>
+    <!-- Widget picker presets -->
+    <string name="preset_countdown">Відлік</string>
+    <string name="preset_countdown_desc">Великий відлік до наступного вимкнення чи увімкнення</string>
+    <string name="preset_dial">Циферблат</string>
+    <string name="preset_dial_desc">Доба циферблатом і час наступної зміни</string>
+    <string name="preset_shape">Фігура</string>
+    <string name="preset_shape_desc">Стан світла одним поглядом і відлік</string>
+    <string name="preset_ring">Кільце</string>
+    <string name="preset_ring_desc">Кільце, що заповнюється до наступної зміни</string>
+    <string name="preset_pill">Пігулка</string>
+    <string name="preset_pill_desc">Стан світла і відлік в одній кольоровій пігулці</string>
+    <string name="preset_column">Стовпчик</string>
+    <string name="preset_column_desc">Високий стовпчик із відліком до наступної зміни</string>
+    <string name="preset_bar">Смуга</string>
+    <string name="preset_bar_desc">Доба однією смугою і відлік</string>
+    <string name="preset_glance">Без фону</string>
+    <string name="preset_glance_desc">Лише значок і текст просто на шпалерах</string>
+    <!-- Sample content for the widget picker's fallback previews (widget_preview_*.xml) -->
+    <string name="preview_off_at">Вимкнуть о 16:00</string>
+    <string name="preview_off_two">Вимкнуть
+о 16:00</string>
+    <string name="preview_until">до 16:00</string>
+    <string name="preview_subtitle">Черга 3.1 · оновлено 13:15</string>
+    <string name="preview_today">Сьогодні: 16:00–20:30 · світло 19 год 30 хв</string>
+    <string name="preview_today_label">Сьогодні</string>
+    <string name="preview_pill">Вимкнуть о 16:00 · через 2:45:00</string>
+    <string name="preview_next">Сьогодні  16:00–20:30</string>
+    <string name="preview_next_len">4 год 30 хв</string>
+    <!-- One line per look, in the order of looks_<size> -->
+    <string-array name="looks_11_desc">
+        <item>@string/preset_shape_desc</item>
+        <item>@string/preset_ring_desc</item>
+        <item>Час наступної зміни на кольоровій плитці</item>
+    </string-array>
+    <string-array name="looks_21_desc">
+        <item>Стан світла і відлік до наступної зміни</item>
+        <item>Великий відлік і доба смугою</item>
+        <item>@string/preset_pill_desc</item>
+    </string-array>
+    <string-array name="looks_12_desc">
+        <item>Доба вертикальною смугою і відлік</item>
+        <item>@string/preset_column_desc</item>
+    </string-array>
+    <string-array name="looks_22_desc">
+        <item>@string/preset_dial_desc</item>
+        <item>@string/preset_countdown_desc</item>
+        <item>Сьогодні й завтра двома смугами</item>
+    </string-array>
+    <string-array name="looks_41_desc">
+        <item>@string/preset_bar_desc</item>
+        <item>@string/preset_glance_desc</item>
+        <item>Класичний віджет: стан, відлік і графік</item>
+    </string-array>
+    <string-array name="looks_42_desc">
+        <item>Великий відлік і доба смугою</item>
+        <item>Доба кільцем, стан і відлік</item>
+        <item>Класичний віджет: стан, відлік і графік</item>
+    </string-array>
+    <string-array name="looks_43_desc">
+        <item>Класичний віджет із великим відліком</item>
+        <item>Класичний віджет із відліком у пігулці</item>
+    </string-array>
+    <string name="looks_add">Додати на робочий стіл</string>
+    <string name="c_until_word">до</string>
+    <string name="c_until_word_tomorrow">до завтра</string>
 </resources>

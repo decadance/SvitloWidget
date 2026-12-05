@@ -40,7 +40,8 @@ class WidgetFitTest {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, wDp)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, hDp)
         }
-        val root = Widget.build(ctx, Place(1, "", region.id, "2.1"), opts, now, region, SystemClock.elapsedRealtime())
+        // No compact look (-1): the classic layout, which Android 8–11 shows at every size and 12+ at 4×3 and up.
+        val root = Widget.build(ctx, Place(1, "", region.id, "2.1"), opts, now, region, SystemClock.elapsedRealtime(), style = { -1 })
             .apply(ctx, FrameLayout(ctx)) as ViewGroup
         val d = ctx.resources.displayMetrics.density
         root.measure(

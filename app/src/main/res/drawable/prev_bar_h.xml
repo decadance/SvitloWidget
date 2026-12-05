@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static sample for the widget picker's fallback preview (generated; see widget_preview_*.xml). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="300dp" android:height="16dp" android:viewportWidth="300" android:viewportHeight="16">
+    <path android:pathData="M5,3 H157.62 A5,5 0 0 1 162.62,8 V8 A5,5 0 0 1 157.62,13 H5 A5,5 0 0 1 0,8 V8 A5,5 0 0 1 5,3 Z" android:fillColor="@color/power_on" android:fillAlpha="0.4" />
+    <path android:pathData="M173.62,3 H194 A5,5 0 0 1 199,8 V8 A5,5 0 0 1 194,13 H173.62 A5,5 0 0 1 168.62,8 V8 A5,5 0 0 1 173.62,3 Z" android:fillColor="@color/power_on" />
+    <path android:pathData="M206,3 H250.25 A5,5 0 0 1 255.25,8 V8 A5,5 0 0 1 250.25,13 H206 A5,5 0 0 1 201,8 V8 A5,5 0 0 1 206,3 Z" android:fillColor="@color/power_off" />
+    <path android:pathData="M262.25,3 H295 A5,5 0 0 1 300,8 V8 A5,5 0 0 1 295,13 H262.25 A5,5 0 0 1 257.25,8 V8 A5,5 0 0 1 262.25,3 Z" android:fillColor="@color/power_on" />
+    <path android:pathData="M165.62,0 H165.62 A1.5,1.5 0 0 1 167.12,1.5 V14.5 A1.5,1.5 0 0 1 165.62,16 H165.62 A1.5,1.5 0 0 1 164.12,14.5 V1.5 A1.5,1.5 0 0 1 165.62,0 Z" android:fillColor="@color/w_on_surface" />
+</vector>

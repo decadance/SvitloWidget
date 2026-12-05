@@ -38,18 +38,20 @@ app/src/main/java/app/svitlograf/
   Live.kt                       Live countdown: ongoing ProgressStyle notification before/during an outage (Android 16 promoted chip)
   Shortcuts.kt                  Dynamic launcher shortcuts: addresses with state-coloured bolts, refresh, SvitloBot map
   Previews.kt                   Generated widget previews (picker on Android 15+, "Add widget?" dialog)
-  Widget.kt                     AppWidgetProvider, RemoteViews build, WidgetFit (layout chooser per size)
+  Widget.kt                     AppWidgetProvider + preset subclasses (WidgetCountdown, WidgetDial, …), RemoteViews build, WidgetFit
+  Compact.kt                    Widget looks per size bucket (1×1 … 4×2) on Android 12+: Bucket enum, layout choice, masks
   Timeline.kt                   Draws today/tomorrow bars as ALPHA_8 bitmaps tinted by theme colours
   Updates.kt                    Self-update client: latest.json, download, size + SHA-256 check
   AppLanguage.kt                In-app language + Context.localized() for background code
   MainActivity.kt               Settings screen: addresses, region/group chips, notifications, language, updates card
-  WidgetConfigActivity.kt       Pick which address a widget shows
+  WidgetConfigActivity.kt       Pick which address a widget shows and its own look per size
   Svitlobot.kt                  Actual power state from a public SvitloBot Telegram channel (t.me/s/ parser, group match)
   MapActivity.kt                SvitloBot map in a WebView; catches the tapped t.me channel link
 app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
 app/src/play/                   Installer.kt stub (no self-updates)
-app/src/main/res/layout/        widget.xml, widget_row.xml, activity_*.xml, item_*.xml
-app/src/main/res/xml/           widget_info.xml (min resize 180×80 dp), locales_config.xml
+app/src/main/res/layout/        widget.xml (classic), widget_hero.xml, widget_c<size><a|b|c>.xml (compact looks),
+                                widget_preview_<preset>.xml (static picker previews), widget_row.xml, activity_*.xml, item_*.xml
+app/src/main/res/xml/           widget_info.xml (base widget), widget_info_<preset>.xml (picker presets), locales_config.xml
 app/src/test/                   Robolectric tests + resources/sample.json (real feed snapshot)
 release/<version>.json          Update notes {"uk": "...", "en": "..."} for each version
 scripts/publish-update.sh       Publishes a signed GitHub-flavor APK to the update server
@@ -83,6 +85,8 @@ keystore.properties.example     Template for local signing config
 
 **SvitloBot (actual state, 1.3.0).** Each address may have `channel` (a public SvitloBot Telegram channel). SvitloBot closed its map API to third-party apps on 2026-12-01 (svitlobot.in.ua/api), so `Svitlobot.kt` reads Telegram's public web preview `https://t.me/s/<channel>` (~20 latest posts) during every sync, one request per distinct channel. It parses "🔴/🟢 HH:MM Світло зникло/з'явилося" posts (time in the text is Kyiv time; the `<time datetime>` is UTC) and the daily "Розклад: на сьогодні, DD.MM.YYYY" post, whose intervals are compared with every group in the feed to find the channel's region/group (`matches`/`pick`). State is stored in prefs `sb_<channel>`; the widget shows "· факт: є 2 год" next to the status and turns it red with ⚠ when it differs from the schedule; older than 1 h → "факт: ?". The channel is picked in `MapActivity` (svitlobot.in.ua/map in a WebView, the t.me link tap is intercepted), by pasting a link, or via Android Share from Telegram (`ACTION_SEND` on MainActivity). Test fixture: `src/test/resources/svitlobot_channel.html` (real markup). If Telegram changes the preview markup, `parsePosts` breaks first. `-Pproto` on a debug build installs `app.svitlograf.proto` next to the real app for trying prototypes on the owner's phone (wireless adb).
 
+**Widget looks (1.5.0).** On Android 12+ `Compact.bucket(w, h)` maps the widget size to a `Bucket` (S11, S21, S12, S22, S41, S42, S43 for 4×3 and up) and each bucket has several looks: Material 3 layouts `widget_c<bucket><a|b|c>.xml` (shape, ring, dial, pill, bar…); for S41/S42 the last look is the classic layout, for S43 the choice is hero (`widget_hero.xml`, big countdown) or classic. The app-wide look per bucket is prefs `look_<key>`; a widget's own choice is `ws_<id>_<key>` (set in `WidgetConfigActivity`, "Same as in app" clears it), `Prefs.widgetStyle(id, b)` resolves the two. Ready-made picker entries are `Widget` subclasses (WidgetCountdown, WidgetDial, WidgetShape, WidgetRing, WidgetPill, WidgetColumn, WidgetBar, WidgetGlance) with `widget_info_<preset>.xml`, each declaring its bucket and look via `preset`; the first draw seeds that look as the widget's own choice (`ws_<id>_seeded`). Pickers get static `previewLayout`s (`widget_preview_*.xml`, generated) and, on Android 15+, live `setWidgetPreview` per provider. The app's "Widget look" card is a size-chip pager with a live preview, look toggle and "Add to home screen" (`requestPinAppWidget` with the matching preset; `ACTION_PINNED` applies `EXTRA_BUCKET`/`EXTRA_LOOK`). Below Android 12 every size uses the classic layout and `WidgetFit`.
+
 **Language.** On Android 13+ the per-app language lives in `LocaleManager`; below 13 in prefs key `language`. Activities get it from AppCompat, but receivers/workers/widget do **not**, so every background entry point must use `context.localized()` (this was the 1.2.0 bug: the widget switched to the system language after a resize).
 
 **Flavors.**
@@ -103,7 +107,7 @@ keystore.properties.example     Template for local signing config
 Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (57 tests at 1.2.1)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (69 tests at 1.5.0)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
@@ -112,7 +116,7 @@ Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle w
 - Outputs: `app/build/outputs/apk/github/release/app-github-release.apk`, `app/build/outputs/bundle/playRelease/`.
 - Robolectric downloads its android-all jars from `maven-central.storage-download.googleapis.com` (set in `app/build.gradle.kts`); the first test run needs network.
 - `GalleryTest` and `RenderTest` write PNG renders of the widget at many sizes, light and dark, to `app/build/renders/`. Look at them after any widget change.
-- `WidgetFitTest` sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the real inflated layout fits. Any widget layout change must keep it green.
+- `WidgetFitTest` checks the classic layout (passes `style = { -1 }` so no compact look is picked) and sweeps widths 180/250/340/420 dp × heights 80–520 dp at font scale 1.0 and 1.3 and asserts the real inflated layout fits. Any widget layout change must keep it green.
 
 ---
 
@@ -221,3 +225,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.2.2 | 8 | Power hours per day in the interval lines, interval lines kept on tall widgets, per-size layouts on Android 12+ (Samsung clipping) |
 | 1.3.0 | 9 | Actual power state from a SvitloBot channel (map picker, link, share from Telegram), shown next to the schedule on the widget |
 | 1.4.0 | 10 | Live countdown notification (status bar chip, lock screen/AOD, progress), app icon shortcuts with state colours, generated widget previews, Pixel widget clipping fix |
+| 1.5.0 | 11 | Material 3 widget looks for every size, ready-made widgets in the picker, look picker in the app (with "Add to home screen") and per widget |

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker fallback preview for countdown: widget_c22b.xml with static sample content. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="16dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+<ImageView android:id="@+id/badge" android:src="@drawable/badge_on" android:layout_width="38dp" android:layout_height="38dp" android:importantForAccessibility="no" />
+<TextView android:id="@+id/status" android:text="@string/power_on" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/w_on_surface" android:textSize="16sp" android:fontFamily="google-sans" android:textFontWeight="600" android:layout_marginStart="8dp"/>
+</LinearLayout>
+<FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+<TextView android:id="@+id/label" android:text="@string/preview_off_at" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/w_on_surface_variant" android:textSize="13sp" android:fontFamily="google-sans-text" />
+<TextView android:id="@+id/countdown" android:text="@string/preview_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="google-sans" android:textFontWeight="500" android:fontFeatureSettings="tnum" android:letterSpacing="-0.02" android:textColor="@color/w_on_surface" android:textSize="34sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="34sp" android:autoSizeStepGranularity="1sp" android:layout_marginTop="2dp"/>
+<FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+<ImageView android:id="@+id/m_box" android:layout_width="match_parent" android:layout_height="16dp" android:src="@drawable/prev_bar_h" android:scaleType="fitXY" android:importantForAccessibility="no" />
+</LinearLayout>

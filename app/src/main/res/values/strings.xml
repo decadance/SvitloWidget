@@ -91,6 +91,11 @@
     <string name="section_reminders">Reminders</string>
     <string name="widget_config_title">Which address should this widget show?</string>
     <string name="widget_config_new">New address</string>
+    <string name="widget_style_title">Widget look</string>
+    <string name="widget_style_hint">Pick a look for each size, or keep the one set in the app under “Widget look”. The widget switches when you resize it; to change this later, long-press the widget → Settings.</string>
+    <string name="widget_style_now">%1$s · now</string>
+    <string name="widget_style_app">Same as in app\n(%1$s)</string>
+    <string name="widget_done">Done</string>
     <string name="allow_exact">Allow exact reminders</string>
     <string name="ch_updates">App updates</string>
     <string name="notif_update_title">Svitlograf %1$s is available</string>
@@ -165,4 +170,113 @@
     <string name="debug_chip_on">Status bar chip: allowed</string>
     <string name="debug_chip_off">Status bar chip: off in system settings</string>
     <string name="debug_no_exact">Exact alarms not allowed: phases may switch late</string>
+    <string name="retry">Retry</string>
+    <string name="c_off_short">Off at</string>
+    <string name="c_on_short">On at</string>
+    <string name="c_off_two">Off at\n%1$s</string>
+    <string name="c_on_two">On at\n%1$s</string>
+    <string name="c_until">until %1$s</string>
+    <string name="c_until_tomorrow">until %1$s tmrw</string>
+    <string name="section_looks">Widget look</string>
+    <string name="looks_hint">Swipe or tap a size to see its look. The widget switches when you resize it on the home screen.</string>
+    <string-array name="looks_11">
+        <item>Shape</item>
+        <item>Ring</item>
+        <item>Time</item>
+    </string-array>
+    <string-array name="looks_21">
+        <item>Status</item>
+        <item>Countdown</item>
+        <item>Pill</item>
+    </string-array>
+    <string-array name="looks_12">
+        <item>Day</item>
+        <item>Column</item>
+    </string-array>
+    <string-array name="looks_22">
+        <item>Dial</item>
+        <item>Countdown</item>
+        <item>Two days</item>
+    </string-array>
+    <string-array name="looks_41">
+        <item>Bar</item>
+        <item>No background</item>
+        <item>Classic</item>
+    </string-array>
+    <string-array name="looks_42">
+        <item>Countdown</item>
+        <item>Dial</item>
+        <item>Classic</item>
+    </string-array>
+    <string-array name="looks_43">
+        <item>Big countdown</item>
+        <item>Pill</item>
+    </string-array>
+    <!-- Widget picker presets -->
+    <string name="preset_countdown">Countdown</string>
+    <string name="preset_countdown_desc">Big countdown to the next power off or on</string>
+    <string name="preset_dial">Dial</string>
+    <string name="preset_dial_desc">Today as a 24-hour dial, with the time of the next change</string>
+    <string name="preset_shape">Shape</string>
+    <string name="preset_shape_desc">Power state at a glance, with a countdown</string>
+    <string name="preset_ring">Ring</string>
+    <string name="preset_ring_desc">A ring that fills until the next change</string>
+    <string name="preset_pill">Pill</string>
+    <string name="preset_pill_desc">Power state and countdown in one coloured pill</string>
+    <string name="preset_column">Column</string>
+    <string name="preset_column_desc">A tall tile with the countdown to the next change</string>
+    <string name="preset_bar">Bar</string>
+    <string name="preset_bar_desc">Today as one bar, with the countdown</string>
+    <string name="preset_glance">No background</string>
+    <string name="preset_glance_desc">Just the icon and text, right on the wallpaper</string>
+    <!-- Sample content for the widget picker's fallback previews (widget_preview_*.xml) -->
+    <string name="preview_countdown" translatable="false">2:45:00</string>
+    <string name="preview_at" translatable="false">16:00</string>
+    <string name="preview_off_at">Off at 16:00</string>
+    <string name="preview_off_two">Off at
+16:00</string>
+    <string name="preview_until">until 16:00</string>
+    <string name="preview_subtitle">Group 3.1 · updated 13:15</string>
+    <string name="preview_today">Today: 16:00–20:30 · power 19 h 30 min</string>
+    <string name="preview_today_label">Today</string>
+    <string name="preview_pill">Off at 16:00 · in 2:45:00</string>
+    <string name="preview_next">Today  16:00–20:30</string>
+    <string name="preview_next_len">4 h 30 min</string>
+    <!-- One line per look, in the order of looks_<size> -->
+    <string-array name="looks_11_desc">
+        <item>@string/preset_shape_desc</item>
+        <item>@string/preset_ring_desc</item>
+        <item>The time of the next change on a coloured tile</item>
+    </string-array>
+    <string-array name="looks_21_desc">
+        <item>Power state and the countdown to the next change</item>
+        <item>A big countdown with today as a bar</item>
+        <item>@string/preset_pill_desc</item>
+    </string-array>
+    <string-array name="looks_12_desc">
+        <item>Today as a vertical bar, with the countdown</item>
+        <item>@string/preset_column_desc</item>
+    </string-array>
+    <string-array name="looks_22_desc">
+        <item>@string/preset_dial_desc</item>
+        <item>@string/preset_countdown_desc</item>
+        <item>Today and tomorrow as two bars</item>
+    </string-array>
+    <string-array name="looks_41_desc">
+        <item>@string/preset_bar_desc</item>
+        <item>@string/preset_glance_desc</item>
+        <item>The classic widget: state, countdown and schedule</item>
+    </string-array>
+    <string-array name="looks_42_desc">
+        <item>A big countdown with today as a bar</item>
+        <item>Today as a ring, with the state and countdown</item>
+        <item>The classic widget: state, countdown and schedule</item>
+    </string-array>
+    <string-array name="looks_43_desc">
+        <item>The classic widget with a big countdown</item>
+        <item>The classic widget with the countdown in a pill</item>
+    </string-array>
+    <string name="looks_add">Add to home screen</string>
+    <string name="c_until_word">until</string>
+    <string name="c_until_word_tomorrow">until tmrw</string>
 </resources>

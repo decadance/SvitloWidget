@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -28,13 +29,17 @@ import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.loadingindicator.LoadingIndicator
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import java.text.Collator
@@ -126,6 +131,20 @@ class MainActivity : AppCompatActivity() {
             findViewById<MaterialButton>(R.id.btn_debug_now).setOnClickListener { Live.debugOutage(this, -1, 30); refresh() }
             findViewById<MaterialButton>(R.id.btn_debug_end).setOnClickListener { Live.debugOutage(this, -28, 2); refresh() }
             findViewById<MaterialButton>(R.id.btn_debug_clear).setOnClickListener { Live.clearDebug(this); refresh() }
+        }
+
+        setupLooks()
+
+        // Expressive loading indicator over the widget while a refresh runs; kept up briefly so it doesn't flash.
+        val loading = findViewById<LoadingIndicator>(R.id.loading)
+        var shownAt = 0L
+        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData("sync_now").observe(this) { infos ->
+            if (infos.any { it.state == WorkInfo.State.RUNNING }) {
+                if (loading.visibility != View.VISIBLE) { shownAt = SystemClock.uptimeMillis(); loading.visibility = View.VISIBLE }
+            } else if (loading.visibility == View.VISIBLE) {
+                val wait = (900 - (SystemClock.uptimeMillis() - shownAt)).coerceAtLeast(0)
+                loading.postDelayed({ loading.visibility = View.GONE }, wait)
+            }
         }
 
         val minutes = findViewById<MaterialButtonToggleGroup>(R.id.minutes)
@@ -230,7 +249,7 @@ class MainActivity : AppCompatActivity() {
         when (intent?.action) {
             Shortcuts.ACTION_REFRESH -> {
                 Sync.now(this)
-                Toast.makeText(this, R.string.refreshing, Toast.LENGTH_SHORT).show()
+                snack(getString(R.string.refreshing))
                 return
             }
             Shortcuts.ACTION_MAP -> {
@@ -249,7 +268,12 @@ class MainActivity : AppCompatActivity() {
 
     // --- SvitloBot channel (prototype) ---
 
-    private fun toastBadLink() = Toast.makeText(this, R.string.sb_bad_link, Toast.LENGTH_LONG).show()
+    private fun toastBadLink() = snack(getString(R.string.sb_bad_link), long = true)
+
+    private fun snack(text: CharSequence, long: Boolean = false, action: Int = 0, onAction: () -> Unit = {}) =
+        Snackbar.make(findViewById(R.id.scroll), text, if (long) Snackbar.LENGTH_LONG else Snackbar.LENGTH_SHORT)
+            .apply { if (action != 0) setAction(action) { onAction() } }
+            .show()
 
     /** Attaches the channel to the current address and checks it right away. */
     private fun setChannel(name: String) {
@@ -339,6 +363,247 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             }
             .show()
+    }
+
+    /** "Widget look": one size at a time in a swipeable pager, with its look picker, a description and an add button. */
+    private class LookPage(val bucket: Compact.Bucket, val stage: FrameLayout, val frame: FrameLayout, val desc: TextView, val group: MaterialButtonToggleGroup)
+    private val lookPages = mutableMapOf<Int, LookPage>()
+    private var lookPlace: Place? = null
+    private var lookRegion: RegionData? = null
+    private var lookSyncing = false
+
+    private fun setupLooks() {
+        val box = findViewById<android.widget.LinearLayout>(R.id.widget_looks)
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val all = Compact.Bucket.values()
+        val card = com.google.android.material.card.MaterialCardView(this).apply {
+            setCardBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSurfaceContainer, 0))
+            cardElevation = 0f
+            strokeWidth = 0
+            radius = 28 * d
+            setContentPadding(0, dp(14), 0, dp(16))
+        }
+        val col = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
+
+        // Size selector, kept in step with the pager below.
+        // Filter chips, each with a small grid icon of the size's footprint on a 4×3 home screen.
+        val sizes = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true; isSingleLine = true }
+        val iconTint = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(
+                com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSecondaryContainer, 0),
+                com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0),
+            ),
+        )
+        val chips = all.mapIndexed { i, b ->
+            Chip(this).apply {
+                setChipDrawable(com.google.android.material.chip.ChipDrawable.createFromAttributes(
+                    this@MainActivity, null, 0, com.google.android.material.R.style.Widget_Material3_Chip_Filter))
+                id = View.generateViewId()
+                text = b.label
+                isCheckable = true
+                isCheckedIconVisible = false
+                chipIcon = footprint(b)
+                isChipIconVisible = true
+                chipIconTint = iconTint
+                chipIconSize = 20 * d
+            }.also { sizes.addView(it) }
+        }
+        val chipScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(sizes)
+        }
+        col.addView(chipScroll)
+
+        val pager = androidx.recyclerview.widget.RecyclerView(this)
+        val lm = androidx.recyclerview.widget.LinearLayoutManager(this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
+        pager.layoutManager = lm
+        pager.overScrollMode = View.OVER_SCROLL_NEVER
+        androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
+        pager.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            override fun getItemCount() = all.size
+            // One view type per page: each keeps its own toggle ids and is never rebound to another size.
+            override fun getItemViewType(position: Int) = position
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                object : androidx.recyclerview.widget.RecyclerView.ViewHolder(lookPage(all[viewType], viewType)) {}
+            override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) = renderLook(position)
+        }
+        col.addView(pager, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+
+        // Page dots under the pager.
+        val dots = android.widget.LinearLayout(this).apply { gravity = android.view.Gravity.CENTER; setPadding(0, dp(10), 0, 0) }
+        val dotOn = com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, 0)
+        val dotOff = com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant, 0)
+        val dotViews = all.map {
+            View(this).also { v -> dots.addView(v, android.widget.LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginStart = dp(3); marginEnd = dp(3) }) }
+        }
+        fun markDots(pos: Int) = dotViews.forEachIndexed { i, v ->
+            v.layoutParams = (v.layoutParams as android.widget.LinearLayout.LayoutParams).apply { width = dp(if (i == pos) 16 else 6) }
+            v.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 3 * d; setColor(if (i == pos) dotOn else dotOff) }
+        }
+        markDots(0)
+        col.addView(dots)
+
+        sizes.check(chips[0].id)
+        sizes.setOnCheckedStateChangeListener { _, ids ->
+            val checked = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val pos = chips.indexOfFirst { it.id == checked }.takeIf { it >= 0 } ?: return@setOnCheckedStateChangeListener
+            chips.getOrNull(pos)?.let { c -> chipScroll.smoothScrollTo((c.left - (chipScroll.width - c.width) / 2).coerceAtLeast(0), 0) }
+            markDots(pos)
+            if (!lookSyncing) pager.smoothScrollToPosition(pos)
+        }
+        pager.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: androidx.recyclerview.widget.RecyclerView, state: Int) {
+                if (state != androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) return
+                val pos = lm.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 } ?: return
+                val chip = chips.getOrNull(pos) ?: return
+                if (sizes.checkedChipId == chip.id) return
+                lookSyncing = true
+                sizes.check(chip.id)
+                lookSyncing = false
+            }
+        })
+        card.addView(col)
+        box.addView(card, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** A size's footprint on a 4×3 grid of home-screen cells: its cells solid, the rest faint. Tinted by the chip. */
+    private fun footprint(b: Compact.Bucket): android.graphics.drawable.Drawable {
+        val d = resources.displayMetrics.density
+        val (cols, rows) = when (b) {
+            Compact.Bucket.S11 -> 1 to 1; Compact.Bucket.S21 -> 2 to 1; Compact.Bucket.S12 -> 1 to 2
+            Compact.Bucket.S22 -> 2 to 2; Compact.Bucket.S41 -> 4 to 1; Compact.Bucket.S42 -> 4 to 2
+            Compact.Bucket.S43 -> 4 to 3
+        }
+        val cell = 4f * d; val gap = 1.2f * d
+        val w = 4 * cell + 3 * gap; val h = 3 * cell + 2 * gap
+        val size = (20 * d).toInt()
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val x0 = (size - w) / 2; val y0 = (size - h) / 2
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        for (r in 0 until 3) for (k in 0 until 4) {
+            paint.alpha = if (k < cols && r < rows) 255 else 70
+            val l = x0 + k * (cell + gap); val t = y0 + r * (cell + gap)
+            c.drawRoundRect(l, t, l + cell, t + cell, 1.2f * d, 1.2f * d, paint)
+        }
+        return android.graphics.drawable.BitmapDrawable(resources, bmp)
+    }
+
+    /** One page: a large live preview on a wallpaper-like stage, the look picker, a line about the look, and an add button. */
+    private fun lookPage(b: Compact.Bucket, bi: Int): View {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val page = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val stage = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 24 * d
+                setColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorSurfaceContainerHighest, 0))
+            }
+            clipChildren = false
+        }
+        val frame = FrameLayout(this)
+        stage.addView(frame, FrameLayout.LayoutParams(dp(b.previewW), dp(b.previewH), android.view.Gravity.CENTER))
+        // Previews are live RemoteViews with their own click intents; this layer keeps taps on the page.
+        stage.addView(View(this).apply { isClickable = true }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        page.addView(stage, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STAGE_DP)))
+
+        page.addView(TextView(this).apply {
+            text = b.label
+            setTextAppearance(R.style.Type_TitleMedium)
+            setTextColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorOnSurface, 0))
+            setPadding(dp(4), dp(14), 0, 0)
+        })
+        val names = resources.getStringArray(b.names)
+        val group = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        names.forEachIndexed { i, label -> group.addView(toggle(group, label, 1000 + bi * 10 + i)) }
+        group.check(1000 + bi * 10 + prefs.widgetVariant(b))
+        group.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val look = id - 1000 - bi * 10
+            if (look == prefs.widgetVariant(b)) return@addOnButtonCheckedListener
+            prefs.setWidgetVariant(b, look)
+            Widget.updateAll(this)
+            refresh()
+        }
+        page.addView(group, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        val desc = TextView(this).apply {
+            setTextAppearance(R.style.Type_BodyMedium)
+            setTextColor(com.google.android.material.color.MaterialColors.getColor(this@MainActivity, com.google.android.material.R.attr.colorOnSurfaceVariant, 0))
+            setPadding(dp(4), dp(10), dp(4), 0)
+            minLines = 2
+        }
+        page.addView(desc)
+        page.addView(MaterialButton(this).apply {
+            setText(R.string.looks_add)
+            setIconResource(R.drawable.ic_add)
+            setOnClickListener { pinLook(b, prefs.widgetVariant(b)) }
+        }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        lookPages[bi] = LookPage(b, stage, frame, desc, group)
+        return page
+    }
+
+    /** Draws page [i]'s preview in the chosen look, scaled up to fill the stage. */
+    private fun renderLook(i: Int) {
+        val pg = lookPages[i] ?: return
+        val b = pg.bucket
+        val look = prefs.widgetVariant(b)
+        pg.desc.text = resources.getStringArray(lookDescs(b)).getOrNull(look).orEmpty()
+        if (pg.group.checkedButtonId != 1000 + i * 10 + look) pg.group.check(1000 + i * 10 + look)
+        val p = lookPlace ?: return
+        val d = resources.displayMetrics.density
+        pg.frame.removeAllViews()
+        val opts = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, b.previewW)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, b.previewH)
+        }
+        runCatching { pg.frame.addView(Widget.build(this, p, opts, region = lookRegion, prefs = prefs).apply(applicationContext, pg.frame)) }
+        val stageW = (pg.stage.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - (64 * d).toInt())).toFloat()
+        val scale = minOf((stageW - 40 * d) / (b.previewW * d), (STAGE_DP - 36) / b.previewH.toFloat(), 2.2f)
+        pg.frame.scaleX = scale; pg.frame.scaleY = scale
+    }
+
+    private fun lookDescs(b: Compact.Bucket) = when (b) {
+        Compact.Bucket.S11 -> R.array.looks_11_desc; Compact.Bucket.S21 -> R.array.looks_21_desc
+        Compact.Bucket.S12 -> R.array.looks_12_desc; Compact.Bucket.S22 -> R.array.looks_22_desc
+        Compact.Bucket.S41 -> R.array.looks_41_desc; Compact.Bucket.S42 -> R.array.looks_42_desc
+        Compact.Bucket.S43 -> R.array.looks_43_desc
+    }
+
+    private fun refreshLookPreviews(p: Place, region: RegionData?) {
+        lookPlace = p; lookRegion = region
+        lookPages.keys.forEach { renderLook(it) }
+    }
+
+    /**
+     * Pins this size in this look. The picker preset for it if there is one, else any preset of that size (so it lands at
+     * that size), else the base widget; the callback gives the new widget this look for this size and the current address.
+     */
+    private fun pinLook(b: Compact.Bucket, look: Int) {
+        val mgr = getSystemService(AppWidgetManager::class.java)
+        if (!mgr.isRequestPinAppWidgetSupported) { snack(getString(R.string.add_widget_manual), long = true); return }
+        val provider = Widget.providers.firstOrNull { Widget.presetOf(it) == (b to look) }
+            ?: Widget.providers.firstOrNull { Widget.presetOf(it)?.first == b }
+            ?: Widget::class.java
+        val callback = android.app.PendingIntent.getBroadcast(
+            this, 2000 + b.ordinal * 10 + look,
+            Intent(this, Widget::class.java).setAction(Widget.ACTION_PINNED)
+                .putExtra(Widget.EXTRA_PLACE, place.id).putExtra(Widget.EXTRA_BUCKET, b.key).putExtra(Widget.EXTRA_LOOK, look),
+            (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0) or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val opts = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, b.previewW)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, b.previewH)
+        }
+        val preview = Widget.build(this, place, opts, prefs = prefs, style = { if (it == b) look else prefs.widgetVariant(it) })
+        mgr.requestPinAppWidget(ComponentName(this, provider), Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview) }, callback)
     }
 
     private fun toggle(parent: ViewGroup, label: String, id: Int): MaterialButton =
@@ -436,6 +701,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Plain app context: the AppCompat inflater would swap in views RemoteViews cannot drive.
         preview.addView(Widget.build(this, p, opts, region = region, prefs = prefs).apply(applicationContext, preview))
+        refreshLookPreviews(p, region)
 
         // Permission card
         val needNotif = Build.VERSION.SDK_INT >= 33 &&
@@ -484,7 +750,7 @@ class MainActivity : AppCompatActivity() {
                 checkingUpdates = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 refreshUpdateCard()
-                if (manual && r == null) Toast.makeText(this, R.string.up_to_date, Toast.LENGTH_SHORT).show()
+                if (manual && r == null) snack(getString(R.string.up_to_date))
             }
         }
     }
@@ -524,7 +790,7 @@ class MainActivity : AppCompatActivity() {
                 button.setText(R.string.update_install)
                 result.onSuccess { Installer.install(this, it) }
                 result.onFailure { e ->
-                    Toast.makeText(this, getString(R.string.update_failed, e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
+                    snack(getString(R.string.update_failed, e.message ?: e.javaClass.simpleName), long = true, action = R.string.retry) { startUpdate() }
                 }
             }
         }
@@ -547,7 +813,7 @@ class MainActivity : AppCompatActivity() {
     private fun pinWidget() {
         val mgr = getSystemService(AppWidgetManager::class.java)
         if (!mgr.isRequestPinAppWidgetSupported) {
-            Toast.makeText(this, R.string.add_widget_manual, Toast.LENGTH_LONG).show()
+            snack(getString(R.string.add_widget_manual), long = true)
             return
         }
         // The system adds the new widget id to this broadcast, so it must be mutable.
@@ -573,6 +839,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        /** Height of the stage the "Widget look" preview sits on. */
+        private const val STAGE_DP = 250
         const val EXTRA_PLACE = "place"
         const val PRIVACY_URL = "https://beta.decadance.me/svitlograf/privacy.html"
         private val footerFmt = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.US)

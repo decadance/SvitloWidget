@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker fallback preview for dial: widget_c22a.xml with static sample content. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    >
+<ImageView android:id="@+id/circle_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/c_circle"/>
+<ImageView android:id="@+id/m_box" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/prev_ring" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_horizontal" android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp">
+<ImageView android:id="@+id/icon" android:src="@drawable/c_ic_on_c" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" />
+<TextView android:id="@+id/countdown" android:text="@string/preview_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:fontFamily="google-sans" android:textFontWeight="500" android:fontFeatureSettings="tnum" android:letterSpacing="-0.02" android:textColor="@color/w_on_surface" android:textSize="26sp" android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" android:layout_marginTop="2dp"/>
+<TextView android:id="@+id/until" android:text="@string/preview_until" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" android:textColor="@color/w_on_surface_variant" android:textSize="12sp" android:gravity="center" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" android:fontFamily="google-sans-text" android:layout_marginTop="2dp"/>
+</LinearLayout>
+</FrameLayout>

@@ -60,9 +60,13 @@ object Timeline {
         val lTrack = Layer(w, h); val lOn = Layer(w, h); val lOff = Layer(w, h)
         val lText = Layer(w, h); val lMarker = Layer(w, h)
 
+        // Google Sans Text where the system has it (Pixel), Roboto elsewhere.
+        val medium = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            Typeface.create(Typeface.create("google-sans-text", Typeface.NORMAL), 500, false)
+        } else Typeface.create("sans-serif-medium", Typeface.NORMAL)
         val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 255 }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 12.5f * d; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 12.5f * d; typeface = medium
         }
         val emptyText = Paint(text).apply { textSize = 11 * d; textAlign = Paint.Align.CENTER; alpha = 200 }
         val rect = RectF()
@@ -122,7 +126,7 @@ object Timeline {
             row(top, tomorrow, labels.tomorrow, false)
         }
         if (showScale) {
-            val scale = Paint(text).apply { textSize = 10.5f * d; alpha = 170; typeface = Typeface.DEFAULT }
+            val scale = Paint(text).apply { textSize = 10.5f * d; alpha = 170; typeface = Typeface.create("google-sans-text", Typeface.NORMAL) }
             val baseY = top + barH + pad + scale.textSize
             val cText = lText.canvas()
             for (hh in listOf(0, 6, 12, 18, 24)) {

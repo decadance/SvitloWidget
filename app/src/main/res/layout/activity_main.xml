@@ -119,10 +119,26 @@
             </HorizontalScrollView>
 
             <FrameLayout
-                android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="260dp"
-                android:layout_marginTop="12dp" />
+                android:layout_marginTop="12dp">
+
+                <FrameLayout
+                    android:id="@+id/preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <!-- Shown while a manual refresh runs, like pull-to-refresh in Google apps. -->
+                <com.google.android.material.loadingindicator.LoadingIndicator
+                    android:id="@+id/loading"
+                    style="@style/Widget.Material3.LoadingIndicator.Contained"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
 
             <TextView style="@style/SectionTitle" android:id="@+id/place_section" android:text="@string/section_location" />
 
@@ -480,6 +496,23 @@
                         android:text="@string/debug_clear" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+
+            <!-- Widget look per size -->
+            <TextView style="@style/SectionTitle" android:text="@string/section_looks" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="4dp"
+                android:text="@string/looks_hint"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+            <LinearLayout
+                android:id="@+id/widget_looks"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
             <!-- Language -->
             <TextView style="@style/SectionTitle" android:text="@string/section_language" />

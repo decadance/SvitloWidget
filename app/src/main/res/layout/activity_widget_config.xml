@@ -40,5 +40,22 @@
             app:icon="@drawable/ic_add"
             app:iconGravity="textStart"
             xmlns:app="http://schemas.android.com/apk/res-auto" />
+
+        <!-- The look for each widget size, with live previews. -->
+        <LinearLayout
+            android:id="@+id/styles"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_done"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="24dp"
+            android:text="@string/widget_done"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

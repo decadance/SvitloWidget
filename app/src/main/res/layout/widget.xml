@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/root"
-    tools:ignore="UseAppTint"
+    android:id="@android:id/background"
+    tools:ignore="UseAppTint,UnusedAttribute"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
     android:orientation="vertical"
     android:padding="16dp">
 
@@ -39,7 +40,8 @@
                         android:id="@+id/status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
+                        android:fontFamily="google-sans"
+                        android:textFontWeight="500"
                         android:maxLines="1"
                         android:ellipsize="end"
                         android:text="@string/power_on"
@@ -73,11 +75,11 @@
 
             <ImageView
                 android:id="@+id/refresh"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/circle_pill"
-                android:padding="10dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_refresh"
                 android:contentDescription="@string/refresh" />
         </LinearLayout>
@@ -108,7 +110,8 @@
                 android:id="@+id/countdown"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="google-sans"
+                android:textFontWeight="600"
                 android:fontFeatureSettings="tnum"
                 android:maxLines="1"
                 android:textColor="@color/w_on_pill"
@@ -199,7 +202,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="google-sans"
+            android:textFontWeight="500"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/upcoming_title"

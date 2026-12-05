@@ -22,7 +22,11 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class Widget : AppWidgetProvider() {
+/** The home-screen widget. Subclasses are presets in the widget picker: the same widget with a default size and look. */
+open class Widget : AppWidgetProvider() {
+    /** The size and look this provider stands for in the picker; null for the base widget. */
+    open val preset: Pair<Compact.Bucket, Int>? = null
+
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         if (ids.isNotEmpty()) {
             val localized = ctx.localized()
@@ -46,6 +50,7 @@ class Widget : AppWidgetProvider() {
     override fun onEnabled(ctx: Context) {
         Sync.schedulePeriodic(ctx)
         Sync.now(ctx)
+        Previews.publish(ctx)
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -59,11 +64,19 @@ class Widget : AppWidgetProvider() {
                 val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 val placeId = intent.getIntExtra(EXTRA_PLACE, -1)
                 val prefs = Prefs(ctx)
+                if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
                 // The launcher may also show the config screen; whatever was picked there wins.
-                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && placeId > 0 && !prefs.isBound(widgetId)) {
-                    prefs.bindWidget(widgetId, placeId)
-                    update(ctx, AppWidgetManager.getInstance(ctx), widgetId)
+                var changed = false
+                if (placeId > 0 && !prefs.isBound(widgetId)) { prefs.bindWidget(widgetId, placeId); changed = true }
+                // Pinned from "Widget look": this widget gets that look for that size as its own.
+                val bucket = Compact.Bucket.values().firstOrNull { it.key == intent.getStringExtra(EXTRA_BUCKET) }
+                val look = intent.getIntExtra(EXTRA_LOOK, -1)
+                if (bucket != null && look >= 0) {
+                    prefs.setWidgetOverride(widgetId, bucket, look)
+                    prefs.setPresetSeeded(widgetId)
+                    changed = true
                 }
+                if (changed) update(ctx, AppWidgetManager.getInstance(ctx), widgetId)
             }
             else -> super.onReceive(ctx, intent)
         }
@@ -73,15 +86,18 @@ class Widget : AppWidgetProvider() {
         const val ACTION_REFRESH = "app.svitlograf.REFRESH"
         const val ACTION_PINNED = "app.svitlograf.PINNED"
         const val EXTRA_PLACE = "place"
+        const val EXTRA_BUCKET = "look_bucket"
+        const val EXTRA_LOOK = "look"
         private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
         fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, prefs: Prefs = Prefs(ctx), feed: Feed? = Store.load(ctx)) {
             val place = prefs.placeForWidget(widgetId)
             val region = feed?.region(place?.region)
             val options = mgr.getAppWidgetOptions(widgetId)
+            val style = lookFor(mgr, widgetId, prefs)
             val sizes = exactSizes(options)
             val views = if (Build.VERSION.SDK_INT < 31 || sizes.isEmpty()) {
-                build(ctx, place, options, region = region, clickCode = widgetId, prefs = prefs)
+                build(ctx, place, options, region = region, clickCode = widgetId, prefs = prefs, style = style)
             } else {
                 // Android 12+: one layout per size the launcher really uses, so it never has to guess between
                 // the portrait and landscape bounds (some launchers report a max height taller than the widget).
@@ -92,7 +108,7 @@ class Widget : AppWidgetProvider() {
                         putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
                         putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
                     }
-                    build(ctx, place, opts, now, region, elapsed, widgetId, prefs)
+                    build(ctx, place, opts, now, region, elapsed, widgetId, prefs, style)
                 })
             }
             mgr.updateAppWidget(widgetId, views)
@@ -108,9 +124,42 @@ class Widget : AppWidgetProvider() {
                 .take(4)
         }
 
+        /** Every provider: the base widget first, then the picker presets. */
+        val providers: List<Class<out Widget>> = listOf(
+            Widget::class.java, WidgetCountdown::class.java, WidgetDial::class.java, WidgetShape::class.java, WidgetRing::class.java,
+            WidgetPill::class.java, WidgetColumn::class.java, WidgetBar::class.java, WidgetGlance::class.java,
+        )
+        private val presets: Map<String, Pair<Compact.Bucket, Int>?> by lazy {
+            providers.associate { it.name to it.getDeclaredConstructor().newInstance().preset }
+        }
+        fun presetOf(cls: Class<out Widget>) = presets[cls.name]
+
+        /** Ids of all widgets the user placed, whichever picker entry they came from. */
+        fun allIds(ctx: Context, mgr: AppWidgetManager = AppWidgetManager.getInstance(ctx)): IntArray =
+            providers.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).asList() }.toIntArray()
+
+        /** The preset of the picker entry a widget was added from, if any. */
+        fun presetFor(mgr: AppWidgetManager, widgetId: Int): Pair<Compact.Bucket, Int>? =
+            // runCatching: some AppWidgetManager implementations throw for an id they don't know instead of returning null.
+            runCatching { mgr.getAppWidgetInfo(widgetId) }.getOrNull()?.provider?.className?.let { presets[it] }
+
+        /**
+         * A widget's look per size: its own choice, else the app setting. A widget added from a preset gets the preset's look
+         * as its own choice for that size the first time it is drawn, so "Same as in app" in its settings can still undo it.
+         */
+        fun lookFor(mgr: AppWidgetManager, widgetId: Int, prefs: Prefs): (Compact.Bucket) -> Int {
+            presetFor(mgr, widgetId)?.let { (b, look) ->
+                if (!prefs.presetSeeded(widgetId)) {
+                    if (prefs.widgetOverride(widgetId, b) == null) prefs.setWidgetOverride(widgetId, b, look)
+                    prefs.setPresetSeeded(widgetId)
+                }
+            }
+            return { b -> prefs.widgetStyle(widgetId, b) }
+        }
+
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = mgr.getAppWidgetIds(ComponentName(ctx, Widget::class.java))
+            val ids = allIds(ctx, mgr)
             if (ids.isEmpty()) return
             val localized = ctx.localized()
             val prefs = Prefs(localized)
@@ -127,18 +176,21 @@ class Widget : AppWidgetProvider() {
             elapsedNow: Long = SystemClock.elapsedRealtime(),
             clickCode: Int = 0,
             prefs: Prefs = Prefs(context),
+            /** The look per size; by default widget [clickCode]'s own choice, else the app setting. */
+            style: (Compact.Bucket) -> Int = { prefs.widgetStyle(clickCode, it) },
         ): RemoteViews {
             // WidgetFit's heights come from test fonts. The launcher inflates the widget with its own theme, whose default
             // font (Google Sans on Pixel) runs taller: ~8dp over on a 344dp widget. Lay the result out with the device's
             // fonts under the device default theme and, if it overflows, choose again for that much less height.
+            Compact.build(context, place, options, now, region, elapsedNow, clickCode, prefs, style)?.let { return it }
             var slack = 0
             repeat(3) {
-                val v = render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack)
+                val v = render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack, style)
                 val over = overflowDp(context, v, options) ?: return v
                 if (over <= 0.5f) return v
                 slack += kotlin.math.ceil(over).toInt() + 1
             }
-            return render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack)
+            return render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack, style)
         }
 
         private fun sizeDp(options: Bundle?): Pair<Int, Int> {
@@ -171,12 +223,15 @@ class Widget : AppWidgetProvider() {
             clickCode: Int,
             prefs: Prefs,
             slackDp: Int,
+            style: (Compact.Bucket) -> Int,
         ): RemoteViews {
             val ctx = context.localized()
             val group = place?.group
             val configured = region != null && group != null
             val snap = Snapshot.build(region, group, now)
-            val v = RemoteViews(ctx.packageName, R.layout.widget)
+            // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
+            val heroStyle = style(Compact.Bucket.S43) == 0
+            val v = RemoteViews(ctx.packageName, if (heroStyle) R.layout.widget_hero else R.layout.widget)
             val density = ctx.resources.displayMetrics.density
 
             val (widthDp, fullHeightDp) = sizeDp(options)
@@ -199,7 +254,7 @@ class Widget : AppWidgetProvider() {
                 StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth).build().lineCount
             val alertLines = if (snap.emergency && configured) screenLines(ctx.getString(R.string.emergency_banner)) else 0
             val fit = WidgetFit.choose(
-                heightDp, widthDp, fontScale, lines.map(::screenLines), alertLines, rows.size,
+                heightDp, widthDp, fontScale, lines.map(::screenLines), alertLines, rows.size, heroStyle,
             )
 
             // Header: with several addresses the widget says which one it shows.
@@ -270,6 +325,10 @@ class Widget : AppWidgetProvider() {
                 val time = if (midnight) "24:00" else next.format(hm)
                 val on = snap.power == Power.ON
                 val label = when {
+                    heroStyle && on && !tomorrow -> R.string.next_off_at
+                    heroStyle && on -> R.string.next_off_at_tomorrow
+                    heroStyle && !tomorrow -> R.string.next_on_at
+                    heroStyle -> R.string.next_on_at_tomorrow
                     fit.short && tomorrow -> R.string.next_until_tomorrow
                     fit.short -> R.string.next_until
                     on && !tomorrow -> R.string.next_off
@@ -298,8 +357,10 @@ class Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.badge, if (fit.badge) View.VISIBLE else View.GONE)
             if (fit.hero) {
                 v.setTextViewTextSize(R.id.status, TypedValue.COMPLEX_UNIT_SP, 30f)
-                v.setTextViewTextSize(R.id.next_label, TypedValue.COMPLEX_UNIT_SP, 16f)
-                v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, 16f)
+                if (!heroStyle) {
+                    v.setTextViewTextSize(R.id.next_label, TypedValue.COMPLEX_UNIT_SP, 16f)
+                    v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, 16f)
+                }
             }
             v.setViewVisibility(R.id.alert, if (snap.emergency && configured && fit.alert) View.VISIBLE else View.GONE)
             if (snap.emergency && configured && !fit.alert) v.setTextViewText(R.id.subtitle, ctx.getString(R.string.notif_emergency_on))
@@ -351,8 +412,9 @@ class Widget : AppWidgetProvider() {
             val open = Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
+            // android.R.id.background lets Android 12+ animate the app opening out of the widget.
             v.setOnClickPendingIntent(
-                R.id.root,
+                android.R.id.background,
                 PendingIntent.getActivity(ctx, clickCode, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
             )
             v.setOnClickPendingIntent(
@@ -446,12 +508,13 @@ object WidgetFit {
     const val HERO_EXTRA = 13f
 
     /** [lineCounts]: screen lines each interval text ("Today: …", "Tomorrow: …") takes; [alertLines]: the emergency banner's. */
-    fun choose(heightDp: Int, widthDp: Int, fontScale: Float, lineCounts: List<Int>, alertLines: Int, listCount: Int = 0): Fit {
+    fun choose(heightDp: Int, widthDp: Int, fontScale: Float, lineCounts: List<Int>, alertLines: Int, listCount: Int = 0, heroPill: Boolean = false): Fit {
         val fs = fontScale.coerceAtLeast(0.85f)
         // "Back at 14:30 · in 1:48:55" needs ~260dp at normal font size.
         val short = widthDp - PADDING < NARROW_TEXT * fs
         val header = 14f + 33f * fs
-        val pill = PILL_MARGIN + 12f + 21f * fs
+        // Big-countdown look: a label line over a 44sp countdown instead of the pill.
+        val pill = PILL_MARGIN + if (heroPill) 71f * fs else 12f + 21f * fs
         val line = 15.7f * fs + 2f
         val alertH = if (alertLines > 0) 8f + alertLines * line else 0f
         val listTitle = 16.4f * fs
@@ -476,7 +539,8 @@ object WidgetFit {
         for (n in listOf(all, today, 0).distinct()) {
             val listSpace = room - full - LIST_MARGINS - listTitle - linesH(n)
             val listRows = minOf(listCount, (listSpace / row).toInt().coerceAtLeast(0))
-            if (listCount > 0 && listRows >= minOf(listCount, 2)) {
+            // The big-countdown look takes one row rather than leave the bottom empty.
+            if (listCount > 0 && listRows >= (if (heroPill) 1 else minOf(listCount, 2))) {
                 // Space left after the list goes, in turn, to thicker bars, roomier rows and a bigger status.
                 var left = listSpace - listRows * row
                 val bar = (Timeline.BAR_DP + left / 2).coerceAtMost(MAX_BAR)
@@ -501,3 +565,12 @@ object WidgetFit {
             .header()
     }
 }
+
+class WidgetCountdown : Widget() { override val preset = Compact.Bucket.S22 to 1 }
+class WidgetDial : Widget() { override val preset = Compact.Bucket.S22 to 0 }
+class WidgetShape : Widget() { override val preset = Compact.Bucket.S11 to 0 }
+class WidgetRing : Widget() { override val preset = Compact.Bucket.S11 to 1 }
+class WidgetPill : Widget() { override val preset = Compact.Bucket.S21 to 2 }
+class WidgetColumn : Widget() { override val preset = Compact.Bucket.S12 to 1 }
+class WidgetBar : Widget() { override val preset = Compact.Bucket.S41 to 0 }
+class WidgetGlance : Widget() { override val preset = Compact.Bucket.S41 to 1 }

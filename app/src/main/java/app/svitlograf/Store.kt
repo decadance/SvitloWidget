@@ -64,7 +64,10 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putInt("selected_place", v) }
 
     fun bindWidget(widgetId: Int, placeId: Int) = sp.edit { putInt("widget_$widgetId", placeId) }
-    fun unbindWidget(widgetId: Int) = sp.edit { remove("widget_$widgetId") }
+    fun unbindWidget(widgetId: Int) = sp.edit {
+        remove("widget_$widgetId")
+        sp.all.keys.filter { it.startsWith("ws_${widgetId}_") }.forEach { remove(it) }
+    }
     fun isBound(widgetId: Int) = sp.contains("widget_$widgetId")
 
     /** The place a widget shows; unbound widgets (e.g. placed before 1.1) show the first place. */
@@ -116,6 +119,27 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("live_ids", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
         set(v) = sp.edit { putStringSet("live_ids", v.map { it.toString() }.toSet()) }
 
+    /** Widget look per size, an index into [Compact.Bucket]'s choices: the app-wide setting. */
+    fun widgetVariant(b: Compact.Bucket): Int = sp.getInt("look_${b.key}", b.default).coerceIn(0, b.count - 1)
+    fun setWidgetVariant(b: Compact.Bucket, v: Int) = sp.edit { putInt("look_${b.key}", v) }
+
+    /** One widget's own look at one size, or null to follow the app setting. Earlier builds kept the 4×3+ look under "big". */
+    fun widgetOverride(widgetId: Int, b: Compact.Bucket): Int? {
+        val key = "ws_${widgetId}_${b.key}".takeIf { sp.contains(it) }
+            ?: "ws_${widgetId}_big".takeIf { b == Compact.Bucket.S43 && sp.contains(it) }
+        return key?.let { sp.getInt(it, 0).coerceIn(0, b.count - 1) }
+    }
+    fun setWidgetOverride(widgetId: Int, b: Compact.Bucket, v: Int?) = sp.edit {
+        if (b == Compact.Bucket.S43) remove("ws_${widgetId}_big")
+        if (v == null) remove("ws_${widgetId}_${b.key}") else putInt("ws_${widgetId}_${b.key}", v)
+    }
+    /** Whether a widget added from a picker preset already took the preset's look (see [Widget.lookFor]). */
+    fun presetSeeded(widgetId: Int) = sp.contains("ws_${widgetId}_seeded")
+    fun setPresetSeeded(widgetId: Int) = sp.edit { putBoolean("ws_${widgetId}_seeded", true) }
+
+    /** The look a widget shows at a size: its own choice if it has one, else the app setting. */
+    fun widgetStyle(widgetId: Int, b: Compact.Bucket): Int = widgetOverride(widgetId, b) ?: widgetVariant(b)
+
     /** Prototype builds only: a fake outage used by the live notification instead of the schedule. */
     var debugOutage: Interval?
         get() = sp.getString("debug_outage", null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 }?.let { (a, b) ->
@@ -129,12 +153,10 @@ class Prefs(ctx: Context) {
     var shortcutsSig: String?
         get() = sp.getString("shortcuts_sig", null)
         set(v) = sp.edit { putString("shortcuts_sig", v) }
-    var previewSig: String?
-        get() = sp.getString("preview_sig", null)
-        set(v) = sp.edit { putString("preview_sig", v) }
-    var previewAt: Long
-        get() = sp.getLong("preview_at", 0)
-        set(v) = sp.edit { putLong("preview_at", v) }
+    /** Generated picker preview per widget provider ([key] "" is the base widget, as stored before presets). */
+    fun previewSig(key: String): String? = sp.getString("preview_sig$key", null)
+    fun previewAt(key: String): Long = sp.getLong("preview_at$key", 0)
+    fun setPreview(key: String, sig: String, at: Long) = sp.edit { putString("preview_sig$key", sig); putLong("preview_at$key", at) }
 
     fun emergencySeen(region: String): Boolean = sp.getBoolean("emergency_$region", false)
     fun setEmergencySeen(region: String, v: Boolean) = sp.edit { putBoolean("emergency_$region", v) }
