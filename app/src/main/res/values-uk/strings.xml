@@ -115,4 +115,30 @@
     <string name="next_off_at_tomorrow">Вимкнуть завтра о %1$s</string>
     <string name="next_on_at_tomorrow">Увімкнуть завтра о %1$s</string>
     <string name="with_power_total">%1$s · світло %2$s</string>
+
+    <!-- SvitloBot (prototype) -->
+    <string name="sb_title">Фактичний стан (СвітлоБот)</string>
+    <string name="sb_hint">Оберіть на мапі СвітлоБот біля дому або вставте посилання на його канал. Віджет показуватиме, чи світло є насправді.</string>
+    <string name="sb_link">Канал СвітлоБота</string>
+    <string name="sb_link_fmt">t.me/%1$s</string>
+    <string name="sb_map">Вибрати на мапі</string>
+    <string name="sb_map_title">Мапа СвітлоБота</string>
+    <string name="sb_map_toast">Торкніться точки біля дому, потім посилання на її канал</string>
+    <string name="sb_check">Перевірити</string>
+    <string name="sb_remove">Прибрати</string>
+    <string name="sb_bad_link">Це не схоже на посилання на канал Telegram</string>
+    <string name="sb_checking">Перевіряю канал…</string>
+    <string name="sb_failed">Не вдалося прочитати канал: %1$s</string>
+    <string name="sb_no_posts">%1$s: у каналі ще немає повідомлень про світло</string>
+    <string name="sb_now_on">Зараз світло є, з %1$s</string>
+    <string name="sb_now_off">Зараз світла немає, з %1$s</string>
+    <string name="sb_group_same">✓ Бот на тому ж графіку: %1$s</string>
+    <string name="sb_group_other">⚠ Бот на іншому графіку: %1$s</string>
+    <string name="sb_group_found">Графік бота: %1$s</string>
+    <string name="sb_group_many">Графік бота збігається з кількома чергами: %1$s</string>
+    <string name="sb_group_unknown">Чергу бота поки не визначено</string>
+    <string name="sb_last_error">Остання перевірка не вдалася: %1$s</string>
+    <string name="fact_on">· факт: є %1$s</string>
+    <string name="fact_off">· факт: нема %1$s</string>
+    <string name="fact_unknown">· факт: ?</string>
 </resources>

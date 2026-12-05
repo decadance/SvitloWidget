@@ -63,6 +63,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+        // `-Pproto`: a debug build that installs next to the real app, for trying prototypes on a phone.
+        debug {
+            if (project.hasProperty("proto")) {
+                applicationIdSuffix = ".proto"
+                versionNameSuffix = "-proto"
+            }
+        }
     }
 
     compileOptions {

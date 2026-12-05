@@ -227,6 +227,7 @@ object Store {
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
         if (res is Result.Updated) announce(ctx, res.feed)
+        Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
         Alarms.reschedule(ctx)
         return res !is Result.Failed

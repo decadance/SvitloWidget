@@ -115,4 +115,30 @@
     <string name="next_off_at_tomorrow">Off tomorrow at %1$s</string>
     <string name="next_on_at_tomorrow">Back tomorrow at %1$s</string>
     <string name="with_power_total">%1$s · power %2$s</string>
+
+    <!-- SvitloBot (prototype) -->
+    <string name="sb_title">Actual state (SvitloBot)</string>
+    <string name="sb_hint">Pick a SvitloBot near your home on the map or paste its channel link. The widget will show whether the power is really on.</string>
+    <string name="sb_link">SvitloBot channel</string>
+    <string name="sb_link_fmt">t.me/%1$s</string>
+    <string name="sb_map">Pick on map</string>
+    <string name="sb_map_title">SvitloBot map</string>
+    <string name="sb_map_toast">Tap the point near your home, then its channel link</string>
+    <string name="sb_check">Check</string>
+    <string name="sb_remove">Remove</string>
+    <string name="sb_bad_link">This doesn\'t look like a Telegram channel link</string>
+    <string name="sb_checking">Checking the channel…</string>
+    <string name="sb_failed">Couldn\'t read the channel: %1$s</string>
+    <string name="sb_no_posts">%1$s: no power posts in the channel yet</string>
+    <string name="sb_now_on">Power is on now, since %1$s</string>
+    <string name="sb_now_off">Power is off now, since %1$s</string>
+    <string name="sb_group_same">✓ The bot follows the same schedule: %1$s</string>
+    <string name="sb_group_other">⚠ The bot follows another schedule: %1$s</string>
+    <string name="sb_group_found">Bot\'s schedule: %1$s</string>
+    <string name="sb_group_many">The bot\'s schedule matches several groups: %1$s</string>
+    <string name="sb_group_unknown">The bot\'s group isn\'t known yet</string>
+    <string name="sb_last_error">Last check failed: %1$s</string>
+    <string name="fact_on">· actual: on %1$s</string>
+    <string name="fact_off">· actual: off %1$s</string>
+    <string name="fact_unknown">· actual: ?</string>
 </resources>

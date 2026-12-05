@@ -194,6 +194,23 @@ class Widget : AppWidgetProvider() {
                 }
             }
 
+            // Actual state from the address's SvitloBot channel, next to the scheduled one.
+            val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+            if (fact == null) {
+                v.setViewVisibility(R.id.fact, View.GONE)
+            } else {
+                val current = fact.on != null && fact.since != null &&
+                    System.currentTimeMillis() - fact.checkedAt < Svitlobot.FRESH_MS
+                val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on
+                val text = if (!current) ctx.getString(R.string.fact_unknown) else {
+                    val dur = duration(ctx, kyivMillisBetween(fact.since!!, now).coerceAtLeast(0))
+                    ctx.getString(if (fact.on == true) R.string.fact_on else R.string.fact_off, dur)
+                }
+                v.setTextViewText(R.id.fact, if (mismatch) "⚠ $text" else text)
+                v.setTextColor(R.id.fact, ctx.getColor(if (mismatch) R.color.w_error else R.color.w_on_surface_variant))
+                v.setViewVisibility(R.id.fact, View.VISIBLE)
+            }
+
             // Next change: a pill with a live countdown, or a plain line under the status when there's no room.
             val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN }
             val idle = when {

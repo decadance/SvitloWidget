@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.net.toUri
@@ -58,6 +59,11 @@ class MainActivity : AppCompatActivity() {
     private var checkingUpdates = false
     private var downloading = false
     private var installWhenAllowed = false
+
+    private val pickChannel = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringExtra(MapActivity.EXTRA_CHANNEL)?.let { setChannel(it) }
+    }
+    private var checkingChannel = false
 
     /** The address being edited; always one of prefs.places. */
     private val place: Place
@@ -124,6 +130,26 @@ class MainActivity : AppCompatActivity() {
             AppLanguage.set(this, tag)
         }
 
+        // SvitloBot channel: pick on the map, paste a link, or share it here from Telegram.
+        findViewById<MaterialButton>(R.id.btn_sb_map).setOnClickListener {
+            pickChannel.launch(Intent(this, MapActivity::class.java))
+        }
+        findViewById<MaterialButton>(R.id.btn_sb_check).setOnClickListener {
+            val text = findViewById<TextInputEditText>(R.id.sb_link).text?.toString().orEmpty()
+            setChannel(Svitlobot.channelInText(text) ?: place.channel ?: return@setOnClickListener toastBadLink())
+        }
+        findViewById<MaterialButton>(R.id.btn_sb_remove).setOnClickListener {
+            findViewById<TextInputEditText>(R.id.sb_link).setText("")
+            placeChanged(place.copy(channel = null))
+        }
+        findViewById<TextInputEditText>(R.id.sb_link).setOnEditorActionListener { v, action, _ ->
+            if (action == EditorInfo.IME_ACTION_DONE) {
+                v.clearFocus()
+                Svitlobot.channelInText(v.text.toString())?.let { setChannel(it) } ?: toastBadLink()
+            }
+            false
+        }
+
         findViewById<MaterialButton>(R.id.btn_refresh).setOnClickListener { Sync.now(this) }
         findViewById<MaterialButton>(R.id.btn_widget).setOnClickListener { pinWidget() }
         findViewById<MaterialButton>(R.id.btn_delete).setOnClickListener { confirmDelete() }
@@ -179,8 +205,70 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectFromIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            Svitlobot.channelInText(text)?.let { setChannel(it) } ?: toastBadLink()
+            return
+        }
         val id = intent?.getIntExtra(EXTRA_PLACE, -1) ?: -1
         if (id > 0 && prefs.place(id) != null) prefs.selectedPlace = id
+    }
+
+    // --- SvitloBot channel (prototype) ---
+
+    private fun toastBadLink() = Toast.makeText(this, R.string.sb_bad_link, Toast.LENGTH_LONG).show()
+
+    /** Attaches the channel to the current address and checks it right away. */
+    private fun setChannel(name: String) {
+        val p = place.copy(channel = name)
+        prefs.updatePlace(p)
+        findViewById<TextInputEditText>(R.id.sb_link).setText(getString(R.string.sb_link_fmt, name))
+        checkingChannel = true
+        refresh()
+        val appCtx = applicationContext
+        thread {
+            val state = Svitlobot.check(appCtx, name, p)
+            runOnUiThread {
+                checkingChannel = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                // An address without a schedule yet takes the channel's one.
+                val now = place
+                if (!now.configured && now.channel == name && state.region != null && state.group != null) {
+                    placeChanged(now.copy(region = state.region, group = state.group))
+                } else {
+                    Widget.updateAll(this)
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun describeChannel(p: Place, feed: Feed?): String {
+        val name = p.channel ?: return getString(R.string.sb_hint)
+        if (checkingChannel) return getString(R.string.sb_checking)
+        val s = Svitlobot.state(this, name) ?: return getString(R.string.sb_checking)
+        if (s.checkedAt == 0L) return getString(R.string.sb_failed, s.error.orEmpty())
+        if (s.error == "no_posts") return getString(R.string.sb_no_posts, s.title)
+        val lines = mutableListOf(s.title)
+        if (s.on != null && s.since != null) {
+            val today = LocalDateTime.now(KYIV).toLocalDate()
+            val at = s.since.format(if (s.since.toLocalDate() == today) hmFmt else footerFmt)
+            lines += getString(if (s.on) R.string.sb_now_on else R.string.sb_now_off, at)
+        }
+        val lang = lang()
+        fun label(region: String?, group: String?) =
+            "${feed?.region(region)?.name(lang) ?: region}, ${getString(R.string.group_fmt, group)}"
+        lines += when {
+            s.region != null && s.region == p.region && s.group == p.group -> getString(R.string.sb_group_same, label(s.region, s.group))
+            s.region != null && p.configured -> getString(R.string.sb_group_other, label(s.region, s.group))
+            s.region != null -> getString(R.string.sb_group_found, label(s.region, s.group))
+            s.candidates.size > 1 -> getString(R.string.sb_group_many, s.candidates.take(4).joinToString(", ") {
+                label(it.substringBefore('|'), it.substringAfter('|'))
+            })
+            else -> getString(R.string.sb_group_unknown)
+        }
+        s.error?.let { lines += getString(R.string.sb_last_error, it) }
+        return lines.joinToString("\n")
     }
 
     private fun placeChanged(p: Place) {
@@ -291,6 +379,11 @@ class MainActivity : AppCompatActivity() {
             val g = ids.firstOrNull()?.let { group.findViewById<Chip>(it).tag as String }
             if (g != place.group) placeChanged(place.copy(group = g))
         }
+
+        findViewById<TextView>(R.id.sb_status).text = describeChannel(p, feed)
+        val sbLink = findViewById<TextInputEditText>(R.id.sb_link)
+        if (!sbLink.hasFocus()) sbLink.setText(p.channel?.let { getString(R.string.sb_link_fmt, it) } ?: "")
+        findViewById<View>(R.id.btn_sb_remove).visibility = if (p.channel != null) View.VISIBLE else View.GONE
 
         findViewById<MaterialSwitch>(R.id.sw_changes).isChecked = p.notifyChanges
         findViewById<MaterialSwitch>(R.id.sw_before).isChecked = p.notifyBefore
@@ -433,5 +526,6 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_PLACE = "place"
         const val PRIVACY_URL = "https://beta.decadance.me/svitlograf/privacy.html"
         private val footerFmt = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.US)
+        private val hmFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
     }
 }
