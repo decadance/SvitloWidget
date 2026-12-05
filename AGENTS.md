@@ -4,10 +4,10 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.4.0** (versionCode **10**), published 2026-12-05, tag `v1.4.0` = `main` @ `26551af` (GitHub release; update feed serves 1.4.0)
+- Current release: **1.5.0** (versionCode **11**), published 2026-12-05, tag `v1.5.0` = `main` @ `dc79ba6` (GitHub release; update feed serves 1.5.0)
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
-- Google Play: prepared (`play` flavor, AAB, listing texts, 9:16 screenshots), account `decadance-dev` awaiting identity verification
+- Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.4.0 / 10 live there; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
 
 ---
 
@@ -194,7 +194,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 ## 8. Known pitfalls
 
 - **RemoteViews** accepts only whitelisted views. A plain `<View>` in `widget.xml` makes the launcher show "Can't load widget". Use `FrameLayout` for spacers.
-- Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one.
+- Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one. The same goes for `android:text` in widget layouts: the launcher resolves it in the system language, so every visible widget text is set in code (`LanguageTest.widgetHeadersFollowAppLanguage`).
 - Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
@@ -226,3 +226,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.3.0 | 9 | Actual power state from a SvitloBot channel (map picker, link, share from Telegram), shown next to the schedule on the widget |
 | 1.4.0 | 10 | Live countdown notification (status bar chip, lock screen/AOD, progress), app icon shortcuts with state colours, generated widget previews, Pixel widget clipping fix |
 | 1.5.0 | 11 | Material 3 widget looks for every size, ready-made widgets in the picker, look picker in the app (with "Add to home screen") and per widget |
+| 1.5.1 | 12 | Screen no longer jumps when picking a widget look; widget headers follow the app language |

@@ -73,7 +73,11 @@ object Compact {
         val state = if (configured) snap.power else Power.UNKNOWN
         fun pick(on: Int, off: Int, unknown: Int) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
 
-        // Texts
+        // Texts. Every visible text is set here: layout XML text would be resolved in the system language, not the app's.
+        if (layout == R.layout.widget_c22c) {
+            v.setTextViewText(R.id.t_today, ctx.getString(R.string.today))
+            v.setTextViewText(R.id.t_tomorrow, ctx.getString(R.string.tomorrow))
+        }
         v.setTextViewText(R.id.status, ctx.getString(if (!configured) R.string.power_setup else pick(R.string.power_on, R.string.power_off, R.string.power_unknown)))
         val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN }
         if (next != null) {

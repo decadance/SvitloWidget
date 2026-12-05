@@ -422,6 +422,11 @@ class MainActivity : AppCompatActivity() {
         val lm = androidx.recyclerview.widget.LinearLayoutManager(this, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
         pager.layoutManager = lm
         pager.overScrollMode = View.OVER_SCROLL_NEVER
+        // RecyclerView is focusable in touch mode; when it or a page child gains or loses focus the scroll view
+        // scrolls to whatever takes it next. The pager needs no focus: taps still reach its buttons.
+        pager.isFocusable = false
+        pager.isFocusableInTouchMode = false
+        pager.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
         pager.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
             override fun getItemCount() = all.size
@@ -531,7 +536,10 @@ class MainActivity : AppCompatActivity() {
             if (look == prefs.widgetVariant(b)) return@addOnButtonCheckedListener
             prefs.setWidgetVariant(b, look)
             Widget.updateAll(this)
-            refresh()
+            // Only the previews change. A full refresh() also resets the address fields and chip groups above,
+            // and the screen jumped up to them after every tap.
+            renderLook(bi)
+            renderPreview(place, lookRegion)
         }
         page.addView(group, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         val desc = TextView(this).apply {
@@ -612,6 +620,19 @@ class MainActivity : AppCompatActivity() {
             text = label
         }
 
+    /** The widget preview at the top, rendered from the same RemoteViews as the home-screen widget. */
+    private fun renderPreview(p: Place, region: RegionData?) {
+        val preview = findViewById<FrameLayout>(R.id.preview)
+        preview.removeAllViews()
+        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density - 32).toInt()
+        val opts = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 260)
+        }
+        // Plain app context: the AppCompat inflater would swap in views RemoteViews cannot drive.
+        preview.addView(Widget.build(this, p, opts, region = region, prefs = prefs).apply(applicationContext, preview))
+    }
+
     fun refresh() {
         val feed = Store.load(this)
         val lang = lang()
@@ -691,16 +712,7 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) findViewById<TextView>(R.id.debug_status).text = debugStatus()
         findViewById<View>(R.id.btn_delete).visibility = if (places.size > 1) View.VISIBLE else View.INVISIBLE
 
-        // Widget preview, rendered from the same RemoteViews as the home-screen widget
-        val preview = findViewById<FrameLayout>(R.id.preview)
-        preview.removeAllViews()
-        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density - 32).toInt()
-        val opts = Bundle().apply {
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 260)
-        }
-        // Plain app context: the AppCompat inflater would swap in views RemoteViews cannot drive.
-        preview.addView(Widget.build(this, p, opts, region = region, prefs = prefs).apply(applicationContext, preview))
+        renderPreview(p, region)
         refreshLookPreviews(p, region)
 
         // Permission card

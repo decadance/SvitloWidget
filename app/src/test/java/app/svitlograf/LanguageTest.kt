@@ -34,6 +34,25 @@ class LanguageTest {
         assertEquals("Світла немає", ctx.localized().getString(R.string.power_off))
     }
 
+    /** Headers written in the layout XML would come out in the system language; the widget must set them itself. */
+    @Test @Config(sdk = [34]) fun widgetHeadersFollowAppLanguage() {
+        ctx.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("uk")
+        fun views(w: Int, h: Int, style: (Compact.Bucket) -> Int) = Widget.build(
+            ctx, Place(1, "", region.id, "2.1"),
+            Bundle().apply {
+                putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w)
+                putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
+            },
+            LocalDateTime.of(2026, 11, 4, 15, 0), region, SystemClock.elapsedRealtime(), style = style,
+        ).apply(ctx, FrameLayout(ctx))
+        val tall = views(340, 460) { -1 }
+        assertEquals("Наступні відключення", tall.findViewById<TextView>(R.id.upcoming_title).text.toString())
+        assertEquals(ctx.localized().getString(R.string.emergency_banner), tall.findViewById<TextView>(R.id.alert).text.toString())
+        val twoDays = views(210, 210) { 2 }
+        assertEquals("Сьогодні", twoDays.findViewById<TextView>(R.id.t_today).text.toString())
+        assertEquals("Завтра", twoDays.findViewById<TextView>(R.id.t_tomorrow).text.toString())
+    }
+
     @Test @Config(sdk = [30]) fun widgetFollowsAppLanguageBeforeAndroid13() {
         ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putString("language", "uk").commit()
         assertEquals("Світла немає", status())

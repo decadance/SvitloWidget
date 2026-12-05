@@ -362,6 +362,9 @@ open class Widget : AppWidgetProvider() {
                     v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, 16f)
                 }
             }
+            // Texts from the layout XML would be resolved by the launcher in the system language, not the app's.
+            v.setTextViewText(R.id.alert, ctx.getString(R.string.emergency_banner))
+            v.setTextViewText(R.id.upcoming_title, ctx.getString(R.string.upcoming_title))
             v.setViewVisibility(R.id.alert, if (snap.emergency && configured && fit.alert) View.VISIBLE else View.GONE)
             if (snap.emergency && configured && !fit.alert) v.setTextViewText(R.id.subtitle, ctx.getString(R.string.notif_emergency_on))
 
