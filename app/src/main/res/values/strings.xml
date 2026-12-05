@@ -33,6 +33,8 @@
     <string name="ch_changes_desc">Tomorrow\'s schedule published or today\'s changed</string>
     <string name="ch_remind">Before an outage</string>
     <string name="ch_remind_desc">A reminder shortly before the power goes off</string>
+    <string name="ch_live">Live countdown</string>
+    <string name="ch_live_desc">Ongoing countdown to an outage and to power coming back</string>
     <string name="notif_new_title">New schedule · %1$s</string>
     <string name="notif_changed_title">Schedule changed · %1$s</string>
     <string name="notif_day_new">%1$s: %2$s</string>
@@ -141,4 +143,26 @@
     <string name="fact_on">· actual: on %1$s</string>
     <string name="fact_off">· actual: off %1$s</string>
     <string name="fact_unknown">· actual: ?</string>
+    <string name="live_updates">Live countdown</string>
+    <string name="live_updates_sub">An ongoing notification with a countdown to the outage and to power coming back, also in the status bar and on the lock screen</string>
+    <string name="live_before_title">Power goes off at %1$s</string>
+    <string name="live_during_title">No power until %1$s</string>
+    <string name="live_text">%1$s · %2$s–%3$s</string>
+    <string name="live_hide">Hide</string>
+    <string name="sc_on_until">on until %1$s</string>
+    <string name="sc_off_until">off until %1$s</string>
+    <string name="sc_refresh_long">Refresh schedules</string>
+    <string name="sc_map">Map</string>
+    <string name="refreshing">Refreshing…</string>
+    <string name="debug_title">Live countdown debugging (prototype)</string>
+    <string name="debug_soon">Outage in 2 min, for 5 min</string>
+    <string name="debug_now">Outage now, 30 min left</string>
+    <string name="debug_end">Power back in 2 min</string>
+    <string name="debug_clear">Back to the real schedule</string>
+    <string name="debug_none">Real schedule</string>
+    <string name="debug_active">Fake outage %1$s–%2$s</string>
+    <string name="debug_shown">Live notifications shown: %1$d</string>
+    <string name="debug_chip_on">Status bar chip: allowed</string>
+    <string name="debug_chip_off">Status bar chip: off in system settings</string>
+    <string name="debug_no_exact">Exact alarms not allowed: phases may switch late</string>
 </resources>

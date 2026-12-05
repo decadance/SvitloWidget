@@ -109,6 +109,25 @@ class MainActivity : AppCompatActivity() {
             if (c != place.notifyBefore) { prefs.updatePlace(place.copy(notifyBefore = c)); Alarms.reschedule(this); refresh() }
         }
 
+        findViewById<MaterialSwitch>(R.id.sw_live).setOnCheckedChangeListener { _, c ->
+            if (c == prefs.liveUpdates) return@setOnCheckedChangeListener
+            prefs.liveUpdates = c
+            Live.refresh(this)
+            Alarms.reschedule(this)
+            // Android 16+: the status bar chip can be switched off per app; offer the setting right away.
+            if (c && Build.VERSION.SDK_INT >= 36 && !Live.canPromote(this)) runCatching {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
+        // Prototype builds: fake outages to walk the live notification through its phases.
+        findViewById<View>(R.id.debug_card).visibility = if (BuildConfig.DEBUG) View.VISIBLE else View.GONE
+        if (BuildConfig.DEBUG) {
+            findViewById<MaterialButton>(R.id.btn_debug_soon).setOnClickListener { Live.debugOutage(this, 2, 7); refresh() }
+            findViewById<MaterialButton>(R.id.btn_debug_now).setOnClickListener { Live.debugOutage(this, -1, 30); refresh() }
+            findViewById<MaterialButton>(R.id.btn_debug_end).setOnClickListener { Live.debugOutage(this, -28, 2); refresh() }
+            findViewById<MaterialButton>(R.id.btn_debug_clear).setOnClickListener { Live.clearDebug(this); refresh() }
+        }
+
         val minutes = findViewById<MaterialButtonToggleGroup>(R.id.minutes)
         minuteOptions.forEach { m -> minutes.addView(toggle(minutes, getString(R.string.minutes_fmt, m), m)) }
         minutes.check(if (prefs.minutesBefore in minuteOptions) prefs.minutesBefore else 15)
@@ -188,6 +207,8 @@ class MainActivity : AppCompatActivity() {
         // Language may have changed: refresh channel names and the home-screen widgets.
         Notifier.createChannels(this)
         Widget.updateAll(this)
+        Live.refresh(this)
+        Shortcuts.update(this)
         Alarms.reschedule(this)
         refresh()
         if (Updates.dueForCheck(this)) checkUpdates(manual = false)
@@ -196,6 +217,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         sp.unregisterOnSharedPreferenceChangeListener(listener)
+        Previews.publish(this)
         super.onPause()
     }
 
@@ -205,6 +227,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectFromIntent(intent: Intent?) {
+        when (intent?.action) {
+            Shortcuts.ACTION_REFRESH -> {
+                Sync.now(this)
+                Toast.makeText(this, R.string.refreshing, Toast.LENGTH_SHORT).show()
+                return
+            }
+            Shortcuts.ACTION_MAP -> {
+                pickChannel.launch(Intent(this, MapActivity::class.java))
+                return
+            }
+        }
         if (intent?.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             Svitlobot.channelInText(text)?.let { setChannel(it) } ?: toastBadLink()
@@ -275,6 +308,8 @@ class MainActivity : AppCompatActivity() {
         prefs.updatePlace(p)
         Store.reseed(this, p)
         Widget.updateAll(this)
+        Live.refresh(this)
+        Shortcuts.update(this)
         Alarms.reschedule(this)
         refresh()
     }
@@ -387,6 +422,8 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<MaterialSwitch>(R.id.sw_changes).isChecked = p.notifyChanges
         findViewById<MaterialSwitch>(R.id.sw_before).isChecked = p.notifyBefore
+        findViewById<MaterialSwitch>(R.id.sw_live).isChecked = prefs.liveUpdates
+        if (BuildConfig.DEBUG) findViewById<TextView>(R.id.debug_status).text = debugStatus()
         findViewById<View>(R.id.btn_delete).visibility = if (places.size > 1) View.VISIBLE else View.INVISIBLE
 
         // Widget preview, rendered from the same RemoteViews as the home-screen widget
@@ -519,7 +556,20 @@ class MainActivity : AppCompatActivity() {
             Intent(this, Widget::class.java).setAction(Widget.ACTION_PINNED).putExtra(Widget.EXTRA_PLACE, place.id),
             (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0) or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        mgr.requestPinAppWidget(ComponentName(this, Widget::class.java), null, callback)
+        // Shows this address's real widget in the "Add widget?" dialog instead of the static layout.
+        val extras = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, Previews.views(this@MainActivity, place)) }
+        mgr.requestPinAppWidget(ComponentName(this, Widget::class.java), extras, callback)
+    }
+
+    private fun debugStatus(): String {
+        val d = prefs.debugOutage
+        val lines = mutableListOf(
+            if (d == null) getString(R.string.debug_none) else getString(R.string.debug_active, d.start.format(hmFmt), d.end.format(hmFmt)),
+            getString(R.string.debug_shown, prefs.liveIds.size),
+        )
+        if (Build.VERSION.SDK_INT >= 36) lines += getString(if (Live.canPromote(this)) R.string.debug_chip_on else R.string.debug_chip_off)
+        if (!Alarms.canExact(this)) lines += getString(R.string.debug_no_exact)
+        return lines.joinToString("\n")
     }
 
     companion object {

@@ -15,6 +15,7 @@ import android.text.TextPaint
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDateTime
@@ -127,6 +128,50 @@ class Widget : AppWidgetProvider() {
             clickCode: Int = 0,
             prefs: Prefs = Prefs(context),
         ): RemoteViews {
+            // WidgetFit's heights come from test fonts. The launcher inflates the widget with its own theme, whose default
+            // font (Google Sans on Pixel) runs taller: ~8dp over on a 344dp widget. Lay the result out with the device's
+            // fonts under the device default theme and, if it overflows, choose again for that much less height.
+            var slack = 0
+            repeat(3) {
+                val v = render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack)
+                val over = overflowDp(context, v, options) ?: return v
+                if (over <= 0.5f) return v
+                slack += kotlin.math.ceil(over).toInt() + 1
+            }
+            return render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack)
+        }
+
+        private fun sizeDp(options: Bundle?): Pair<Int, Int> {
+            val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+            return (if (minW > 0) minW else 340) to (if (maxH > 0) maxH else 260)
+        }
+
+        /** How many dp the laid-out widget is taller than its size, or null if it can't be measured here. */
+        private fun overflowDp(context: Context, v: RemoteViews, options: Bundle?): Float? = runCatching {
+            // Themed like a launcher, not like the app: views without their own font then get the system default one.
+            val ctx = android.view.ContextThemeWrapper(context.applicationContext, android.R.style.Theme_DeviceDefault)
+            val (w, h) = sizeDp(options)
+            val d = ctx.resources.displayMetrics.density
+            val root = v.apply(ctx, FrameLayout(ctx))
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec((w * d).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            root.measuredHeight / d - h
+        }.getOrNull()
+
+        private fun render(
+            context: Context,
+            place: Place?,
+            options: Bundle?,
+            now: LocalDateTime,
+            region: RegionData?,
+            elapsedNow: Long,
+            clickCode: Int,
+            prefs: Prefs,
+            slackDp: Int,
+        ): RemoteViews {
             val ctx = context.localized()
             val group = place?.group
             val configured = region != null && group != null
@@ -134,10 +179,8 @@ class Widget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.widget)
             val density = ctx.resources.displayMetrics.density
 
-            val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-            val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
-            val widthDp = if (minW > 0) minW else 340
-            val heightDp = if (maxH > 0) maxH else 260
+            val (widthDp, fullHeightDp) = sizeDp(options)
+            val heightDp = fullHeightDp - slackDp
 
             fun dayLine(res: Int, day: DaySlots): String {
                 val base = ctx.getString(res, Notifier.describe(ctx, day))

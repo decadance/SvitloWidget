@@ -33,6 +33,8 @@
     <string name="ch_changes_desc">Вийшов графік на завтра або змінився сьогоднішній</string>
     <string name="ch_remind">Перед відключенням</string>
     <string name="ch_remind_desc">Нагадування незадовго до вимкнення світла</string>
+    <string name="ch_live">Живий відлік</string>
+    <string name="ch_live_desc">Постійний відлік до відключення і до повернення світла</string>
     <string name="notif_new_title">Новий графік · %1$s</string>
     <string name="notif_changed_title">Графік змінився · %1$s</string>
     <string name="notif_day_new">%1$s: %2$s</string>
@@ -141,4 +143,26 @@
     <string name="fact_on">· факт: є %1$s</string>
     <string name="fact_off">· факт: нема %1$s</string>
     <string name="fact_unknown">· факт: ?</string>
+    <string name="live_updates">Живий відлік</string>
+    <string name="live_updates_sub">Постійне сповіщення з відліком до відключення і до повернення світла, також у рядку стану й на заблокованому екрані</string>
+    <string name="live_before_title">Відключення о %1$s</string>
+    <string name="live_during_title">Світла немає до %1$s</string>
+    <string name="live_text">%1$s · %2$s–%3$s</string>
+    <string name="live_hide">Сховати</string>
+    <string name="sc_on_until">є до %1$s</string>
+    <string name="sc_off_until">немає до %1$s</string>
+    <string name="sc_refresh_long">Оновити графіки</string>
+    <string name="sc_map">Мапа</string>
+    <string name="refreshing">Оновлюю…</string>
+    <string name="debug_title">Відладка живого відліку (прототип)</string>
+    <string name="debug_soon">Відключення через 2 хв, на 5 хв</string>
+    <string name="debug_now">Відключення зараз, ще 30 хв</string>
+    <string name="debug_end">Світло повернеться через 2 хв</string>
+    <string name="debug_clear">Повернути справжній графік</string>
+    <string name="debug_none">Справжній графік</string>
+    <string name="debug_active">Тестове відключення %1$s–%2$s</string>
+    <string name="debug_shown">Живих сповіщень показано: %1$d</string>
+    <string name="debug_chip_on">Чип у рядку стану: дозволено</string>
+    <string name="debug_chip_off">Чип у рядку стану: вимкнено в налаштуваннях</string>
+    <string name="debug_no_exact">Точні будильники заборонені: фази можуть мінятися із запізненням</string>
 </resources>

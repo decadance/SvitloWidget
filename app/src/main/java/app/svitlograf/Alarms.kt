@@ -88,7 +88,11 @@ object Alarms {
         // Widget refresh at the earliest on/off switch of any place, or at midnight.
         val midnight = now.toLocalDate().plusDays(1).atStartOfDay().plusSeconds(5)
         val switches = places.mapNotNull { Snapshot.build(feed?.region(it.region), it.group, now).nextChange?.plusSeconds(1) }
-        at(ctx, (switches + midnight).min(), pi(ctx, 1, ACTION_TICK))
+        // While a live notification is shown, move its progress bar every 5 minutes.
+        val live = if (prefs.liveIds.isNotEmpty()) listOf(now.plusMinutes(5)) else emptyList()
+        val debug = (if (BuildConfig.DEBUG) prefs.debugOutage else null)
+            ?.let { listOf(it.start, it.end) }.orEmpty().map { it.plusSeconds(1) }.filter { it.isAfter(now) }
+        at(ctx, (switches + live + debug + midnight).min(), pi(ctx, 1, ACTION_TICK))
 
         // One reminder alarm per followed schedule, keyed by the smallest place id that follows it.
         val active = mutableSetOf<Int>()
@@ -127,6 +131,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             Alarms.ACTION_REMIND -> Alarms.onRemind(ctx, intent)
+            Live.ACTION_DISMISS -> Live.onDismiss(ctx, intent)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 Sync.schedulePeriodic(ctx)
@@ -134,6 +139,8 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
         Widget.updateAll(ctx)
+        Live.refresh(ctx)
+        Shortcuts.update(ctx)
         Alarms.reschedule(ctx)
     }
 }

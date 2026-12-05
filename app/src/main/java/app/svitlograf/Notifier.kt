@@ -19,7 +19,12 @@ fun Context.lang(): String = if (locale().language == "uk") "uk" else "en"
 
 object Notifier {
     private const val CH_CHANGES = "changes"
-    private const val CH_REMIND = "reminders"
+    const val CH_REMIND = "reminders"
+    /**
+     * Live countdown: default importance so it shows on the lock screen and AOD (silent ones are hidden there),
+     * but with no sound or vibration; the reminder on [CH_REMIND] is the one that alerts.
+     */
+    const val CH_LIVE = "live_countdown"
     private const val CH_UPDATES = "updates"
     private const val ID_CHANGES = 1_000
     private const val ID_REMIND = 2_000
@@ -37,6 +42,16 @@ object Notifier {
             NotificationChannel(CH_REMIND, ctx.getString(R.string.ch_remind), NotificationManager.IMPORTANCE_HIGH)
                 .apply { description = ctx.getString(R.string.ch_remind_desc) }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_LIVE, ctx.getString(R.string.ch_live), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = ctx.getString(R.string.ch_live_desc)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
+        // Prototype builds had it on a low-importance channel, which Android hides on the lock screen.
+        nm.deleteNotificationChannel("live")
         if (Updates.enabled) nm.createNotificationChannel(
             NotificationChannel(CH_UPDATES, ctx.getString(R.string.ch_updates), NotificationManager.IMPORTANCE_LOW)
         )
@@ -117,6 +132,15 @@ object Notifier {
         val title = if (minutes <= 1) ctx.getString(R.string.remind_now) else ctx.getString(R.string.remind_title, minutes)
         val body = ctx.getString(R.string.remind_body, label(ctx, s, multi), Logic.hm(iv.start, day), Logic.hm(iv.end, day))
         post(ctx, CH_REMIND, ID_REMIND + first, title, body, first)
+    }
+
+    /** Posts a live (ongoing) notification; false when notifications are off. */
+    fun live(context: Context, id: Int, builder: Notification.Builder): Boolean {
+        val ctx = context.localized()
+        if (!canPost(ctx)) return false
+        createChannels(ctx)
+        ctx.getSystemService(NotificationManager::class.java).notify(id, builder.build())
+        return true
     }
 
     fun updateAvailable(context: Context, versionName: String) = context.localized().let { ctx ->

@@ -106,6 +106,36 @@ class Prefs(ctx: Context) {
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
     fun setLastReminded(key: String, startMs: Long) = sp.edit { putLong("reminded_$key", startMs) }
 
+    var liveUpdates: Boolean
+        get() = sp.getBoolean("live_updates", false)
+        set(v) = sp.edit { putBoolean("live_updates", v) }
+    fun liveDismissed(key: String): Long = sp.getLong("live_dismissed_$key", 0)
+    fun setLiveDismissed(key: String, startMs: Long) = sp.edit { putLong("live_dismissed_$key", startMs) }
+    /** Ids of live notifications currently shown, so ended ones get removed. */
+    var liveIds: Set<Int>
+        get() = sp.getStringSet("live_ids", emptySet())!!.mapNotNull { it.toIntOrNull() }.toSet()
+        set(v) = sp.edit { putStringSet("live_ids", v.map { it.toString() }.toSet()) }
+
+    /** Prototype builds only: a fake outage used by the live notification instead of the schedule. */
+    var debugOutage: Interval?
+        get() = sp.getString("debug_outage", null)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == 2 }?.let { (a, b) ->
+            Interval(LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(a), KYIV), LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(b), KYIV))
+        }
+        set(v) = sp.edit {
+            if (v == null) remove("debug_outage")
+            else putString("debug_outage", "${v.start.atZone(KYIV).toInstant().toEpochMilli()},${v.end.atZone(KYIV).toInstant().toEpochMilli()}")
+        }
+
+    var shortcutsSig: String?
+        get() = sp.getString("shortcuts_sig", null)
+        set(v) = sp.edit { putString("shortcuts_sig", v) }
+    var previewSig: String?
+        get() = sp.getString("preview_sig", null)
+        set(v) = sp.edit { putString("preview_sig", v) }
+    var previewAt: Long
+        get() = sp.getLong("preview_at", 0)
+        set(v) = sp.edit { putLong("preview_at", v) }
+
     fun emergencySeen(region: String): Boolean = sp.getBoolean("emergency_$region", false)
     fun setEmergencySeen(region: String, v: Boolean) = sp.edit { putBoolean("emergency_$region", v) }
 
@@ -229,6 +259,9 @@ object Store {
         if (res is Result.Updated) announce(ctx, res.feed)
         Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
+        Live.refresh(ctx)
+        Shortcuts.update(ctx)
+        Previews.publish(ctx)
         Alarms.reschedule(ctx)
         return res !is Result.Failed
     }
