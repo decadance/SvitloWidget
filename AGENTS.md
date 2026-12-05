@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.3.0** (versionCode **9**), published 2026-12-05, tag `v1.3.0` = `main` @ `4b581f0` (GitHub release; update feed serves 1.3.0)
+- Current release: **1.4.0** (versionCode **10**), published 2026-12-05, tag `v1.4.0` = `main` @ `26551af` (GitHub release; update feed serves 1.4.0)
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: prepared (`play` flavor, AAB, listing texts, 9:16 screenshots), account `decadance-dev` awaiting identity verification
@@ -34,7 +34,10 @@ app/src/main/java/app/svitlograf/
   Schedule.kt                   Parser for the source JSON, DaySlots (48 half-hour slots), Logic, Snapshot, Kyiv-time helpers
   Places.kt                     Place = one address (id, name, region, group, alert settings); Schedules grouping
   Alarms.kt                     SyncWorker (WorkManager, 15 min), exact alarms: widget ticks + pre-outage reminders
-  Notifier.kt                   Notifications (new/changed schedule, reminder, update available)
+  Notifier.kt                   Notifications (new/changed schedule, reminder, update available, live channel)
+  Live.kt                       Live countdown: ongoing ProgressStyle notification before/during an outage (Android 16 promoted chip)
+  Shortcuts.kt                  Dynamic launcher shortcuts: addresses with state-coloured bolts, refresh, SvitloBot map
+  Previews.kt                   Generated widget previews (picker on Android 15+, "Add widget?" dialog)
   Widget.kt                     AppWidgetProvider, RemoteViews build, WidgetFit (layout chooser per size)
   Timeline.kt                   Draws today/tomorrow bars as ALPHA_8 bitmaps tinted by theme colours
   Updates.kt                    Self-update client: latest.json, download, size + SHA-256 check
@@ -92,6 +95,8 @@ keystore.properties.example     Template for local signing config
 | Battery | direct exemption request | opens battery settings list |
 
 ---
+
+**Live countdown, shortcuts, previews (1.4.0).** `Live.refresh()` runs wherever the widget refreshes (sync, alarms, app resume) and posts one ongoing notification per followed schedule while an outage is within the reminder window or under way: a chronometer counting down to the start, then to the end, and on Android 16+ a `ProgressStyle` track (reminder window in brand colour, outage in red) with `setRequestPromotedOngoing` (36.1+) for the status bar chip. It is opt-in (`Prefs.liveUpdates`, switch under Reminders) and does not replace the plain reminder, which keeps alerting and reaches Wear OS (ongoing notifications aren't bridged to watches). Its channel `live_countdown` is IMPORTANCE_DEFAULT with no sound/vibration: a LOW channel counts as silent and Pixel hides silent notifications on the lock screen and AOD. "Hide" or a swipe stores `live_dismissed_<schedule>` for that outage. While shown, the tick alarm runs every 5 min to move the progress. `Shortcuts.update()` publishes up to 4 dynamic shortcuts off the main thread (ShortcutManager is @WorkerThread) and only when their signature changes (rate limits). `Previews.publish()` calls `setWidgetPreview` on Android 15+ at most every 20 min and only on visible changes. Debug builds (incl. `-Pproto`) show a "live countdown debugging" card with fake outages (`Prefs.debugOutage`), ignored when `BuildConfig.DEBUG` is false.
 
 ## 4. Build and test
 
@@ -191,6 +196,8 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
 - The data source is a third-party repo. If its JSON format changes, `Parser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
 - The release build uses R8 code and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`, `app/proguard-rules.pro`), and disables AAB language splitting (`bundle.language.enableSplit = false`) so the in-app language switcher works on Google Play installs.
+- `WidgetFit` heights were measured with Robolectric's font, but the launcher inflates the widget with its own theme: views without an explicit `fontFamily` (the pill's label) get Google Sans on Pixel and run taller (~8dp over on a 344dp widget, Android 17). `Widget.build()` therefore lays the RemoteViews out in a `ContextThemeWrapper(Theme_DeviceDefault)` and re-chooses the fit for less height if it overflows (up to 3 tries). On the JVM nothing overflows, so tests are unaffected.
+- Notification channel importance can't be raised for an existing channel id; use a new id (as with `live` → `live_countdown`) and delete the old one.
 - Multiple agents (Antigravity and Claude) share this file (`CLAUDE.md` points here). Always `git pull` before starting work and update the current release / version history after publishing.
 
 ---
@@ -213,3 +220,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.2.1 | 7 | Android optimizations: R8 shrinking (~3x smaller APK), lazy timeline bitmaps, faster parser, reliability fixes |
 | 1.2.2 | 8 | Power hours per day in the interval lines, interval lines kept on tall widgets, per-size layouts on Android 12+ (Samsung clipping) |
 | 1.3.0 | 9 | Actual power state from a SvitloBot channel (map picker, link, share from Telegram), shown next to the schedule on the widget |
+| 1.4.0 | 10 | Live countdown notification (status bar chip, lock screen/AOD, progress), app icon shortcuts with state colours, generated widget previews, Pixel widget clipping fix |
