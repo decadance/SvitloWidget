@@ -2,55 +2,72 @@
 
 Copy into Play Console → Grow → Store presence → Main store listing. Default language: Ukrainian (uk-UA), translation: English (en-US).
 
-Graphics in this folder: `icon-512.png`, `feature-graphic-1024x500.png`, and ready 1080×1920 (9:16) phone screenshots in `screenshots/`.
+Graphics: `icon-512.png`, `feature-graphic-1024x500.png`, and 1080×1920 (9:16) phone screenshots in `screenshots/uk/` and `screenshots/en/` (built by `screenshots/make_slides.py` from raw device shots).
 
 ## uk-UA
 
 **Назва (≤30):** Світлограф: графік відключень
 
-**Короткий опис (≤80):** Віджет графіка відключень для вашої черги: відлік, сповіщення, кілька адрес
+**Короткий опис (≤80):** Віджети графіка відключень: живий відлік, факт світла, сповіщення
 
-**Повний опис (≤4000):**
+**Повний опис:**
 
-Світлограф показує на робочому столі, чи є зараз світло за вашою адресою і коли його вимкнуть або увімкнуть.
+Світлограф показує на робочому столі, чи є зараз світло за вашою адресою і скільки лишилося до вимкнення чи увімкнення.
 
-• Віджет із живим відліком до наступного вимкнення чи увімкнення
-• Графік на сьогодні й завтра з позначкою «зараз»
-• Кілька адрес: дім, робота, батьки — для кожної свій віджет
+ВІДЖЕТИ НА БУДЬ-ЯКИЙ СМАК
+• Від 1×1 до 4×3: великий відлік, кільце доби, пігулка, шкала, колонка та інші вигляди в стилі Material 3
+• Обирайте вигляд для кожного розміру в застосунку або окремо для кожного віджета
+• Готові віджети одразу у виборі віджетів Android
+• Кольори з ваших шпалер, світла й темна тема
+
+ЗАВЖДИ ВЧАСНО
+• Живий відлік у сповіщенні, на заблокованому екрані й у рядку стану (Android 16+)
+• Нагадування за 5–60 хвилин до вимкнення, також на годиннику
 • Сповіщення, коли вийшов графік на завтра або змінився сьогоднішній
-• Нагадування за 5–60 хвилин до вимкнення
 • Попередження про екстрені відключення
+
+ГРАФІК І ФАКТ
+• Графік на сьогодні й завтра з позначкою «зараз»
+• Фактичний стан світла з публічного Telegram-каналу СвітлоБота поруч із графіком: одразу видно, якщо світло зникло не за графіком
+• Кілька адрес: дім, робота, батьки, для кожної свій віджет і ярлик на іконці застосунку
 • Усі регіони України, де публікують графіки черг
-• Світла й темна тема, кольори з ваших шпалер
-• Українська та англійська мови
 
-Без реклами, акаунтів і збору даних.
+Без реклами, акаунтів і збору даних. Українська та англійська мови.
 
-Дані беруться з відкритого проєкту UA-power-outages-monitor, який збирає графіки ДТЕК, YASNO та обленерго. Світлограф не пов'язаний із ДТЕК, YASNO, обленерго чи Укренерго. Під час екстрених відключень графіки не діють — у разі сумнівів звіряйтеся з офіційним джерелом.
+Графіки беруться з відкритого проєкту UA-power-outages-monitor, який збирає дані ДТЕК, YASNO та обленерго. Світлограф не пов'язаний із ДТЕК, YASNO, обленерго, Укренерго чи СвітлоБотом. Під час екстрених відключень графіки не діють, тож у разі сумнівів звіряйтеся з офіційним джерелом.
+
 
 ## en-US
 
 **Title (≤30):** Svitlograf: outage schedule
 
-**Short description (≤80):** Outage schedule widget for your group: countdown, alerts, several addresses
+**Short description (≤80):** Power outage widgets: live countdown, actual power state, alerts
 
-**Full description (≤4000):**
+**Full description:**
 
-Svitlograf shows on your home screen whether the power is on at your address right now, and when it goes off or comes back.
+Svitlograf shows on your home screen whether the power is on at your address right now, and how long until it goes off or comes back.
 
-• Widget with a live countdown to the next switch
-• Today's and tomorrow's schedule with a "now" marker
-• Several addresses: home, work, parents — a widget for each
+WIDGETS FOR EVERY TASTE
+• From 1×1 to 4×3: big countdown, day ring, pill, timeline bar, column and more, in Material 3 style
+• Pick a look for each size in the app, or a separate one for each widget
+• Ready-made widgets right in the Android widget picker
+• Colours from your wallpaper, light and dark themes
+
+ALWAYS ON TIME
+• Live countdown in a notification, on the lock screen and in the status bar (Android 16+)
+• Reminders 5–60 minutes before an outage, on your watch too
 • Notifications when tomorrow's schedule is published or today's changes
-• Reminders 5–60 minutes before an outage
 • Emergency outage warnings
+
+SCHEDULE AND REALITY
+• Today's and tomorrow's schedule with a "now" marker
+• Actual power state from a public SvitloBot Telegram channel next to the schedule, so you see at once when the power went off off-schedule
+• Several addresses: home, work, parents, each with its own widget and app icon shortcut
 • Every Ukrainian region that publishes group schedules
-• Light and dark themes, colours from your wallpaper
-• Ukrainian and English
 
-No ads, no accounts, no data collection.
+No ads, no accounts, no data collection. Ukrainian and English.
 
-Data comes from the open UA-power-outages-monitor project, which collects DTEK, YASNO and oblenergo schedules. Svitlograf is not affiliated with DTEK, YASNO, the oblenergos or Ukrenergo. Schedules don't apply during emergency outages — check the official source when in doubt.
+Schedules come from the open UA-power-outages-monitor project, which collects DTEK, YASNO and oblenergo data. Svitlograf is not affiliated with DTEK, YASNO, the oblenergos, Ukrenergo or SvitloBot. Schedules don't apply during emergency outages, so check the official source when in doubt.
 
 ## Play Console forms
 
