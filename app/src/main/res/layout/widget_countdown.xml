@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's countdown, semibold Google Sans as upstream's; Glance has no chronometer.
+     CountdownViews sets base and size; the launcher resolves the colour resource. Below Android 9
+     the weight is ignored and the family falls back to Roboto. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/countdown"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFamily="google-sans"
+    android:fontFeatureSettings="tnum"
+    android:maxLines="1"
+    android:textColor="@color/w_on_pill"
+    android:textFontWeight="600"
+    tools:targetApi="p" />

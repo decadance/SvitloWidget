@@ -17,4 +17,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Svitlograf"
-include(":app")
+include(":app", ":shared", ":sharedUi")

@@ -1,0 +1,136 @@
+name: Svitlograf
+options:
+  bundleIdPrefix: app.svitlograf
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+targets:
+  Svitlograf:
+    type: application
+    platform: iOS
+    sources: [App, Shared, Intents]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SVITLOGRAF_UI"
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "SvitlografUi"]
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+    preBuildScripts:
+      - name: Build Kotlin framework
+        script: '"$SRCROOT/scripts/build-kotlin.sh" :sharedUi'
+        basedOnDependencyAnalysis: false
+    entitlements:
+      path: App/Svitlograf.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.svitlograf]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CADisableMinimumFrameDurationOnPhone: true
+        CFBundleLocalizations: [uk, en]
+        CFBundleDisplayName: $(PRODUCT_NAME)
+        CFBundleURLTypes:
+          - CFBundleURLName: app.svitlograf
+            CFBundleURLSchemes: [svitlograf]
+        BGTaskSchedulerPermittedIdentifiers: [app.svitlograf.sync]
+        UIBackgroundModes: [fetch]
+        NSSupportsLiveActivities: true
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+    dependencies:
+      - target: SvitlografWidget
+        embed: true
+      - target: SvitlografShare
+        embed: true
+  SvitlografWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared, Intents]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf.widget
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "SvitlografCore"]
+    preBuildScripts:
+      - name: Build Kotlin framework
+        script: '"$SRCROOT/scripts/build-kotlin.sh" :shared'
+        basedOnDependencyAnalysis: false
+    entitlements:
+      path: Widget/SvitlografWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.svitlograf]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: Svitlograf
+        CFBundleLocalizations: [uk, en]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  SvitlografShare:
+    type: app-extension
+    platform: iOS
+    # The looks and their Kotlin bridge need the widget's intents, which the share sheet lacks.
+    sources:
+      - Share
+      - path: Shared
+        excludes:
+          - Looks/**
+          - Kotlin/LookKind+Kotlin.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf.share
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "SvitlografCore"]
+    preBuildScripts:
+      - name: Build Kotlin framework
+        script: '"$SRCROOT/scripts/build-kotlin.sh" :shared'
+        basedOnDependencyAnalysis: false
+    entitlements:
+      path: Share/SvitlografShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.svitlograf]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDisplayName: Svitlograf
+        CFBundleLocalizations: [uk, en]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+  SvitlografTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Svitlograf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.svitlograf.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Svitlograf.app/Svitlograf"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SVITLOGRAF_UI"
+schemes:
+  Svitlograf:
+    build:
+      parallelizeBuild: false
+      targets:
+        Svitlograf: all
+        SvitlografWidget: all
+        SvitlografShare: all
+        SvitlografTests: [test]
+    test:
+      targets: [SvitlografTests]

@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Світлограф</string>
     <string name="widget_desc">Графік відключень для вашої черги з відліком часу</string>
+    <string name="widget_preview_next">Вимкнуть о 14:00</string>
 
     <string name="group_fmt">Черга %1$s</string>
     <string name="power_on">Світло є</string>
@@ -49,66 +50,13 @@
     <string name="remind_now">Світло вимикають зараз</string>
     <string name="remind_body">%1$s: %2$s–%3$s. Зарядіть усе потрібне.</string>
 
-    <string name="app_subtitle">Графіки відключень світла по всій Україні</string>
-    <string name="section_location">Розташування</string>
-    <string name="region">Регіон</string>
-    <string name="group">Черга</string>
-    <string name="group_hint">Свою чергу можна дізнатися за адресою на сайті обленерго</string>
-    <string name="no_data_yet">Завантажуємо регіони…</string>
-    <string name="notify_changes">Новий або змінений графік</string>
-    <string name="notify_changes_sub">Коли вийде графік на завтра або зміниться сьогоднішній</string>
-    <string name="notify_before">Нагадувати перед відключенням</string>
-    <string name="notify_before_sub">Щоб устигнути все зарядити</string>
-    <string name="minutes_before">За скільки хвилин нагадати</string>
-    
-    <string name="section_language">Мова</string>
-    <string name="lang_system">Системна</string>
-    <string name="lang_uk">Українська</string>
-    <string name="lang_en">English</string>
-    <string name="section_permissions">Щоб нічого не пропустити</string>
-    <string name="permissions_sub">Без цього Android може затримувати оновлення й нагадування.</string>
-    <string name="allow_notifications">Дозволити сповіщення</string>
-    <string name="allow_background">Дозволити роботу у фоні</string>
-    <string name="refresh_now">Оновити зараз</string>
-    <string name="add_widget">Додати віджет</string>
-    <string name="add_widget_manual">Довге натискання на робочому столі → Віджети → Світлограф</string>
-    <string name="footer_updated">Оновлено: %1$s</string>
-    <string name="footer_never">ще не завантажено</string>
-    <string name="footer_error">Остання помилка: %1$s</string>
-    <string name="footer_source">Дані: ДТЕК, YASNO та обленерго через відкритий проєкт UA-power-outages-monitor (оновлюється кожні ~5 хв). Застосунок перевіряє його раз на 15 хв. Під час екстрених відключень графіки не діють. Світлограф не пов\'язаний із ДТЕК, YASNO, обленерго чи Укренерго.</string>
-
     <string name="group_lower">черга %1$s</string>
     <string name="place_group_fmt">%1$s · черга %2$s</string>
     <string name="place_default">Адреса %1$d</string>
-    <string name="add_place">Додати адресу</string>
-    <string name="place_name">Назва</string>
-    <string name="place_name_hint">Дім, Робота, Мама…</string>
-    <string name="place_not_set">Регіон і чергу не обрано</string>
-    <string name="delete_place">Видалити адресу</string>
-    <string name="delete_place_confirm">Видалити «%1$s»? Її віджети перемкнуться на іншу адресу.</string>
-    <string name="cancel">Скасувати</string>
-    <string name="delete">Видалити</string>
-    <string name="section_reminders">Нагадування</string>
-    <string name="widget_config_title">Яку адресу показувати у віджеті?</string>
-    <string name="widget_config_new">Нова адреса</string>
-    <string name="widget_style_title">Вигляд віджета</string>
-    <string name="widget_style_hint">Оберіть вигляд для кожного розміру або залиште той, що в застосунку в розділі «Вигляд віджета». Віджет перемкнеться, коли ви зміните його розмір; змінити потім: утримуйте віджет → Налаштування.</string>
-    <string name="widget_style_now">%1$s · зараз</string>
-    <string name="widget_style_app">Як у застосунку\n(%1$s)</string>
-    <string name="widget_done">Готово</string>
-    <string name="allow_exact">Дозволити точні нагадування</string>
     <string name="ch_updates">Оновлення застосунку</string>
     <string name="notif_update_title">Доступний Світлограф %1$s</string>
     <string name="notif_update_body">Натисніть, щоб оновити.</string>
-    <string name="update_title">Доступна версія %1$s</string>
-    <string name="update_install">Оновити</string>
-    <string name="update_downloading">Завантаження… %1$d%%</string>
-    <string name="update_failed">Не вдалося завантажити оновлення: %1$s</string>
     <string name="update_allow">Дозвольте Світлографу встановлювати оновлення й поверніться сюди.</string>
-    <string name="check_updates">Перевірити оновлення</string>
-    <string name="up_to_date">У вас остання версія</string>
-    <string name="footer_version">Версія %1$s</string>
-    <string name="privacy_policy">Політика конфіденційності</string>
     <string name="upcoming_title">Наступні відключення</string>
     <string name="now_label">Зараз</string>
     <string name="dur_h">%1$d год</string>
@@ -123,33 +71,10 @@
     <string name="next_on_at_tomorrow">Увімкнуть завтра о %1$s</string>
     <string name="with_power_total">%1$s · світло %2$s</string>
 
-    <!-- SvitloBot (prototype) -->
-    <string name="sb_title">Фактичний стан (СвітлоБот)</string>
-    <string name="sb_hint">Оберіть на мапі СвітлоБот біля дому або вставте посилання на його канал. Віджет показуватиме, чи світло є насправді.</string>
-    <string name="sb_link">Канал СвітлоБота</string>
-    <string name="sb_link_fmt">t.me/%1$s</string>
-    <string name="sb_map">Вибрати на мапі</string>
-    <string name="sb_map_title">Мапа СвітлоБота</string>
-    <string name="sb_map_toast">Торкніться точки біля дому, потім посилання на її канал</string>
-    <string name="sb_check">Перевірити</string>
-    <string name="sb_remove">Прибрати</string>
-    <string name="sb_bad_link">Це не схоже на посилання на канал Telegram</string>
-    <string name="sb_checking">Перевіряю канал…</string>
-    <string name="sb_failed">Не вдалося прочитати канал: %1$s</string>
-    <string name="sb_no_posts">%1$s: у каналі ще немає повідомлень про світло</string>
-    <string name="sb_now_on">Зараз світло є, з %1$s</string>
-    <string name="sb_now_off">Зараз світла немає, з %1$s</string>
-    <string name="sb_group_same">✓ Бот на тому ж графіку: %1$s</string>
-    <string name="sb_group_other">⚠ Бот на іншому графіку: %1$s</string>
-    <string name="sb_group_found">Графік бота: %1$s</string>
-    <string name="sb_group_many">Графік бота збігається з кількома чергами: %1$s</string>
-    <string name="sb_group_unknown">Чергу бота поки не визначено</string>
-    <string name="sb_last_error">Остання перевірка не вдалася: %1$s</string>
+    <!-- SvitloBot -->
     <string name="fact_on">· факт: є %1$s</string>
     <string name="fact_off">· факт: нема %1$s</string>
     <string name="fact_unknown">· факт: ?</string>
-    <string name="live_updates">Живий відлік</string>
-    <string name="live_updates_sub">Постійне сповіщення з відліком до відключення і до повернення світла, також у рядку стану й на заблокованому екрані</string>
     <string name="live_before_title">Відключення о %1$s</string>
     <string name="live_during_title">Світла немає до %1$s</string>
     <string name="live_text">%1$s · %2$s–%3$s</string>
@@ -158,60 +83,11 @@
     <string name="sc_off_until">немає до %1$s</string>
     <string name="sc_refresh_long">Оновити графіки</string>
     <string name="sc_map">Мапа</string>
-    <string name="refreshing">Оновлюю…</string>
-    <string name="debug_title">Відладка живого відліку (прототип)</string>
-    <string name="debug_soon">Відключення через 2 хв, на 5 хв</string>
-    <string name="debug_now">Відключення зараз, ще 30 хв</string>
-    <string name="debug_end">Світло повернеться через 2 хв</string>
-    <string name="debug_clear">Повернути справжній графік</string>
-    <string name="debug_none">Справжній графік</string>
-    <string name="debug_active">Тестове відключення %1$s–%2$s</string>
-    <string name="debug_shown">Живих сповіщень показано: %1$d</string>
-    <string name="debug_chip_on">Чип у рядку стану: дозволено</string>
-    <string name="debug_chip_off">Чип у рядку стану: вимкнено в налаштуваннях</string>
-    <string name="debug_no_exact">Точні будильники заборонені: фази можуть мінятися із запізненням</string>
-    <string name="retry">Повторити</string>
-    <string name="c_off_short">Вимкнуть</string>
-    <string name="c_on_short">Увімкнуть</string>
+    <string name="sc_map_long">Мапа СвітлоБота</string>
     <string name="c_off_two">Вимкнуть\nо %1$s</string>
     <string name="c_on_two">Увімкнуть\nо %1$s</string>
     <string name="c_until">до %1$s</string>
     <string name="c_until_tomorrow">до завтра %1$s</string>
-    <string name="section_looks">Вигляд віджета</string>
-    <string name="looks_hint">Гортайте або торкніться розміру, щоб побачити його вигляд. Віджет перемкнеться, коли ви зміните його розмір на робочому столі.</string>
-    <string-array name="looks_11">
-        <item>Фігура</item>
-        <item>Кільце</item>
-        <item>Час</item>
-    </string-array>
-    <string-array name="looks_21">
-        <item>Статус</item>
-        <item>Відлік</item>
-        <item>Пігулка</item>
-    </string-array>
-    <string-array name="looks_12">
-        <item>Доба</item>
-        <item>Стовпчик</item>
-    </string-array>
-    <string-array name="looks_22">
-        <item>Циферблат</item>
-        <item>Відлік</item>
-        <item>Два дні</item>
-    </string-array>
-    <string-array name="looks_41">
-        <item>Смуга</item>
-        <item>Без фону</item>
-        <item>Класичний</item>
-    </string-array>
-    <string-array name="looks_42">
-        <item>Відлік</item>
-        <item>Циферблат</item>
-        <item>Класичний</item>
-    </string-array>
-    <string-array name="looks_43">
-        <item>Великий відлік</item>
-        <item>Пігулка</item>
-    </string-array>
     <!-- Widget picker presets -->
     <string name="preset_countdown">Відлік</string>
     <string name="preset_countdown_desc">Великий відлік до наступного вимкнення чи увімкнення</string>
@@ -231,50 +107,8 @@
     <string name="preset_glance_desc">Лише значок і текст просто на шпалерах</string>
     <!-- Sample content for the widget picker's fallback previews (widget_preview_*.xml) -->
     <string name="preview_off_at">Вимкнуть о 16:00</string>
-    <string name="preview_off_two">Вимкнуть
-о 16:00</string>
     <string name="preview_until">до 16:00</string>
-    <string name="preview_subtitle">Черга 3.1 · оновлено 13:15</string>
-    <string name="preview_today">Сьогодні: 16:00–20:30 · світло 19 год 30 хв</string>
-    <string name="preview_today_label">Сьогодні</string>
-    <string name="preview_pill">Вимкнуть о 16:00 · через 2:45:00</string>
-    <string name="preview_next">Сьогодні  16:00–20:30</string>
-    <string name="preview_next_len">4 год 30 хв</string>
-    <!-- One line per look, in the order of looks_<size> -->
-    <string-array name="looks_11_desc">
-        <item>@string/preset_shape_desc</item>
-        <item>@string/preset_ring_desc</item>
-        <item>Час наступної зміни на кольоровій плитці</item>
-    </string-array>
-    <string-array name="looks_21_desc">
-        <item>Стан світла і відлік до наступної зміни</item>
-        <item>Великий відлік і доба смугою</item>
-        <item>@string/preset_pill_desc</item>
-    </string-array>
-    <string-array name="looks_12_desc">
-        <item>Доба вертикальною смугою і відлік</item>
-        <item>@string/preset_column_desc</item>
-    </string-array>
-    <string-array name="looks_22_desc">
-        <item>@string/preset_dial_desc</item>
-        <item>@string/preset_countdown_desc</item>
-        <item>Сьогодні й завтра двома смугами</item>
-    </string-array>
-    <string-array name="looks_41_desc">
-        <item>@string/preset_bar_desc</item>
-        <item>@string/preset_glance_desc</item>
-        <item>Класичний віджет: стан, відлік і графік</item>
-    </string-array>
-    <string-array name="looks_42_desc">
-        <item>Великий відлік і доба смугою</item>
-        <item>Доба кільцем, стан і відлік</item>
-        <item>Класичний віджет: стан, відлік і графік</item>
-    </string-array>
-    <string-array name="looks_43_desc">
-        <item>Класичний віджет із великим відліком</item>
-        <item>Класичний віджет із відліком у пігулці</item>
-    </string-array>
-    <string name="looks_add">Додати на робочий стіл</string>
+    <!-- Words of the widget looks -->
     <string name="c_until_word">до</string>
     <string name="c_until_word_tomorrow">до завтра</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget picker fallback preview for dial: widget_c22a.xml with static sample content. -->
+<!-- Widget picker fallback preview for dial: static sample content. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
     android:id="@android:id/background"
     android:layout_width="match_parent"

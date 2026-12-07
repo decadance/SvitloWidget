@@ -15,4 +15,7 @@
     <color name="power_off_on_container">#FFFFDAD6</color>
     <color name="w_error">#FFFFB4AB</color>
     <color name="w_row">#FF2B2930</color>
+
+    <!-- Shown before Compose paints the first frame -->
+    <color name="window_bg">#FF141218</color>
 </resources>

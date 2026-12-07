@@ -11,7 +11,7 @@
     android:updatePeriodMillis="1800000"
     android:configure="app.svitlograf.WidgetConfigActivity"
     android:widgetFeatures="reconfigurable|configuration_optional"
-    android:initialLayout="@layout/widget_c41a"
+    android:initialLayout="@layout/glance_default_loading_layout"
     android:previewLayout="@layout/widget_preview_bar"
     android:description="@string/preset_bar_desc"
     android:widgetCategory="home_screen|keyguard" />

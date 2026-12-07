@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_bolt in the power-on badge's colour for layout/widget_preview, whose ImageView can't tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@color/power_on_on_container"
+        android:pathData="M13,2L4.5,13.5H11L10,22L19.5,10H13L13,2Z" />
+</vector>

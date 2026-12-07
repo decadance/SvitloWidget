@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The No background look's countdown: white, with a shadow, which RemoteViews can't set. The
+     other timer layouts differ in their typeface for the same reason. CountdownViews sets base
+     and size. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/countdown"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFamily="google-sans"
+    android:fontFeatureSettings="tnum"
+    android:maxLines="1"
+    android:shadowColor="@color/w_shadow"
+    android:shadowDy="1"
+    android:shadowRadius="6"
+    android:textColor="@color/w_on_wallpaper"
+    android:textFontWeight="500"
+    tools:targetApi="p" />

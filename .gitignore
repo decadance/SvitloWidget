@@ -11,3 +11,11 @@ captures/
 keystore.properties
 *.keystore
 *.jks
+
+*.local.md
+
+# iOS (xcodegen generates the project)
+iosApp/*.xcodeproj/
+iosApp/build/
+xcuserdata/
+iosApp/Config/Local.xcconfig

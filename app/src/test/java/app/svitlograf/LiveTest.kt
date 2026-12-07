@@ -1,32 +1,52 @@
 package app.svitlograf
 
+import app.svitlograf.alert.LivePhase
+import app.svitlograf.schedule.FeedParser
+import app.svitlograf.schedule.ScheduleCalculator
+import kotlinx.datetime.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
 
+/** Which phase the live countdown is in around Odesa's group 2.1 outage, 14:00–18:00 on 4 Nov. */
 class LiveTest {
-    private val odesa = Parser.parse(javaClass.getResource("/sample.json")!!.readText()).region("odeska-oblast")!!
-    private val ivs = Logic.intervals(odesa.days("2.1"))
-    private fun at(h: Int, m: Int) = LocalDateTime.of(2026, 11, 4, h, m)
-
-    @Test fun nothingFarFromOutage() {
-        assertNull(Live.phase(ivs, at(12, 0), 15))
+    @Test fun farBeforeTheOutageThereIsNothing() {
+        assertNull(phase(12, 0))
     }
 
-    @Test fun beforeWithinReminderWindow() {
-        val p = Live.phase(ivs, at(13, 46), 15)
-        assertTrue(p is Live.Phase.Before)
-        assertEquals(at(14, 0), p!!.iv.start)
-        assertNull(Live.phase(ivs, at(13, 44), 15))
+    @Test fun insideTheLeadTimeItCountsDownToTheStart() {
+        val phase = phase(13, 46)
+
+        assertTrue(phase is LivePhase.Before)
+        assertEquals(LocalDateTime(2026, 11, 4, 14, 0), phase!!.target)
     }
 
-    @Test fun duringOutageUntilEnd() {
-        val p = Live.phase(ivs, at(14, 0), 15)
-        assertTrue(p is Live.Phase.During)
-        assertEquals(at(18, 0), p!!.iv.end)
-        assertTrue(Live.phase(ivs, at(17, 59), 15) is Live.Phase.During)
-        assertNull(Live.phase(ivs, at(18, 0), 15))
+    @Test fun justOutsideTheLeadTimeThereIsNothing() {
+        assertNull(phase(13, 44))
     }
+
+    @Test fun underwayItCountsDownToTheEnd() {
+        for ((hour, minute) in listOf(14 to 0, 17 to 59)) {
+            val phase = phase(hour, minute)
+
+            assertTrue("$hour:$minute", phase is LivePhase.During)
+            assertEquals(LocalDateTime(2026, 11, 4, 18, 0), phase!!.target)
+        }
+    }
+
+    @Test fun afterTheOutageThereIsNothing() {
+        assertNull(phase(18, 0))
+    }
+
+    private val outages = ScheduleCalculator.intervals(
+        FeedParser
+            .parse(javaClass.getResource("/sample.json")!!.readText())
+            .region("odeska-oblast")!!
+            .days("2.1")
+            .take(1),
+    )
+
+    private fun phase(hour: Int, minute: Int) =
+        LivePhase.of(outages, LocalDateTime(2026, 11, 4, hour, minute), leadMinutes = 15)
 }

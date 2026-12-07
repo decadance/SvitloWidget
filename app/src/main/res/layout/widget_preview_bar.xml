@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget picker fallback preview for bar: widget_c41a.xml with static sample content. -->
+<!-- Widget picker fallback preview for bar: static sample content. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+    android:background="@drawable/shape_widget" android:orientation="vertical" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp">
 <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
-<ImageView android:id="@+id/badge" android:src="@drawable/badge_on" android:layout_width="36dp" android:layout_height="36dp" android:importantForAccessibility="no" />
+<ImageView android:id="@+id/badge" android:src="@drawable/shape_badge_on" android:layout_width="36dp" android:layout_height="36dp" android:importantForAccessibility="no" />
 <TextView android:id="@+id/status" android:text="@string/power_on" android:layout_width="0dp" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/w_on_surface" android:textSize="17sp" android:fontFamily="google-sans" android:textFontWeight="600" android:layout_weight="1" android:layout_marginStart="10dp" />
 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
 <TextView android:id="@+id/until" android:text="@string/preview_until" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/w_on_surface_variant" android:textSize="12sp" android:fontFamily="google-sans-text" />

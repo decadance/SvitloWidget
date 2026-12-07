@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A countdown in the medium weight, for the looks whose upstream countdown is medium.
+     CountdownViews sets base and size; the launcher resolves the colour resource. -->
+<Chronometer xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/countdown"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:fontFamily="google-sans"
+    android:fontFeatureSettings="tnum"
+    android:maxLines="1"
+    android:textColor="@color/w_on_surface"
+    android:textFontWeight="500"
+    tools:targetApi="p" />

@@ -8,4 +8,7 @@
     <color name="w_pill">@android:color/system_accent2_100</color>
     <color name="w_on_pill">@android:color/system_accent2_900</color>
     <color name="w_row">@android:color/system_neutral2_100</color>
+
+    <!-- Shown before Compose paints the first frame -->
+    <color name="window_bg">@android:color/system_neutral1_10</color>
 </resources>
