@@ -6,7 +6,7 @@ Graphics: `icon-512.png`, `feature-graphic-1024x500.png`, and 1080×1920 (9:16) 
 
 ## uk-UA
 
-**Назва (≤30):** Світлограф: графік відключень
+**Назва (≤30):** Світлограф: віджет світла
 
 **Короткий опис (≤80):** Віджети графіка відключень: живий відлік, факт світла, сповіщення
 
@@ -39,7 +39,7 @@ Graphics: `icon-512.png`, `feature-graphic-1024x500.png`, and 1080×1920 (9:16) 
 
 ## en-US
 
-**Title (≤30):** Svitlograf: outage schedule
+**Title (≤30):** Svitlograf: blackout widget
 
 **Short description (≤80):** Power outage widgets: live countdown, actual power state, alerts
 
