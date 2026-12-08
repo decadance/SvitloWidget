@@ -457,7 +457,7 @@ open class Widget : AppWidgetProvider() {
         /** Hours with power by the schedule, e.g. "13 h 30 min". */
         fun powerTotal(ctx: Context, day: DaySlots): String = duration(ctx, day.off.count { !it } * 30 * 60_000L)
 
-        private fun duration(ctx: Context, ms: Long): String {
+        fun duration(ctx: Context, ms: Long): String {
             val m = (ms / 60_000).toInt()
             return when {
                 m % 60 == 0 -> ctx.getString(R.string.dur_h, m / 60)

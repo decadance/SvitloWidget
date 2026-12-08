@@ -277,4 +277,22 @@
     <string name="looks_add">Додати на робочий стіл</string>
     <string name="c_until_word">до</string>
     <string name="c_until_word_tomorrow">до завтра</string>
+    <!-- Android TV -->
+    <string name="tv_updated">оновлено %1$s</string>
+    <string name="tv_updated_stale">⚠ оновлено %1$s</string>
+    <string name="tv_soon">Відключення через %1$d хв, о %2$s</string>
+    <string name="tv_refresh">Оновити</string>
+        <string name="tv_empty">Додайте адресу</string>
+    <string name="tv_empty_hint">Відкрийте «Налаштування» і виберіть область та чергу</string>
+    <string name="tv_dream">Табло Світлографа</string>
+    <string name="tv_soon_at">%1$s: %2$s</string>
+    <string name="tv_fact_mismatch">⚠ %1$s</string>
+    <string name="tv_settings">Налаштування</string>
+    <string name="tv_about">Про застосунок</string>
+    <string name="tv_not_set">Не налаштовано</string>
+    <string name="tv_minutes">%1$d хв</string>
+    <string name="tv_reminder_desc">Табло покаже плашку за стільки хвилин до відключення.</string>
+    <string name="tv_delete_confirm">Видалити «%1$s»?</string>
+    <string name="tv_day_length">%1$s · %2$s</string>
+    <string name="tv_language_label">Мова застосунку</string>
 </resources>

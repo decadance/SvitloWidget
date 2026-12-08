@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV launcher banner, 320x180 px at xhdpi -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="160dp" android:height="90dp">
+        <shape><solid android:color="@color/splash_bg" /></shape>
+    </item>
+    <item android:width="52dp" android:height="52dp" android:left="12dp" android:gravity="center_vertical|start">
+        <shape android:shape="oval"><solid android:color="@color/icon_bg" /></shape>
+    </item>
+    <item android:width="72dp" android:height="72dp" android:left="2dp" android:gravity="center_vertical|start"
+        android:drawable="@drawable/ic_launcher_fg" />
+    <item android:width="100dp" android:height="40dp" android:left="58dp" android:top="7dp" android:gravity="center_vertical|start"
+        android:drawable="@drawable/splash_wordmark" />
+</layer-list>

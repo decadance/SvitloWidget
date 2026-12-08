@@ -279,4 +279,22 @@
     <string name="looks_add">Add to home screen</string>
     <string name="c_until_word">until</string>
     <string name="c_until_word_tomorrow">until tmrw</string>
+    <!-- Android TV -->
+    <string name="tv_updated">updated %1$s</string>
+    <string name="tv_updated_stale">⚠ updated %1$s</string>
+    <string name="tv_soon">Outage in %1$d min, at %2$s</string>
+    <string name="tv_refresh">Refresh</string>
+        <string name="tv_empty">Add an address</string>
+    <string name="tv_empty_hint">Open Settings and pick a region and group</string>
+    <string name="tv_dream">Svitlograf board</string>
+    <string name="tv_soon_at">%1$s: %2$s</string>
+    <string name="tv_fact_mismatch">⚠ %1$s</string>
+    <string name="tv_settings">Settings</string>
+    <string name="tv_about">About</string>
+    <string name="tv_not_set">Not set up</string>
+    <string name="tv_minutes">%1$d min</string>
+    <string name="tv_reminder_desc">The board shows a banner this many minutes before an outage.</string>
+    <string name="tv_delete_confirm">Delete “%1$s”?</string>
+    <string name="tv_day_length">%1$s · %2$s</string>
+    <string name="tv_language_label">App language</string>
 </resources>
