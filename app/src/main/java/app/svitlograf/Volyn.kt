@@ -70,8 +70,15 @@ object Volyn {
     }
 
     private fun fromPictures(prefs: Prefs, old: RegionData?, today: LocalDate): Map<LocalDate, Map<String, BooleanArray>> {
-        val url = "$API/api/archive_gpv_graphs?page=1&dateGraph%5Bafter%5D=$today"
-        val latest = parseArchive(String(http(url, accept = "application/json"), Charsets.UTF_8), today)
+        // Newest first, 30 per page (the API ignores order and page size); a busy day may spill to page 2.
+        val pages = mutableListOf<String>()
+        while (pages.size < 3) {
+            val url = "$API/api/archive_gpv_graphs?page=${pages.size + 1}&dateGraph%5Bafter%5D=$today"
+            val page = String(http(url, accept = "application/json"), Charsets.UTF_8)
+            pages += page
+            if (JSONArray(page).length() < 30) break
+        }
+        val latest = parseArchive(today, pages)
         val seen = prefs.volynPictures
         val out = mutableMapOf<LocalDate, Map<String, BooleanArray>>()
         for ((date, path) in latest) {
@@ -101,10 +108,9 @@ object Volyn {
         GROUPS.associateWith { g -> r.days(g).firstOrNull { it.date == date }?.off ?: return null }
 
     /** Latest picture per date (today and tomorrow) from the archive list, newest id wins. */
-    fun parseArchive(json: String, today: LocalDate): Map<LocalDate, String> {
+    fun parseArchive(today: LocalDate, pages: List<String>): Map<LocalDate, String> {
         val best = mutableMapOf<LocalDate, Pair<Long, String>>()
-        val arr = JSONArray(json)
-        for (i in 0 until arr.length()) {
+        for (arr in pages.map { JSONArray(it) }) for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val date = runCatching { LocalDate.parse(o.getString("dateGraph").take(10)) }.getOrNull() ?: continue
             if (date < today || date > today.plusDays(1)) continue

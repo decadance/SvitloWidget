@@ -86,11 +86,14 @@ class VolynTest {
                 LocalDate.of(2026, 12, 7) to "/media/2026/12/6b17249c99de1_GPV.png",
                 date to "/media/2026/12/6b182e0fd0f0b_GPV.png",
             ),
-            Volyn.parseArchive(json, LocalDate.of(2026, 12, 7)),
+            Volyn.parseArchive(LocalDate.of(2026, 12, 7), listOf(json)),
         )
-        assertEquals(setOf(date), Volyn.parseArchive(json, date).keys)
-        assertTrue(Volyn.parseArchive("[]", date).isEmpty())
-        assertTrue(Volyn.parseArchive("""[{"id":1,"dateGraph":"x"},{"id":2}]""", date).isEmpty())
+        assertEquals(setOf(date), Volyn.parseArchive(date, listOf(json)).keys)
+        assertTrue(Volyn.parseArchive(date, listOf("[]")).isEmpty())
+        // A newer picture on a later page still wins.
+        val page2 = """[{"id":900,"dateGraph":"2026-12-08T00:00:00+00:00","imageUrl":{"contentUrl":"/media/x.png"}}]"""
+        assertEquals("/media/x.png", Volyn.parseArchive(date, listOf(json, page2))[date])
+        assertTrue(Volyn.parseArchive(date, listOf("""[{"id":1,"dateGraph":"x"},{"id":2}]""")).isEmpty())
     }
 
     @Test fun cacheRoundTrip() {
