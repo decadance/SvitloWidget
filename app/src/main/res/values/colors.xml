@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand">#FFF2B705</color>
-    <color name="icon_bg">#FF1B1C22</color>
+    <color name="icon_bg">#FFF5B324</color>
+    <color name="splash_bg">#FF1D2B44</color>
 
     <!-- widget surfaces (static fallback, light) -->
     <color name="w_surface">#FFF3EDF7</color>
