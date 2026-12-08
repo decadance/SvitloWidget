@@ -265,7 +265,7 @@ open class Widget : AppWidgetProvider() {
                 group != null -> ctx.getString(R.string.group_fmt, group)
                 else -> ctx.getString(R.string.app_name)
             }
-            val fetched = prefs.fetchedAt
+            val fetched = prefs.fetchedAt(region?.id)
             val stale = System.currentTimeMillis() - fetched > 60 * 60_000
             val fresh = region != null && !stale
             val subtitle = if (fetched == 0L) title else {
