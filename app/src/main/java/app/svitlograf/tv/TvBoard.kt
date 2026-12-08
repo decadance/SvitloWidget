@@ -50,11 +50,18 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
 
     init {
         // Whole rows only: drop the ones that don't fit the card.
-        upcoming.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val g = v as LinearLayout
+        // Global layout, not OnLayoutChange: the list keeps its bounds when bind() swaps the rows.
+        // LinearLayout squeezes the last row into the space left instead of pushing it out,
+        // so compare each row's natural height, not its laid-out bottom.
+        upcoming.viewTreeObserver.addOnGlobalLayoutListener {
+            val g = upcoming
+            val anyWidth = View.MeasureSpec.makeMeasureSpec(g.width - g.paddingLeft - g.paddingRight, View.MeasureSpec.EXACTLY)
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             for (i in 0 until g.childCount) {
                 val c = g.getChildAt(i)
-                if (c.visibility == View.VISIBLE && c.bottom > g.height - g.paddingBottom) c.post { c.visibility = View.GONE }
+                if (c.visibility != View.VISIBLE) continue
+                c.measure(anyWidth, free)
+                if (c.top + c.measuredHeight > g.height - g.paddingBottom) c.visibility = View.GONE
             }
         }
     }

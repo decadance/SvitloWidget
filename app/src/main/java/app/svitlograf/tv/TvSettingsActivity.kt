@@ -214,8 +214,10 @@ class TvSettingsActivity : AppCompatActivity() {
                 chip(g, region.name(lang()), true) {}
                 g.getChildAt(0).setOnClickListener {
                     pickRegion = true
+                    // quiet: rebuilding drops focus onto the first nav item, which must not select it
+                    quiet = true
                     showPane()
-                    pane.post { pane.findViewWithTag<View>("region:" + p.region)?.requestFocus() }
+                    pane.post { pane.findViewWithTag<View>("region:" + p.region)?.requestFocus(); quiet = false }
                 }
             }
             else -> {
@@ -257,8 +259,9 @@ class TvSettingsActivity : AppCompatActivity() {
 
     private fun closeRegions() {
         pickRegion = false
+        quiet = true
         showPane()
-        pane.post { pane.findViewWithTag<ChipGroup>("region")?.getChildAt(0)?.requestFocus() }
+        pane.post { pane.findViewWithTag<ChipGroup>("region")?.getChildAt(0)?.requestFocus(); quiet = false }
     }
 
     private fun changed(p: Place, focusGroups: Boolean = false) {
