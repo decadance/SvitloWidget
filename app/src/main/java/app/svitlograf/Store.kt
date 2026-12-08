@@ -106,6 +106,25 @@ class Prefs(ctx: Context) {
         putString("last_error", null)
     }
 
+    /** Last successful check of the Volyn fallback ([Volyn]); 0 when the main feed has Volyn. */
+    var volynFetchedAt: Long
+        get() = sp.getLong("volyn_fetched_at", 0)
+        set(v) = sp.edit { putLong("volyn_fetched_at", v) }
+    var volynSiteAt: Long
+        get() = sp.getLong("volyn_site_at", 0)
+        set(v) = sp.edit { putLong("volyn_site_at", v) }
+    /** Volyn schedule picture path per date, so an unchanged picture isn't downloaded again. */
+    var volynPictures: Map<String, String>
+        get() = runCatching {
+            val o = JSONObject(sp.getString("volyn_pictures", null) ?: return emptyMap())
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
+
+    /** When the data shown for [region] was last checked. */
+    fun fetchedAt(region: String?): Long =
+        if (region == Volyn.ID && volynFetchedAt > 0) volynFetchedAt else fetchedAt
+
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
     fun setLastReminded(key: String, startMs: Long) = sp.edit { putLong("reminded_$key", startMs) }
 
@@ -220,8 +239,19 @@ object Store {
     private fun stamp(f: File) = f.lastModified() xor f.length()
 
     @Volatile private var cache: Pair<Long, Feed>? = null
+    @Volatile private var merged: Triple<Long, Long, Feed?>? = null
 
-    fun load(ctx: Context): Feed? = runCatching {
+    /** The main feed plus the Volyn fallback when the feed has no Volyn. */
+    fun load(ctx: Context): Feed? {
+        val base = loadMain(ctx)
+        val f = file(ctx)
+        val s = if (f.exists()) stamp(f) else 0L
+        val v = Volyn.stamp(ctx)
+        merged?.takeIf { it.first == s && it.second == v }?.let { return it.third }
+        return Volyn.merge(base, if (v == 0L) null else Volyn.load(ctx)).also { merged = Triple(s, v, it) }
+    }
+
+    private fun loadMain(ctx: Context): Feed? = runCatching {
         val f = file(ctx)
         if (!f.exists()) return null
         val s = stamp(f)
@@ -278,7 +308,8 @@ object Store {
 
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
-        if (res is Result.Updated) announce(ctx, res.feed)
+        val volyn = runCatching { Volyn.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
+        if (res is Result.Updated || volyn) load(ctx)?.let { announce(ctx, it) }
         Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
         Live.refresh(ctx)

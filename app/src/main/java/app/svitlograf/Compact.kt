@@ -108,7 +108,7 @@ object Compact {
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         }
-        val fetched = prefs.fetchedAt
+        val fetched = prefs.fetchedAt(region?.id)
         val title = if (group != null) ctx.getString(R.string.group_fmt, group) else ctx.getString(R.string.app_name)
         v.setTextViewText(R.id.subtitle, if (fetched == 0L) title else
             ctx.getString(R.string.updated_fmt, title, LocalDateTime.ofInstant(Instant.ofEpochMilli(fetched), KYIV).format(hm)))

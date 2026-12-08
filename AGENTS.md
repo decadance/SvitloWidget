@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.5.1** (versionCode **12**), published 2026-12-06, tag `v1.5.1` = `main` @ `d21999d` (GitHub release; update feed serves 1.5.1; Play closed testing Alpha: 1.5.1 sent for review)
+- Current release: **1.6.0** (versionCode **13**), published 2026-12-08, tag `v1.6.0` on `main` (GitHub release; update feed serves 1.6.0; Play: not uploaded yet, Alpha still has 1.5.1)
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.5.1 / 12 in review, 1.4.0 / 10 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -70,6 +70,11 @@ keystore.properties.example     Template for local signing config
 `https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json`
 (an open project that scrapes DTEK, YASNO and oblenergo sites every ~5 min). Format: `regions[]` with `cpu` (region id, e.g. `odeska-oblast`), `name_ua`, `name_en`, `emergency` (bool), `schedule[group][YYYY-MM-DD]["HH:MM"]` where `1` = power on, anything else = off, 48 half-hour slots. Parsed by `Parser` in `Schedule.kt`. ~7 KB per check.
 
+**Volyn fallback (`Volyn.kt`).** The feed has no Volyn Oblast, so the app reads Volynoblenergo itself and adds region `volynska-oblast` (groups 1.1…6.2, all 12 always present) to `Store.load()`. If the feed ever gets `volynska-oblast`, the feed wins and the fallback cache is deleted. It is fetched on each sync only while an address uses Volyn, or once when there is no cache yet (so the region shows in the picker). Cache: `filesDir/volyn.json` in the feed's own format; prefs `volyn_fetched_at` (staleness ⚠ for Volyn widgets via `Prefs.fetchedAt(region)`), `volyn_pictures` (picture path per date), `volyn_site_at`.
+- Main source: their widget API (behind `energy.volyn.ua`'s archive iframe). `GET https://api-voe-poweron.inneti.net/api/archive_gpv_graphs?page=1&dateGraph[after]=<today>` with `Accept: application/json` (~1 KB gzipped) lists schedule pictures, newest first, 30 per page (`order`/`itemsPerPage` are ignored; the app reads page 2–3 only when a page is full; the busiest day so far had 20 versions); the newest `id` per `dateGraph` (today, tomorrow) wins. `dateCreate` is Kyiv time mislabelled `+00:00`. The PNG (`/media/...`, ~130 KB) is downloaded only when its path changes. `parsePicture` finds the grid by colour (on `#B9C8D7`, off `#446E9B`): 24 equal cells in a row give the columns, 24 equal-height rows at the first column give two 12-row blocks (00–12, 12–24, rows 1.1…6.2); anything else → failure.
+- Fallback when the API or picture fails, at most every 55 min: `energy.volyn.ua/.../hrafik-vidkliuchen/` (GET for the `PHPSESSID` cookie, without it the search returns nothing), then `POST pagephp.php` with `formGpvDate=<date>&formCity=а&formStreet=&searchForm=searchFromForm` (substring match, `а` covers the oblast, ~3 MB, gzip). Rows are `Черга | Дата | Години` ("08:30-12:00<br>22:30-24:00"); a subqueue missing on a listed date has no outages. Browser User-Agent.
+- Fixtures: `volyn_gpv.png`, `volyn_site.html` (trimmed), `volyn_archive.json` (08.12.2026). Both sources must give the same result (`VolynTest`).
+
 **Sync.** `SyncWorker` runs every 15 min (network required) via WorkManager unique work `"sync"`; `Sync.now()` for a manual/expedited refresh. After sync it compares old vs new schedule per address and fires "new schedule for tomorrow" / "today's schedule changed" notifications. If the source falls behind, the widget marks the update time with ⚠.
 
 **Time.** All schedule math is in Kyiv wall-clock time; `kyivMillisBetween` handles the DST switch night. Groups sort naturally via `GroupOrder` (1.1, 1.2 … 10.1).
@@ -107,7 +112,7 @@ keystore.properties.example     Template for local signing config
 Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (69 tests at 1.5.0)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (79 tests at 1.6.0)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
@@ -227,3 +232,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.4.0 | 10 | Live countdown notification (status bar chip, lock screen/AOD, progress), app icon shortcuts with state colours, generated widget previews, Pixel widget clipping fix |
 | 1.5.0 | 11 | Material 3 widget looks for every size, ready-made widgets in the picker, look picker in the app (with "Add to home screen") and per widget |
 | 1.5.1 | 12 | Screen no longer jumps when picking a widget look; widget headers follow the app language |
+| 1.6.0 | 13 | Volyn Oblast from Volynoblenergo directly (schedule picture, site table as backup), since the feed has no Volyn |

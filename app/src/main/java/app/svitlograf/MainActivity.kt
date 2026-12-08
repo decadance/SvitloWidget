@@ -331,6 +331,7 @@ class MainActivity : AppCompatActivity() {
     private fun placeChanged(p: Place) {
         prefs.updatePlace(p)
         Store.reseed(this, p)
+        if (p.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000) Sync.now(this)
         Widget.updateAll(this)
         Live.refresh(this)
         Shortcuts.update(this)
