@@ -47,6 +47,11 @@ app/src/main/java/app/svitlograf/
   WidgetConfigActivity.kt       Pick which address a widget shows and its own look per size
   Svitlobot.kt                  Actual power state from a public SvitloBot Telegram channel (t.me/s/ parser, group match)
   MapActivity.kt                SvitloBot map in a WebView; catches the tapped t.me channel link
+  tv/TvActivity.kt              Android TV entry (LEANBACK_LAUNCHER): the 16:9 board
+  tv/TvBoard.kt                 Board shared with the screensaver: hero address, address list, upcoming outages, pre-outage banner
+  tv/TvSettingsActivity.kt      TV settings in two columns (addresses, reminders, language, about); no widgets/notifications
+  tv/TvDream.kt                 Screensaver (DreamService) with the board; nudged every minute, cycles addresses
+  tv/TimelineView.kt            Timeline.kt masks drawn in a View, scaled for TV
 app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
 app/src/play/                   Installer.kt stub (no self-updates)
 app/src/main/res/layout/        widget.xml (classic), widget_hero.xml, widget_c<size><a|b|c>.xml (compact looks),
@@ -106,6 +111,8 @@ keystore.properties.example     Template for local signing config
 ---
 
 **Live countdown, shortcuts, previews (1.4.0).** `Live.refresh()` runs wherever the widget refreshes (sync, alarms, app resume) and posts one ongoing notification per followed schedule while an outage is within the reminder window or under way: a chronometer counting down to the start, then to the end, and on Android 16+ a `ProgressStyle` track (reminder window in brand colour, outage in red) with `setRequestPromotedOngoing` (36.1+) for the status bar chip. It is opt-in (`Prefs.liveUpdates`, switch under Reminders) and does not replace the plain reminder, which keeps alerting and reaches Wear OS (ongoing notifications aren't bridged to watches). Its channel `live_countdown` is IMPORTANCE_DEFAULT with no sound/vibration: a LOW channel counts as silent and Pixel hides silent notifications on the lock screen and AOD. "Hide" or a swipe stores `live_dismissed_<schedule>` for that outage. While shown, the tick alarm runs every 5 min to move the progress. `Shortcuts.update()` publishes up to 4 dynamic shortcuts off the main thread (ShortcutManager is @WorkerThread) and only when their signature changes (rate limits). `Previews.publish()` calls `setWidgetPreview` on Android 15+ at most every 20 min and only on visible changes. Debug builds (incl. `-Pproto`) show a "live countdown debugging" card with fake outages (`Prefs.debugOutage`), ignored when `BuildConfig.DEBUG` is false.
+
+**Android TV (1.7.0).** Same APK/AAB: `android.software.leanback` and `touchscreen` are `required="false"`, `TvActivity` has `LEANBACK_LAUNCHER`, `android:banner` is `drawable/tv_banner` (layer-list: navy, icon, wordmark). TV never shows widgets, shortcuts or the live notification; the board shows a banner "Відключення через N хв" inside the reminder window instead. The board is plain Views + Material 3 (dark forced via `localNightMode`), 48/27dp overscan margins; focus is shown by a 3dp `colorPrimary` outline only (no scaling: it got clipped). Moving focus through the address list switches the hero. `TvDream` is the screensaver (Settings > System > Ambient mode on Google TV; `cmd dreams` needs root, so it can't be started over adb). Test device: owner's Google TV Streamer (Android 14) over wireless adb at 192.168.1.85:5555. Play: the Android TV form factor is opted in separately (TV banner 1280×720, TV screenshots 1920×1080) and reviewed separately.
 
 ## 4. Build and test
 
@@ -233,3 +240,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.5.0 | 11 | Material 3 widget looks for every size, ready-made widgets in the picker, look picker in the app (with "Add to home screen") and per widget |
 | 1.5.1 | 12 | Screen no longer jumps when picking a widget look; widget headers follow the app language |
 | 1.6.0 | 13 | Volyn Oblast from Volynoblenergo directly (schedule picture, site table as backup), since the feed has no Volyn |
+| 1.7.0 | 14 | Android TV: 16:9 board, two-column TV settings, screensaver; new icon and splash |

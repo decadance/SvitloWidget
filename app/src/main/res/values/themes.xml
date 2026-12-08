@@ -23,6 +23,17 @@
         <item name="textAppearanceLabelSmall">@style/Type.LabelSmall</item>
     </style>
 
+    <!-- Android TV: always dark, window in the surface colour -->
+    <style name="Theme.Svitlograf.Tv">
+        <item name="android:windowBackground">?attr/colorSurface</item>
+    </style>
+    <!-- Remote focus has to read from the couch: primary outline on the focused button -->
+    <style name="TvButton" parent="Widget.Material3.Button.TonalButton.Icon">
+        <item name="strokeColor">@color/tv_card_stroke</item>
+        <item name="strokeWidth">3dp</item>
+        <item name="iconTint">?attr/colorOnSecondaryContainer</item>
+    </style>
+
     <!-- Segmented list cards (Android 16+ settings look): big outer corners, small inner ones, 2dp gaps -->
     <style name="Seg" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
