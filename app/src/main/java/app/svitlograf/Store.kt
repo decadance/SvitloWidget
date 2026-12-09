@@ -138,12 +138,12 @@ class Prefs(private val ctx: Context) {
 
     /** When the held data shown for [region] / [group] was last seen; null when it isn't held ([Held]). */
     fun heldAt(region: String?, group: String? = null): Long? =
-        if (Dtek.fetchedAt(ctx, region) != null) null else Held.heldAt(ctx, region, group)
+        if (Backup.fetchedAt(ctx, region) != null) null else Held.heldAt(ctx, region, group)
 
     /** When the data shown for [region] / [group] was last checked. */
     fun fetchedAt(region: String?, group: String? = null): Long = when {
         region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
-        else -> Dtek.fetchedAt(ctx, region)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
+        else -> Backup.fetchedAt(ctx, region)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
     }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
@@ -263,17 +263,17 @@ object Store {
     @Volatile private var merged: Pair<List<Long>, Feed?>? = null
 
     /**
-     * The main feed plus the Volyn fallback when the feed has no Volyn, the DTEK backup ([Dtek]) for DTEK regions
+     * The main feed plus the Volyn fallback when the feed has no Volyn, the backup ([Backup]) for regions
      * it lacks, plus whatever else the feed dropped ([Held]).
      */
     fun load(ctx: Context): Feed? {
         val base = loadMain(ctx)
         val f = file(ctx)
-        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Dtek.stamp(ctx), Held.stamp(ctx))
+        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Backup.stamp(ctx), Held.stamp(ctx))
         merged?.takeIf { it.first == key }?.let { return it.second }
         val withVolyn = Volyn.merge(base, if (key[1] == 0L) null else Volyn.load(ctx))
-        val withDtek = Dtek.merge(withVolyn, Dtek.load(ctx))
-        return Held.merge(withDtek, Held.load(ctx)).also { merged = key to it }
+        val withBackup = Backup.merge(withVolyn, Backup.load(ctx), Backup.overrides(ctx))
+        return Held.merge(withBackup, Held.load(ctx)).also { merged = key to it }
     }
 
     private fun loadMain(ctx: Context): Feed? = runCatching {
@@ -304,8 +304,7 @@ object Store {
             }
             when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                    val day = runCatching { feedDay(dst.bufferedReader().use { r -> CharArray(400).let { String(it, 0, r.read(it).coerceAtLeast(0)) } }) }.getOrNull()
-                    if (!frozen(day)) prefs.recordNotModified(System.currentTimeMillis())
+                    if (!frozen(storedDay(ctx))) prefs.recordNotModified(System.currentTimeMillis())
                     Result.Unchanged
                 }
                 HttpURLConnection.HTTP_OK -> {
@@ -344,11 +343,18 @@ object Store {
 
     fun frozen(day: LocalDate?, today: LocalDate = LocalDate.now(KYIV)): Boolean = day != null && day < today
 
+    private fun storedDay(ctx: Context): LocalDate? = runCatching {
+        file(ctx).bufferedReader().use { r -> CharArray(400).let { feedDay(String(it, 0, r.read(it).coerceAtLeast(0))) } }
+    }.getOrNull()
+
+    /** The stored feed is still dated yesterday or earlier: its pipeline stalled. */
+    fun mainFrozen(ctx: Context): Boolean = frozen(storedDay(ctx))
+
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
         val volyn = runCatching { Volyn.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
-        val dtek = runCatching { Dtek.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
-        if (res is Result.Updated || volyn || dtek) load(ctx)?.let { announce(ctx, it) }
+        val backup = runCatching { Backup.sync(ctx, loadMain(ctx), mainFrozen(ctx)) }.getOrDefault(false)
+        if (res is Result.Updated || volyn || backup) load(ctx)?.let { announce(ctx, it) }
         Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
         Live.refresh(ctx)

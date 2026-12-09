@@ -1,0 +1,4 @@
+{
+  "uk": "Резервні джерела для всіх областей: якщо основне джерело не дає область або перестає оновлюватися, графік береться напряму з того місця, звідки його бере основне джерело, або з незалежного парсера.",
+  "en": "Backup sources for every region: if the main source misses a region or stops updating, the schedule comes straight from where the main source takes it, or from an independent parser."
+}
