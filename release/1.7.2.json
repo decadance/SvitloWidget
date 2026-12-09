@@ -1,0 +1,4 @@
+{
+  "uk": "Графіки стали надійнішими: якщо основне джерело не дає Київську область, Одесу, Дніпропетровщину чи Київ, вони беруться з резервного. Дні й групи, які джерело тимчасово прибрало, лишаються з позначкою ⚠.",
+  "en": "More reliable schedules: if the main source misses Kyiv Oblast, Odesa, Dnipropetrovsk Oblast or Kyiv, they come from a backup source. Days and groups the source temporarily drops stay visible with a ⚠."
+}
