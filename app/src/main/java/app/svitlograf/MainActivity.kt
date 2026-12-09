@@ -685,6 +685,15 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.region_layout).isEnabled = feed != null
         if (feed == null) regionView.setText(getString(R.string.no_data_yet), false)
 
+        val staleNote = findViewById<TextView>(R.id.stale_note)
+        val heldAt = Held.heldAt(this, region?.id)
+        staleNote.text = when {
+            heldAt != null -> getString(R.string.stale_held, kyivStamp(heldAt))
+            region != null && prefs.isStale(region.id) -> getString(R.string.stale_failed, kyivStamp(prefs.fetchedAt(region.id)))
+            else -> null
+        }
+        staleNote.visibility = if (staleNote.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+
         // Group chips
         val groups = findViewById<ChipGroup>(R.id.groups)
         groups.setOnCheckedStateChangeListener(null)

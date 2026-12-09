@@ -23,8 +23,8 @@ import app.svitlograf.Store
 import app.svitlograf.Svitlobot
 import app.svitlograf.Widget
 import app.svitlograf.kyivMillisBetween
+import app.svitlograf.kyivStamp
 import com.google.android.material.card.MaterialCardView
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -102,12 +102,11 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         val now = LocalDateTime.now(KYIV)
         val places = prefs.places.filter { it.configured }
 
-        val fetched = prefs.fetchedAt
-        updated.text = if (fetched == 0L) "" else {
-            val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(fetched), KYIV)
-            val stale = System.currentTimeMillis() - fetched > 60 * 60_000
-            ctx.getString(if (stale) R.string.tv_updated_stale else R.string.tv_updated, t.format(hm))
-        }
+        // The oldest data on the board decides, so a region the source stopped publishing shows ⚠.
+        val oldest = places.minByOrNull { prefs.fetchedAt(it.region) }?.region
+        val fetched = prefs.fetchedAt(oldest)
+        updated.text = if (fetched == 0L) "" else
+            ctx.getString(if (prefs.isStale(oldest)) R.string.tv_updated_stale else R.string.tv_updated, kyivStamp(fetched))
 
         body.visibility = if (places.isEmpty()) View.GONE else View.VISIBLE
         empty.visibility = if (places.isEmpty()) View.VISIBLE else View.GONE
