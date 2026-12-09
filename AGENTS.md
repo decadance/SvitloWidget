@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.7.0** (versionCode **14**), `main` @ `b9cd7e2` (PR #16). Play only so far: closed testing Alpha 1.7.0 + Android TV form factor + new icon/feature graphic/title ("Світлограф: віджет світла" / "Svitlograf: blackout widget") sent for review 2026-12-09. No `v1.7.0` tag, GitHub release or update-feed bump yet (feed still serves 1.6.0, `v1.6.0` = `342532d`).
+- Current release: **1.7.1** (versionCode **15**), `main` @ `b0cc43e` (PR #19), tag `v1.7.1`, GitHub release with `svitlograf-1.7.1.apk` (SHA-256 `cb11f19a4673578bf446aaf1a3bfcb3f7dd179734b053160152dd8e70f6b7281`), update feed on 1.7.1 (2026-12-09; 1.7.0 never went to the feed). Play: Alpha 1.7.0 (code 14) sent for review 2026-12-09; 1.7.1 Play upload pending.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -243,3 +243,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.5.1 | 12 | Screen no longer jumps when picking a widget look; widget headers follow the app language |
 | 1.6.0 | 13 | Volyn Oblast from Volynoblenergo directly (schedule picture, site table as backup), since the feed has no Volyn |
 | 1.7.0 | 14 | Android TV: 16:9 board, two-column TV settings, screensaver; new icon and splash |
+| 1.7.1 | 15 | Regions the feed drops keep their last known schedule; ⚠ stale warning in every widget look, TV and the app |
