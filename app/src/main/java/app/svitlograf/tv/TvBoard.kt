@@ -103,10 +103,10 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         val places = prefs.places.filter { it.configured }
 
         // The oldest data on the board decides, so a region the source stopped publishing shows ⚠.
-        val oldest = places.minByOrNull { prefs.fetchedAt(it.region) }?.region
-        val fetched = prefs.fetchedAt(oldest)
+        val oldest = places.minByOrNull { prefs.fetchedAt(it.region, it.group) }
+        val fetched = prefs.fetchedAt(oldest?.region, oldest?.group)
         updated.text = if (fetched == 0L) "" else
-            ctx.getString(if (prefs.isStale(oldest)) R.string.tv_updated_stale else R.string.tv_updated, kyivStamp(fetched))
+            ctx.getString(if (prefs.isStale(oldest?.region, oldest?.group)) R.string.tv_updated_stale else R.string.tv_updated, kyivStamp(fetched))
 
         body.visibility = if (places.isEmpty()) View.GONE else View.VISIBLE
         empty.visibility = if (places.isEmpty()) View.VISIBLE else View.GONE

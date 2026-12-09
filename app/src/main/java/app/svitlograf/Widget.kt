@@ -264,8 +264,8 @@ open class Widget : AppWidgetProvider() {
                 group != null -> ctx.getString(R.string.group_fmt, group)
                 else -> ctx.getString(R.string.app_name)
             }
-            val fetched = prefs.fetchedAt(region?.id)
-            val stale = prefs.isStale(region?.id)
+            val fetched = prefs.fetchedAt(region?.id, group)
+            val stale = prefs.isStale(region?.id, group)
             val fresh = region != null && !stale
             val subtitle = if (fetched == 0L) title else
                 ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched))

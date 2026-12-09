@@ -135,4 +135,16 @@ class VolynTest {
         assertEquals(0, Prefs(ctx).volynFetchedAt)
         assertNull(Store.load(ctx)!!.region(Volyn.ID))
     }
+
+    @Test fun keepsCachedDaysTheSourcesStopListing() {
+        val today = Volyn.parsePicture(picture())!!
+        val old = Volyn.region(mapOf(date to today, date.plusDays(1) to today))
+        val fresh = mapOf(date to today.mapValues { BooleanArray(SLOTS) })
+        val kept = Volyn.keep(old, fresh, date)
+        assertEquals(setOf(date, date.plusDays(1)), kept.keys)
+        assertTrue(kept.getValue(date).values.none { it.any { off -> off } })
+        assertEquals(describe(today), describe(kept.getValue(date.plusDays(1))))
+        assertEquals(setOf(date), Volyn.keep(old, fresh, date.plusDays(2)).keys)
+        assertEquals(1, Volyn.keep(old, emptyMap(), date.plusDays(1)).size)
+    }
 }

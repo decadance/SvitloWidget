@@ -132,14 +132,14 @@ class Prefs(private val ctx: Context) {
         }.getOrDefault(emptyMap())
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
-    /** True when the source dropped [region] or its data could not be refreshed for over an hour. */
-    fun isStale(region: String?): Boolean = Held.heldAt(ctx, region) != null ||
-        fetchedAt(region).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
+    /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
+    fun isStale(region: String?, group: String? = null): Boolean = Held.heldAt(ctx, region, group) != null ||
+        fetchedAt(region, group).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
 
-    /** When the data shown for [region] was last checked. */
-    fun fetchedAt(region: String?): Long = when {
+    /** When the data shown for [region] / [group] was last checked. */
+    fun fetchedAt(region: String?, group: String? = null): Long = when {
         region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
-        else -> Held.heldAt(ctx, region) ?: fetchedAt
+        else -> Held.heldAt(ctx, region, group) ?: fetchedAt
     }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)

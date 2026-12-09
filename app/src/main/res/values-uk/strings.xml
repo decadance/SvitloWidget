@@ -73,6 +73,7 @@
     <string name="add_widget">Додати віджет</string>
     <string name="add_widget_manual">Довге натискання на робочому столі → Віджети → Світлограф</string>
     <string name="stale_held">⚠ Джерело не публікує графік цієї області з %1$s. Показано останній відомий.</string>
+    <string name="stale_partial">⚠ Джерело прибрало частину цього графіка о %1$s. Показано останній відомий.</string>
     <string name="stale_failed">⚠ Не вдається оновити графік з %1$s. Показано останній відомий.</string>
     <string name="footer_updated">Оновлено: %1$s</string>
     <string name="footer_never">ще не завантажено</string>
