@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.7.2** (versionCode **16**), `main` @ `973f7eb` (PR #22), tag `v1.7.2`, GitHub release with `svitlograf-1.7.2.apk` (SHA-256 `4b2f36995a612ed67b7e616faa14c93a68b307fe9f92b95ccc51f706f1ca099c`), update feed on 1.7.2 (2026-12-09). Play: Alpha 1.7.2 (code 16) sent for review 2026-12-09 (replaced 1.7.1 in Alpha; no warnings).
+- Current release: **1.7.3** (versionCode **17**), `main` @ `44813ac` (PR #24), tag `v1.7.3`, GitHub release with `svitlograf-1.7.3.apk` (SHA-256 `b62935864da4dd1d058aad0776a96ea6ea5911a247954ae458eb1d6b05bfad15`), update feed on 1.7.3 (2026-12-09). Play: Alpha 1.7.3 (code 17) sent for review 2026-12-09 (1.7.2 was already live in Alpha; no warnings).
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -251,3 +251,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.7.0 | 14 | Android TV: 16:9 board, two-column TV settings, screensaver; new icon and splash |
 | 1.7.1 | 15 | Regions the feed drops keep their last known schedule; ⚠ stale warning in every widget look, TV and the app |
 | 1.7.2 | 16 | Backup source for the DTEK regions (outage-data-ua); days/groups the feed drops are kept; stale when the feed stops updating |
+| 1.7.3 | 17 | Backup source for every feed region (OE_OUTAGE_DATA, Vinnytsia, outage-data-ua, CEK parser); backup also when the feed is frozen |
