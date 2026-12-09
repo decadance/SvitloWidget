@@ -10,10 +10,21 @@ import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+const val STALE_MS = 60 * 60_000L
+
+private val stampHm = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.US)
+private val stampDayHm = java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm", java.util.Locale.US)
+
+/** "15:34" for today, "08.12 15:34" for an older day (Kyiv time). */
+fun kyivStamp(ms: Long): String {
+    val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(ms), KYIV)
+    return t.format(if (t.toLocalDate() == LocalDate.now(KYIV)) stampHm else stampDayHm)
+}
+
 const val SOURCE_URL =
     "https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json"
 
-class Prefs(ctx: Context) {
+class Prefs(private val ctx: Context) {
     private val sp: SharedPreferences = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     init {
@@ -121,9 +132,15 @@ class Prefs(ctx: Context) {
         }.getOrDefault(emptyMap())
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
+    /** True when the source dropped [region] or its data could not be refreshed for over an hour. */
+    fun isStale(region: String?): Boolean = Held.heldAt(ctx, region) != null ||
+        fetchedAt(region).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
+
     /** When the data shown for [region] was last checked. */
-    fun fetchedAt(region: String?): Long =
-        if (region == Volyn.ID && volynFetchedAt > 0) volynFetchedAt else fetchedAt
+    fun fetchedAt(region: String?): Long = when {
+        region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
+        else -> Held.heldAt(ctx, region) ?: fetchedAt
+    }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
     fun setLastReminded(key: String, startMs: Long) = sp.edit { putLong("reminded_$key", startMs) }
@@ -239,16 +256,16 @@ object Store {
     private fun stamp(f: File) = f.lastModified() xor f.length()
 
     @Volatile private var cache: Pair<Long, Feed>? = null
-    @Volatile private var merged: Triple<Long, Long, Feed?>? = null
+    @Volatile private var merged: Pair<List<Long>, Feed?>? = null
 
-    /** The main feed plus the Volyn fallback when the feed has no Volyn. */
+    /** The main feed plus the Volyn fallback when the feed has no Volyn, plus regions the feed dropped ([Held]). */
     fun load(ctx: Context): Feed? {
         val base = loadMain(ctx)
         val f = file(ctx)
-        val s = if (f.exists()) stamp(f) else 0L
-        val v = Volyn.stamp(ctx)
-        merged?.takeIf { it.first == s && it.second == v }?.let { return it.third }
-        return Volyn.merge(base, if (v == 0L) null else Volyn.load(ctx)).also { merged = Triple(s, v, it) }
+        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Held.stamp(ctx))
+        merged?.takeIf { it.first == key }?.let { return it.second }
+        val withVolyn = Volyn.merge(base, if (key[1] == 0L) null else Volyn.load(ctx))
+        return Held.merge(withVolyn, Held.load(ctx)).also { merged = key to it }
     }
 
     private fun loadMain(ctx: Context): Feed? = runCatching {
@@ -285,6 +302,8 @@ object Store {
                 HttpURLConnection.HTTP_OK -> {
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     val feed = Parser.parse(body)
+                    val old = if (dst.exists()) runCatching { dst.readText() }.getOrNull() else null
+                    Held.update(ctx, old, prefs.fetchedAt, body)
                     tmp.writeText(body)
                     if (!tmp.renameTo(dst)) {
                         tmp.copyTo(dst, overwrite = true)

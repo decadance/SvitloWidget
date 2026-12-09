@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -110,8 +109,9 @@ object Compact {
         }
         val fetched = prefs.fetchedAt(region?.id)
         val title = if (group != null) ctx.getString(R.string.group_fmt, group) else ctx.getString(R.string.app_name)
+        val stale = prefs.isStale(region?.id)
         v.setTextViewText(R.id.subtitle, if (fetched == 0L) title else
-            ctx.getString(R.string.updated_fmt, title, LocalDateTime.ofInstant(Instant.ofEpochMilli(fetched), KYIV).format(hm)))
+            ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched)))
         snap.today?.let { v.setTextViewText(R.id.intervals, ctx.getString(R.string.intervals_today, Notifier.describe(ctx, it))) }
 
         // State colours and shapes; colour resources resolve in the launcher, so dark theme and Material You follow.

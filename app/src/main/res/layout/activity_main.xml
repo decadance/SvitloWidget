@@ -139,6 +139,18 @@
                     android:visibility="gone" />
             </FrameLayout>
 
+            <!-- Why the schedule above may be out of date. -->
+            <TextView
+                android:id="@+id/stale_note"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:paddingStart="20dp"
+                android:paddingEnd="20dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="?attr/colorError"
+                android:visibility="gone" />
+
 
             <TextView style="@style/SectionTitle" android:id="@+id/place_section" android:text="@string/section_location" />
 

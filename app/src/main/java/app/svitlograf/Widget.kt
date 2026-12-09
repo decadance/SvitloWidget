@@ -17,7 +17,6 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -266,12 +265,10 @@ open class Widget : AppWidgetProvider() {
                 else -> ctx.getString(R.string.app_name)
             }
             val fetched = prefs.fetchedAt(region?.id)
-            val stale = System.currentTimeMillis() - fetched > 60 * 60_000
+            val stale = prefs.isStale(region?.id)
             val fresh = region != null && !stale
-            val subtitle = if (fetched == 0L) title else {
-                val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(fetched), KYIV).format(hm)
-                ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, t)
-            }
+            val subtitle = if (fetched == 0L) title else
+                ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched))
 
             when {
                 !configured -> {

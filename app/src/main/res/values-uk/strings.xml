@@ -72,6 +72,8 @@
     <string name="refresh_now">Оновити зараз</string>
     <string name="add_widget">Додати віджет</string>
     <string name="add_widget_manual">Довге натискання на робочому столі → Віджети → Світлограф</string>
+    <string name="stale_held">⚠ Джерело не публікує графік цієї області з %1$s. Показано останній відомий.</string>
+    <string name="stale_failed">⚠ Не вдається оновити графік з %1$s. Показано останній відомий.</string>
     <string name="footer_updated">Оновлено: %1$s</string>
     <string name="footer_never">ще не завантажено</string>
     <string name="footer_error">Остання помилка: %1$s</string>
