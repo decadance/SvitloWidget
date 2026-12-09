@@ -134,4 +134,12 @@ class HeldTest {
         assertFalse(Held.isWhole(ctx, "kyiv"))
         assertTrue(Store.load(ctx)!!.region("kyiv")!!.days("1.1").any { it.date == day })
     }
+
+    @Test fun feedStillDatedYesterdayIsFrozen() {
+        val sample = javaClass.getResource("/sample.json")!!.readText()
+        assertEquals(LocalDate.of(2026, 11, 4), Store.feedDay(sample))
+        assertTrue(Store.frozen(Store.feedDay(sample), LocalDate.of(2026, 11, 5)))
+        assertFalse(Store.frozen(Store.feedDay(sample), LocalDate.of(2026, 11, 4)))
+        assertFalse(Store.frozen(Store.feedDay("{\"regions\":[]}")))
+    }
 }

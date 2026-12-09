@@ -304,7 +304,8 @@ object Store {
             }
             when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                    prefs.recordNotModified(System.currentTimeMillis())
+                    val day = runCatching { feedDay(dst.bufferedReader().use { r -> CharArray(400).let { String(it, 0, r.read(it).coerceAtLeast(0)) } }) }.getOrNull()
+                    if (!frozen(day)) prefs.recordNotModified(System.currentTimeMillis())
                     Result.Unchanged
                 }
                 HttpURLConnection.HTTP_OK -> {
@@ -318,7 +319,10 @@ object Store {
                         tmp.delete()
                     }
                     cache = stamp(dst) to feed
-                    prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
+                    val day = feedDay(body)
+                    // A feed still dated yesterday means its pipeline stalled: keep the data, but let it turn stale.
+                    if (frozen(day)) prefs.etag = conn.getHeaderField("ETag")
+                    else prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
                     Result.Updated(feed)
                 }
                 else -> Result.Failed("HTTP $code").also { prefs.lastError = it.error }
@@ -332,6 +336,13 @@ object Store {
             conn?.disconnect()
         }
     }
+
+    private val dayRe = Regex("\"date_today\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"")
+
+    /** The feed's own "date_today"; null when it has none. */
+    fun feedDay(text: String): LocalDate? = dayRe.find(text)?.groupValues?.get(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    fun frozen(day: LocalDate?, today: LocalDate = LocalDate.now(KYIV)): Boolean = day != null && day < today
 
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
