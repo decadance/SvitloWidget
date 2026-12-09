@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.6.0** (versionCode **13**), published 2026-12-08, tag `v1.6.0` = `main` @ `342532d` (GitHub release; update feed serves 1.6.0; Play closed testing Alpha: 1.6.0 sent for review 2026-12-08)
+- Current release: **1.7.0** (versionCode **14**), `main` @ `b9cd7e2` (PR #16). Play only so far: closed testing Alpha 1.7.0 + Android TV form factor + new icon/feature graphic/title ("Світлограф: віджет світла" / "Svitlograf: blackout widget") sent for review 2026-12-09. No `v1.7.0` tag, GitHub release or update-feed bump yet (feed still serves 1.6.0, `v1.6.0` = `342532d`).
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
