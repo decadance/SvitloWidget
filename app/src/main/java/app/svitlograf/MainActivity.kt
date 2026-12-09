@@ -686,7 +686,7 @@ class MainActivity : AppCompatActivity() {
         if (feed == null) regionView.setText(getString(R.string.no_data_yet), false)
 
         val staleNote = findViewById<TextView>(R.id.stale_note)
-        val heldAt = Held.heldAt(this, region?.id, p.group)
+        val heldAt = prefs.heldAt(region?.id, p.group)
         staleNote.text = when {
             heldAt != null && Held.isWhole(this, region?.id) -> getString(R.string.stale_held, kyivStamp(heldAt))
             heldAt != null -> getString(R.string.stale_partial, kyivStamp(heldAt))

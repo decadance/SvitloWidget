@@ -133,13 +133,17 @@ class Prefs(private val ctx: Context) {
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
     /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
-    fun isStale(region: String?, group: String? = null): Boolean = Held.heldAt(ctx, region, group) != null ||
+    fun isStale(region: String?, group: String? = null): Boolean = heldAt(region, group) != null ||
         fetchedAt(region, group).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
+
+    /** When the held data shown for [region] / [group] was last seen; null when it isn't held ([Held]). */
+    fun heldAt(region: String?, group: String? = null): Long? =
+        if (Dtek.fetchedAt(ctx, region) != null) null else Held.heldAt(ctx, region, group)
 
     /** When the data shown for [region] / [group] was last checked. */
     fun fetchedAt(region: String?, group: String? = null): Long = when {
         region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
-        else -> Held.heldAt(ctx, region, group) ?: fetchedAt
+        else -> Dtek.fetchedAt(ctx, region)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
     }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
@@ -258,14 +262,18 @@ object Store {
     @Volatile private var cache: Pair<Long, Feed>? = null
     @Volatile private var merged: Pair<List<Long>, Feed?>? = null
 
-    /** The main feed plus the Volyn fallback when the feed has no Volyn, plus regions the feed dropped ([Held]). */
+    /**
+     * The main feed plus the Volyn fallback when the feed has no Volyn, the DTEK backup ([Dtek]) for DTEK regions
+     * it lacks, plus whatever else the feed dropped ([Held]).
+     */
     fun load(ctx: Context): Feed? {
         val base = loadMain(ctx)
         val f = file(ctx)
-        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Held.stamp(ctx))
+        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Dtek.stamp(ctx), Held.stamp(ctx))
         merged?.takeIf { it.first == key }?.let { return it.second }
         val withVolyn = Volyn.merge(base, if (key[1] == 0L) null else Volyn.load(ctx))
-        return Held.merge(withVolyn, Held.load(ctx)).also { merged = key to it }
+        val withDtek = Dtek.merge(withVolyn, Dtek.load(ctx))
+        return Held.merge(withDtek, Held.load(ctx)).also { merged = key to it }
     }
 
     private fun loadMain(ctx: Context): Feed? = runCatching {
@@ -328,7 +336,8 @@ object Store {
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
         val volyn = runCatching { Volyn.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
-        if (res is Result.Updated || volyn) load(ctx)?.let { announce(ctx, it) }
+        val dtek = runCatching { Dtek.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
+        if (res is Result.Updated || volyn || dtek) load(ctx)?.let { announce(ctx, it) }
         Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
         Live.refresh(ctx)
