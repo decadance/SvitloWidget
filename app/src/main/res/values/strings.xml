@@ -73,6 +73,7 @@
     <string name="add_widget">Add widget</string>
     <string name="add_widget_manual">Long-press the home screen → Widgets → Svitlograf</string>
     <string name="stale_held">⚠ The source hasn\'t published this region since %1$s. Showing the last known schedule.</string>
+    <string name="stale_partial">⚠ The source dropped part of this schedule at %1$s. Showing the last known one.</string>
     <string name="stale_failed">⚠ Couldn\'t update the schedule since %1$s. Showing the last known one.</string>
     <string name="footer_updated">Updated: %1$s</string>
     <string name="footer_never">not loaded yet</string>

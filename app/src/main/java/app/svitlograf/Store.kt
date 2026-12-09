@@ -132,14 +132,18 @@ class Prefs(private val ctx: Context) {
         }.getOrDefault(emptyMap())
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
-    /** True when the source dropped [region] or its data could not be refreshed for over an hour. */
-    fun isStale(region: String?): Boolean = Held.heldAt(ctx, region) != null ||
-        fetchedAt(region).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
+    /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
+    fun isStale(region: String?, group: String? = null): Boolean = heldAt(region, group) != null ||
+        fetchedAt(region, group).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
 
-    /** When the data shown for [region] was last checked. */
-    fun fetchedAt(region: String?): Long = when {
+    /** When the held data shown for [region] / [group] was last seen; null when it isn't held ([Held]). */
+    fun heldAt(region: String?, group: String? = null): Long? =
+        if (Dtek.fetchedAt(ctx, region) != null) null else Held.heldAt(ctx, region, group)
+
+    /** When the data shown for [region] / [group] was last checked. */
+    fun fetchedAt(region: String?, group: String? = null): Long = when {
         region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
-        else -> Held.heldAt(ctx, region) ?: fetchedAt
+        else -> Dtek.fetchedAt(ctx, region)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
     }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
@@ -258,14 +262,18 @@ object Store {
     @Volatile private var cache: Pair<Long, Feed>? = null
     @Volatile private var merged: Pair<List<Long>, Feed?>? = null
 
-    /** The main feed plus the Volyn fallback when the feed has no Volyn, plus regions the feed dropped ([Held]). */
+    /**
+     * The main feed plus the Volyn fallback when the feed has no Volyn, the DTEK backup ([Dtek]) for DTEK regions
+     * it lacks, plus whatever else the feed dropped ([Held]).
+     */
     fun load(ctx: Context): Feed? {
         val base = loadMain(ctx)
         val f = file(ctx)
-        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Held.stamp(ctx))
+        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Dtek.stamp(ctx), Held.stamp(ctx))
         merged?.takeIf { it.first == key }?.let { return it.second }
         val withVolyn = Volyn.merge(base, if (key[1] == 0L) null else Volyn.load(ctx))
-        return Held.merge(withVolyn, Held.load(ctx)).also { merged = key to it }
+        val withDtek = Dtek.merge(withVolyn, Dtek.load(ctx))
+        return Held.merge(withDtek, Held.load(ctx)).also { merged = key to it }
     }
 
     private fun loadMain(ctx: Context): Feed? = runCatching {
@@ -296,7 +304,8 @@ object Store {
             }
             when (val code = conn.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                    prefs.recordNotModified(System.currentTimeMillis())
+                    val day = runCatching { feedDay(dst.bufferedReader().use { r -> CharArray(400).let { String(it, 0, r.read(it).coerceAtLeast(0)) } }) }.getOrNull()
+                    if (!frozen(day)) prefs.recordNotModified(System.currentTimeMillis())
                     Result.Unchanged
                 }
                 HttpURLConnection.HTTP_OK -> {
@@ -310,7 +319,10 @@ object Store {
                         tmp.delete()
                     }
                     cache = stamp(dst) to feed
-                    prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
+                    val day = feedDay(body)
+                    // A feed still dated yesterday means its pipeline stalled: keep the data, but let it turn stale.
+                    if (frozen(day)) prefs.etag = conn.getHeaderField("ETag")
+                    else prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
                     Result.Updated(feed)
                 }
                 else -> Result.Failed("HTTP $code").also { prefs.lastError = it.error }
@@ -325,10 +337,18 @@ object Store {
         }
     }
 
+    private val dayRe = Regex("\"date_today\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"")
+
+    /** The feed's own "date_today"; null when it has none. */
+    fun feedDay(text: String): LocalDate? = dayRe.find(text)?.groupValues?.get(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    fun frozen(day: LocalDate?, today: LocalDate = LocalDate.now(KYIV)): Boolean = day != null && day < today
+
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
         val volyn = runCatching { Volyn.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
-        if (res is Result.Updated || volyn) load(ctx)?.let { announce(ctx, it) }
+        val dtek = runCatching { Dtek.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
+        if (res is Result.Updated || volyn || dtek) load(ctx)?.let { announce(ctx, it) }
         Svitlobot.syncAll(ctx)
         Widget.updateAll(ctx)
         Live.refresh(ctx)

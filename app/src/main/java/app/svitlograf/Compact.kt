@@ -107,9 +107,9 @@ object Compact {
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         }
-        val fetched = prefs.fetchedAt(region?.id)
+        val fetched = prefs.fetchedAt(region?.id, group)
         val title = if (group != null) ctx.getString(R.string.group_fmt, group) else ctx.getString(R.string.app_name)
-        val stale = prefs.isStale(region?.id)
+        val stale = prefs.isStale(region?.id, group)
         v.setTextViewText(R.id.subtitle, if (fetched == 0L) title else
             ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched)))
         snap.today?.let { v.setTextViewText(R.id.intervals, ctx.getString(R.string.intervals_today, Notifier.describe(ctx, it))) }

@@ -686,10 +686,11 @@ class MainActivity : AppCompatActivity() {
         if (feed == null) regionView.setText(getString(R.string.no_data_yet), false)
 
         val staleNote = findViewById<TextView>(R.id.stale_note)
-        val heldAt = Held.heldAt(this, region?.id)
+        val heldAt = prefs.heldAt(region?.id, p.group)
         staleNote.text = when {
-            heldAt != null -> getString(R.string.stale_held, kyivStamp(heldAt))
-            region != null && prefs.isStale(region.id) -> getString(R.string.stale_failed, kyivStamp(prefs.fetchedAt(region.id)))
+            heldAt != null && Held.isWhole(this, region?.id) -> getString(R.string.stale_held, kyivStamp(heldAt))
+            heldAt != null -> getString(R.string.stale_partial, kyivStamp(heldAt))
+            region != null && prefs.isStale(region.id, p.group) -> getString(R.string.stale_failed, kyivStamp(prefs.fetchedAt(region.id, p.group)))
             else -> null
         }
         staleNote.visibility = if (staleNote.text.isNullOrEmpty()) View.GONE else View.VISIBLE

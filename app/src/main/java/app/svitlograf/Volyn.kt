@@ -54,14 +54,17 @@ object Volyn {
         if (f.exists() && prefs.places.none { it.region == ID }) return false
         val today = java.time.LocalDateTime.now(KYIV).toLocalDate()
         val now = System.currentTimeMillis()
-        val days = runCatching { fromPictures(prefs, load(ctx), today) }.getOrNull()
+        val days = runCatching { fromPictures(prefs, load(ctx), today) }.getOrNull()?.takeIf { it.isNotEmpty() }
             ?: if (now - prefs.volynSiteAt >= SITE_EVERY_MS) {
                 prefs.volynSiteAt = now
                 runCatching { fromSite(today) }.getOrNull()
             } else null
         days ?: return false
-        prefs.volynFetchedAt = now
-        val json = toJson(region(days))
+        val old = load(ctx)
+        val kept = keep(old, days, today)
+        // A day the sources stopped listing stays, and the region turns stale instead of losing it.
+        if (kept.size == days.size) prefs.volynFetchedAt = now
+        val json = toJson(region(kept))
         if (f.exists() && runCatching { f.readText() }.getOrNull() == json) return false
         val tmp = File(ctx.filesDir, "volyn.json.tmp")
         tmp.writeText(json)
@@ -102,6 +105,13 @@ object Volyn {
             parsed[date]?.let { out[date] = it }
         }
         return out
+    }
+
+    /** [fresh] plus the cached days from [today] on that it lacks. */
+    fun keep(old: RegionData?, fresh: Map<LocalDate, Map<String, BooleanArray>>, today: LocalDate): Map<LocalDate, Map<String, BooleanArray>> {
+        old ?: return fresh
+        val dates = old.groups.values.flatten().map { it.date }.filter { it >= today && it !in fresh }.toSet()
+        return fresh + dates.mapNotNull { d -> day(old, d)?.let { d to it } }
     }
 
     private fun day(r: RegionData, date: LocalDate): Map<String, BooleanArray>? =
