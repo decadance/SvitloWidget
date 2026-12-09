@@ -1,0 +1,4 @@
+{
+  "uk": "Якщо джерело тимчасово не публікує графік області, показується останній відомий графік із позначкою ⚠ і часом оновлення, а не порожнеча.",
+  "en": "If the source temporarily stops publishing a region, the last known schedule stays visible with a ⚠ and the update time instead of disappearing."
+}
