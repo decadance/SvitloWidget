@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mascot_desc">Lantern: %1$s</string>
+    <string name="mascot_radiant">shining</string>
+    <string name="mascot_calm">calm</string>
+    <string name="mascot_alert">on alert</string>
+    <string name="mascot_sad">sad</string>
+    <string name="mascot_candle">holding a candle</string>
+    <string name="mascot_joy">happy</string>
+    <string name="mascot_confused">confused</string>
+    <string name="mascot_sleep">asleep</string>
+    <string name="mascot_show">Show the Lantern</string>
+</resources>
