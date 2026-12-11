@@ -441,7 +441,8 @@ open class Widget : AppWidgetProvider() {
                     day == today -> ctx.getString(R.string.today)
                     else -> ctx.getString(R.string.tomorrow)
                 }
-                rows += Row(label, "${Logic.hm(iv.start, day)}–${Logic.hm(iv.end, day)}", duration(ctx, kyivMillisBetween(iv.start, iv.end)), true)
+                rows += if (iv.open) Row(label, ctx.getString(R.string.span_open, Logic.hm(iv.start, day)), "", true)
+                else Row(label, "${Logic.hm(iv.start, day)}–${Logic.hm(iv.end, day)}", duration(ctx, kyivMillisBetween(iv.start, iv.end)), true)
             }
             when {
                 snap.tomorrow == null && snap.today != null -> rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_schedule_yet), "", false)

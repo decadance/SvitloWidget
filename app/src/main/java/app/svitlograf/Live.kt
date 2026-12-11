@@ -76,15 +76,22 @@ object Live {
         Alarms.reschedule(ctx)
     }
 
-    private fun build(ctx: Context, s: Schedules.Followed, p: Phase, now: LocalDateTime, minutesBefore: Int, multi: Boolean): Notification.Builder {
+    internal fun build(ctx: Context, s: Schedules.Followed, p: Phase, now: LocalDateTime, minutesBefore: Int, multi: Boolean): Notification.Builder {
         val iv = p.iv
         val day = iv.start.toLocalDate()
         val from = Logic.hm(iv.start, day)
         val to = Logic.hm(iv.end, day)
         val before = p is Phase.Before
         val target = if (before) iv.start else iv.end
-        val title = if (before) ctx.getString(R.string.live_before_title, from) else ctx.getString(R.string.live_during_title, to)
-        val text = ctx.getString(R.string.live_text, Notifier.label(ctx, s, multi), from, to)
+        // An outage running into a day with no schedule yet has no known end: no countdown to midnight.
+        val unknownEnd = iv.open && !before
+        val title = when {
+            before -> ctx.getString(R.string.live_before_title, from)
+            iv.open -> ctx.getString(R.string.live_during_open)
+            else -> ctx.getString(R.string.live_during_title, to)
+        }
+        val text = if (iv.open) ctx.getString(R.string.live_text_open, Notifier.label(ctx, s, multi), from)
+            else ctx.getString(R.string.live_text, Notifier.label(ctx, s, multi), from, to)
 
         val first = s.places.minOf { it.id }
         val open = PendingIntent.getActivity(
@@ -111,10 +118,10 @@ object Live {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_EVENT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setWhen(ms(target))
-            .setShowWhen(true)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .setWhen(if (unknownEnd) ms(iv.start) else ms(target))
+            .setShowWhen(!unknownEnd)
+            .setUsesChronometer(!unknownEnd)
+            .setChronometerCountDown(!unknownEnd)
             .addAction(Notification.Action.Builder(null, ctx.getString(R.string.live_hide), dismiss).build())
 
         if (Build.VERSION.SDK_INT >= 36) {
@@ -133,6 +140,7 @@ object Live {
                     ))
                     .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_tracker))
                     .setProgress(elapsed.coerceIn(0, lead + outage))
+                    .setProgressIndeterminate(unknownEnd)
             )
             // The status bar chip request itself arrived in Android 16 QPR2 (36.1).
             if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) b.setRequestPromotedOngoing(true)

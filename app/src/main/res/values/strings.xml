@@ -157,6 +157,10 @@
     <string name="live_during_title">No power until %1$s</string>
     <string name="live_text">%1$s · %2$s–%3$s</string>
     <string name="live_hide">Hide</string>
+    <string name="span_open">from %1$s</string>
+    <string name="live_during_open">No power · tomorrow\'s schedule isn\'t out yet</string>
+    <string name="live_text_open">%1$s · from %2$s</string>
+    <string name="remind_body_open">%1$s: from %2$s, tomorrow\'s schedule isn\'t out yet. Charge what you need.</string>
     <string name="sc_on_until">on until %1$s</string>
     <string name="sc_off_until">off until %1$s</string>
     <string name="sc_refresh_long">Refresh schedules</string>

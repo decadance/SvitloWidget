@@ -130,7 +130,8 @@ object Notifier {
         val day = iv.start.toLocalDate()
         val first = s.places.minOf { it.id }
         val title = if (minutes <= 1) ctx.getString(R.string.remind_now) else ctx.getString(R.string.remind_title, minutes)
-        val body = ctx.getString(R.string.remind_body, label(ctx, s, multi), Logic.hm(iv.start, day), Logic.hm(iv.end, day))
+        val body = if (iv.open) ctx.getString(R.string.remind_body_open, label(ctx, s, multi), Logic.hm(iv.start, day))
+            else ctx.getString(R.string.remind_body, label(ctx, s, multi), Logic.hm(iv.start, day), Logic.hm(iv.end, day))
         post(ctx, CH_REMIND, ID_REMIND + first, title, body, first)
     }
 
