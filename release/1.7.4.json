@@ -1,0 +1,4 @@
+{
+  "uk": "Якщо відключення триває до кінця доби, а графіка на завтра ще немає, застосунок більше не обіцяє світло о 24:00: показує «з 22:00» і «графіка на завтра ще немає».",
+  "en": "When an outage runs to the end of the day and tomorrow's schedule isn't out yet, the app no longer promises power at 24:00: it shows \"from 22:00\" and \"tomorrow's schedule isn't out yet\"."
+}

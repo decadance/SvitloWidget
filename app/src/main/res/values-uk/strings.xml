@@ -157,6 +157,10 @@
     <string name="live_during_title">Світла немає до %1$s</string>
     <string name="live_text">%1$s · %2$s–%3$s</string>
     <string name="live_hide">Сховати</string>
+    <string name="span_open">з %1$s</string>
+    <string name="live_during_open">Світла немає · графіка на завтра ще немає</string>
+    <string name="live_text_open">%1$s · з %2$s</string>
+    <string name="remind_body_open">%1$s: з %2$s, графіка на завтра ще немає. Зарядіть усе потрібне.</string>
     <string name="sc_on_until">є до %1$s</string>
     <string name="sc_off_until">немає до %1$s</string>
     <string name="sc_refresh_long">Оновити графіки</string>
