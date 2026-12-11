@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.7.3** (versionCode **17**), `main` @ `44813ac` (PR #24), tag `v1.7.3`, GitHub release with `svitlograf-1.7.3.apk` (SHA-256 `b62935864da4dd1d058aad0776a96ea6ea5911a247954ae458eb1d6b05bfad15`), update feed on 1.7.3 (2026-12-09). Play: Alpha 1.7.3 (code 17) sent for review 2026-12-09 (1.7.2 was already live in Alpha; no warnings).
+- Current release: **1.7.4** (versionCode **18**), `main` @ `4c35d9d` (PR #26), tag `v1.7.4`, GitHub release with `svitlograf-1.7.4.apk` (SHA-256 `0cd41078ca32b8ea93006cfe7d7f3e2338f70b8cbc752cc242f93683a90aa888`), update feed on 1.7.4 (2026-12-11). Play: Alpha 1.7.4 (code 18) sent for review 2026-12-11.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -217,6 +217,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one. The same goes for `android:text` in widget layouts: the launcher resolves it in the system language, so every visible widget text is set in code (`LanguageTest.widgetHeadersFollowAppLanguage`).
 - Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
+- An outage that reaches midnight of the last known day is `Interval.open`: never show its end ("24:00") or count down to it (`OpenEndTest`, 11.12.2026 Odesa 3.2).
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
 - The data source is a third-party repo. If its JSON format changes, `Parser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
 - The release build uses R8 code and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`, `app/proguard-rules.pro`), and disables AAB language splitting (`bundle.language.enableSplit = false`) so the in-app language switcher works on Google Play installs.
@@ -252,3 +253,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.7.1 | 15 | Regions the feed drops keep their last known schedule; ⚠ stale warning in every widget look, TV and the app |
 | 1.7.2 | 16 | Backup source for the DTEK regions (outage-data-ua); days/groups the feed drops are kept; stale when the feed stops updating |
 | 1.7.3 | 17 | Backup source for every feed region (OE_OUTAGE_DATA, Vinnytsia, outage-data-ua, CEK parser); backup also when the feed is frozen |
+| 1.7.4 | 18 | An outage running into a day with no schedule yet has no known end (`Interval.open`): live countdown, widget/TV list and reminder no longer promise power at 24:00 |
