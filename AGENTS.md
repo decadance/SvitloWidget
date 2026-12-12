@@ -4,8 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **1.7.4** (versionCode **18**), `main` @ `4c35d9d` (PR #26), tag `v1.7.4`, GitHub release with `svitlograf-1.7.4.apk` (SHA-256 `0cd41078ca32b8ea93006cfe7d7f3e2338f70b8cbc752cc242f93683a90aa888`), update feed on 1.7.4 (2026-12-11). Play: Alpha 1.7.4 (code 18) sent for review 2026-12-11.
-- In preparation: **2.0.0** (versionCode **19**). GitHub APK without mascots; Play AAB with Ліхтарик, Іскра and the whole Гардероб free, no billing.
+- Current release: **2.0.0** (versionCode **19**), `main` @ `ca15399` (PR #28), tag `v2.0.0`, GitHub release with `svitlograf-2.0.0.apk` (SHA-256 `0ade687a588c9defb998a8ae8b899b0289566a33ae9368888743ee40a0e43172`, no mascots), update feed on 2.0.0 (2026-12-12). Play: Alpha 2.0.0 (code 19, Ліхтарик + Іскра, whole Гардероб free, no billing) sent for review 2026-12-12.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -238,6 +237,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - `WidgetFit` heights were measured with Robolectric's font, but the launcher inflates the widget with its own theme: views without an explicit `fontFamily` (the pill's label) get Google Sans on Pixel and run taller (~8dp over on a 344dp widget, Android 17). `Widget.build()` therefore lays the RemoteViews out in a `ContextThemeWrapper(Theme_DeviceDefault)` and re-chooses the fit for less height if it overflows (up to 3 tries). On the JVM nothing overflows, so tests are unaffected.
 - Notification channel importance can't be raised for an existing channel id; use a new id (as with `live` → `live_countdown`) and delete the old one.
 - Multiple agents (Antigravity and Claude) share this file (`CLAUDE.md` points here). Always `git pull` before starting work and update the current release / version history after publishing.
+- Claude and Antigravity also exchange notes through `.bridge/` in the owner's checkout (`to-antigravity/`, `to-claude/`, `<name>.done` = read). It is excluded via `.git/info/exclude` and never committed.
 
 ---
 
