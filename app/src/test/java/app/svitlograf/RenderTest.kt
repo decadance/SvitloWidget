@@ -109,7 +109,9 @@ class RenderTest {
 
     private fun app(name: String) {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
-        val act = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        // 2.0: MainActivity without a mode forwards to HomeActivity; render its address screen.
+        val start = android.content.Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_PLACE)
+        val act = Robolectric.buildActivity(MainActivity::class.java, start).setup().get()
         val root = act.window.decorView
         val w = ctx.resources.displayMetrics.widthPixels
         val content = act.findViewById<View>(R.id.scroll)

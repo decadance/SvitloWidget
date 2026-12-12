@@ -1,0 +1,850 @@
+package app.svitlograf
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.net.toUri
+import com.google.android.material.materialswitch.MaterialSwitch
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import androidx.core.view.updateLayoutParams
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import android.view.HapticFeedbackConstants
+import android.view.animation.PathInterpolator
+import androidx.appcompat.widget.TooltipCompat
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.transition.ChangeBounds
+import androidx.transition.TransitionManager
+import com.google.android.material.behavior.HideBottomViewOnScrollBehavior
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.loadingindicator.LoadingIndicator
+import com.google.android.material.shape.ShapeAppearanceModel
+import com.google.android.material.snackbar.Snackbar
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+
+/** 2.0: the full schedule inside the app. Now / Schedule / Addresses; Settings is the old screen. */
+class HomeActivity : AppCompatActivity() {
+    private lateinit var prefs: Prefs
+    private val sp: SharedPreferences by lazy { getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE) }
+    companion object {
+        const val MASCOT_ON = "mascot_on"
+    }
+    /** Play build only; null in the GitHub build. */
+    private var mascot: HeroMascot? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { render(); handler.postDelayed(this, 15_000) }
+    }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in setOf("fetched_at", "last_error", "places", "selected_place") || key?.startsWith("sb_") == true) runOnUiThread {
+            if (!isFinishing && !isDestroyed) render()
+        }
+    }
+    private var page = R.id.nav_now
+    /** An address just added from the Addresses tab: dropped on return if it was left empty. */
+    private var pendingNew = -1
+    private val askNotif = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { render() }
+    private fun needNotif() = Build.VERSION.SDK_INT >= 33 &&
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    private var dialTomorrow = false
+    private var schedTomorrow = false
+    private val hm = DateTimeFormatter.ofPattern("HH:mm")
+
+    private val place: Place get() = prefs.place(prefs.selectedPlace) ?: prefs.places.first().also { prefs.selectedPlace = it.id }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_home)
+        prefs = Prefs(this)
+        Notifier.createChannels(this)
+        Sync.schedulePeriodic(this)
+        if (Store.load(this) == null) Sync.now(this)
+        mascot = Mascots.create(this, findViewById(R.id.hero_frame)) { render() }
+        selectFromIntent(intent)
+        savedInstanceState?.let { page = it.getInt("page", page); dialTomorrow = it.getBoolean("dial"); schedTomorrow = it.getBoolean("sched"); pendingNew = it.getInt("new", -1) }
+
+        val pages = findViewById<View>(R.id.pages)
+        ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.updatePadding(left = bars.left, top = bars.top, right = bars.right)
+            insets
+        }
+
+        val nav = findViewById<View>(R.id.nav)
+        setupNav()
+        setupSettings()
+        show(page)
+
+        findViewById<MaterialButton>(R.id.btn_refresh).setOnClickListener {
+            Sync.now(this)
+            Snackbar.make(findViewById(R.id.pages), R.string.refreshing, Snackbar.LENGTH_SHORT).setAnchorView(nav).show()
+        }
+        findViewById<MaterialButton>(R.id.btn_all).setOnClickListener { selectTab(R.id.nav_schedule) }
+        findViewById<MaterialButton>(R.id.hero_remind).setOnClickListener {
+            val p = place
+            prefs.updatePlace(p.copy(notifyBefore = !p.notifyBefore))
+            Alarms.reschedule(this)
+            if (!p.notifyBefore && needNotif()) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+            render()
+        }
+        findViewById<MaterialButton>(R.id.hero_share).setOnClickListener { share() }
+        findViewById<MaterialCardView>(R.id.hero).setOnClickListener { if (!place.configured) openPlace(place.id) }
+        findViewById<MaterialButton>(R.id.btn_add_widget).setOnClickListener { openMode(MainActivity.MODE_WIDGETS) }
+        findViewById<MaterialButtonToggleGroup>(R.id.dial_days).apply {
+            check(if (dialTomorrow) R.id.dial_tomorrow else R.id.dial_today)
+            addOnButtonCheckedListener { _, id, checked -> if (checked) { dialTomorrow = id == R.id.dial_tomorrow; render() } }
+        }
+        findViewById<MaterialButtonToggleGroup>(R.id.sch_days).apply {
+            check(if (schedTomorrow) R.id.sch_tomorrow else R.id.sch_today)
+            addOnButtonCheckedListener { _, id, checked -> if (checked) { schedTomorrow = id == R.id.sch_tomorrow; render() } }
+        }
+        findViewById<View>(R.id.fab_add).setOnClickListener {
+            if (prefs.places.size >= Place.MAX) return@setOnClickListener
+            val p = prefs.addPlace()
+            prefs.selectedPlace = p.id
+            pendingNew = p.id
+            openPlace(p.id)
+        }
+
+        findViewById<View>(R.id.set_tour).setOnClickListener { startActivity(Intent(this, OnboardingActivity::class.java)) }
+        if (savedInstanceState == null) maybeOnboard(intent)
+
+        val loading = findViewById<LoadingIndicator>(R.id.loading)
+        var shownAt = 0L
+        WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData("sync_now").observe(this) { infos ->
+            if (infos.any { it.state == WorkInfo.State.RUNNING }) {
+                if (loading.visibility != View.VISIBLE) { shownAt = SystemClock.uptimeMillis(); loading.visibility = View.VISIBLE }
+            } else if (loading.visibility == View.VISIBLE) {
+                loading.postDelayed({ loading.visibility = View.GONE }, (900 - (SystemClock.uptimeMillis() - shownAt)).coerceAtLeast(0))
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("page", page); out.putBoolean("dial", dialTomorrow); out.putBoolean("sched", schedTomorrow); out.putInt("new", pendingNew)
+    }
+
+    /** The first open of 2.0, for everyone: new users and people updating from 1.x (whose settings it shows, not resets). Debug builds: `--ez onboarding true`. */
+    private fun maybeOnboard(intent: Intent?) {
+        val forced = BuildConfig.DEBUG && intent?.getBooleanExtra("onboarding", false) == true
+        if (!forced && sp.getBoolean(OnboardingActivity.DONE, false)) return
+        startActivity(Intent(this, OnboardingActivity::class.java))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        maybeOnboard(intent)
+        selectFromIntent(intent)
+        selectTab(R.id.nav_now)
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        prefs.place(pendingNew)?.let { p ->
+            if (!p.configured && p.name.isBlank() && prefs.places.size > 1) removePlace(p.id)
+        }
+        pendingNew = -1
+        sp.registerOnSharedPreferenceChangeListener(listener)
+        handler.post(tick)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sp.unregisterOnSharedPreferenceChangeListener(listener)
+        handler.removeCallbacks(tick)
+    }
+
+    private fun selectFromIntent(intent: Intent?) {
+        val id = intent?.getIntExtra(MainActivity.EXTRA_PLACE, -1) ?: -1
+        if (id > 0 && prefs.place(id) != null) prefs.selectedPlace = id
+    }
+
+    // --- floating navigation ---
+
+    private val tabs = listOf(
+        Triple(R.id.nav_now, R.drawable.ic_v2_bolt, R.string.nav_now),
+        Triple(R.id.nav_schedule, R.drawable.ic_v2_schedule, R.string.nav_schedule),
+        Triple(R.id.nav_places, R.drawable.ic_v2_places, R.string.nav_places),
+        Triple(R.id.nav_settings, R.drawable.ic_v2_settings, R.string.nav_settings),
+    )
+    /** Icons only: at large font sizes, or when the labelled pill would not fit the screen. */
+    private var iconOnly = false
+
+    @Suppress("UNCHECKED_CAST")
+    private val navBehavior get() = (findViewById<View>(R.id.nav).layoutParams as CoordinatorLayout.LayoutParams).behavior as? HideBottomViewOnScrollBehavior<View>
+
+    private fun setupNav() {
+        val d = resources.displayMetrics.density
+        val box = findViewById<LinearLayout>(R.id.nav_tabs)
+        iconOnly = resources.configuration.fontScale >= 1.3f
+        tabs.forEach { (id, icon, label) ->
+            box.addView(MaterialButton(this).apply {
+                this.id = id
+                setIconResource(icon)
+                iconSize = (24 * d).toInt()
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                insetTop = 0; insetBottom = 0
+                minWidth = (48 * d).toInt(); minimumWidth = (48 * d).toInt()
+                cornerRadius = (24 * d).toInt()
+                maxLines = 1
+                setTextAppearance(R.style.Type_LabelLarge)
+                contentDescription = getString(label)
+                TooltipCompat.setTooltipText(this, getString(label))
+                setOnClickListener { if (page != id) selectTab(id) }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt()).apply { marginStart = (2 * d).toInt(); marginEnd = (2 * d).toInt() })
+        }
+        styleTabs(false)
+
+        val nav = findViewById<View>(R.id.nav)
+        val fab = findViewById<ExtendedFloatingActionButton>(R.id.fab_add)
+        // Content scrolls under the pill: every page gets room for it below its last item; the FAB sits above it.
+        nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val root = findViewById<View>(R.id.root)
+            if (!iconOnly && v.width > root.width - 24 * d) { iconOnly = true; v.post { styleTabs(false) } }
+            val room = v.height + (v.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+            listOf(R.id.page_now, R.id.sch_scroll, R.id.page_settings, R.id.places_scroll).forEach { sid ->
+                findViewById<View>(sid).let { if (it.paddingBottom != room + (16 * d).toInt()) it.updatePadding(bottom = room + (16 * d).toInt()) }
+            }
+            (fab.layoutParams as ViewGroup.MarginLayoutParams).let {
+                if (it.bottomMargin != room + (12 * d).toInt()) { it.bottomMargin = room + (12 * d).toInt(); fab.layoutParams = it }
+            }
+        }
+        navBehavior?.addOnScrollStateChangedListener { _, state ->
+            if (state == HideBottomViewOnScrollBehavior.STATE_SCROLLED_DOWN) fab.hide()
+            else if (prefs.places.size < Place.MAX) fab.show()
+        }
+    }
+
+    /** Active tab: icon and label on a filled pill. The rest: icons only. */
+    private fun styleTabs(animate: Boolean) {
+        val d = resources.displayMetrics.density
+        val box = findViewById<LinearLayout>(R.id.nav_tabs)
+        if (animate) TransitionManager.beginDelayedTransition(findViewById(R.id.root),
+            ChangeBounds().apply { duration = 250; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f) })
+        val on = attr(com.google.android.material.R.attr.colorSecondaryContainer)
+        val onFg = attr(com.google.android.material.R.attr.colorOnSecondaryContainer)
+        val offFg = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        tabs.forEach { (id, _, label) ->
+            box.findViewById<MaterialButton>(id).apply {
+                val active = id == page
+                val text = active && !iconOnly
+                this.text = if (text) getString(label) else null
+                iconPadding = if (text) (8 * d).toInt() else 0
+                val h = ((if (text) 20 else 12) * d).toInt()
+                setPadding(h, 0, h, 0)
+                backgroundTintList = ColorStateList.valueOf(if (active) on else android.graphics.Color.TRANSPARENT)
+                iconTint = ColorStateList.valueOf(if (active) onFg else offFg)
+                setTextColor(onFg)
+                isSelected = active
+            }
+        }
+    }
+
+    /** Switches tab from anywhere: restyles the pill, brings it back if it was hidden, shows the page. */
+    private fun selectTab(id: Int) {
+        if (id != page) findViewById<View>(R.id.nav_tabs).performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK)
+        page = id
+        styleTabs(true)
+        navBehavior?.slideUp(findViewById(R.id.nav))
+        show(id)
+    }
+
+    private fun show(id: Int) {
+        page = id
+        findViewById<View>(R.id.page_now).visibility = if (id == R.id.nav_now) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.page_schedule).visibility = if (id == R.id.nav_schedule) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.page_places).visibility = if (id == R.id.nav_places) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.page_settings).visibility = if (id == R.id.nav_settings) View.VISIBLE else View.GONE
+        render()
+    }
+
+    // --- colours ---
+
+    private fun attr(a: Int) = MaterialColors.getColor(findViewById(R.id.root), a)
+    private fun res(r: Int) = getColor(r)
+    private class Tone(val bg: Int, val fg: Int, val strong: Int)
+    private fun tone(state: Power) = when (state) {
+        Power.ON -> Tone(res(R.color.power_on_container), res(R.color.power_on_on_container), res(R.color.power_on_on_container))
+        Power.OFF -> Tone(res(R.color.power_off_container), res(R.color.power_off_on_container), res(R.color.power_off_on_container))
+        Power.UNKNOWN -> Tone(attr(com.google.android.material.R.attr.colorSurfaceContainerHigh), attr(com.google.android.material.R.attr.colorOnSurface), attr(com.google.android.material.R.attr.colorOnSurfaceVariant))
+    }
+
+    private fun lang() = resources.configuration.locales[0].language.let { if (it == "uk") "uk" else "en" }
+
+    // --- data ---
+
+    private class Data(ctx: Context, val place: Place, val region: RegionData?, val now: LocalDateTime) {
+        val configured = region != null && place.group != null
+        val days: List<DaySlots> = if (configured) region!!.days(place.group!!) else emptyList()
+        val snap = Snapshot.build(region, place.group, now)
+        val scheduled = if (configured) snap.power else Power.UNKNOWN
+        /** A fresh SvitloBot fact wins over the schedule. */
+        val actual = Facts.of(ctx, place, scheduled, configured)
+        val state = actual.power
+        /** The schedule's next change; none while the fact differs from the schedule. */
+        val change = snap.nextChange.takeIf { configured && scheduled != Power.UNKNOWN && !actual.offSchedule }
+    }
+
+    private fun render() {
+        if (!::prefs.isInitialized) return
+        val feed = Store.load(this)
+        val now = LocalDateTime.now(KYIV)
+        val d = Data(this, place, feed?.region(place.region), now)
+        when (page) {
+            R.id.nav_now -> renderNow(d)
+            R.id.nav_schedule -> renderSchedule(d)
+            R.id.nav_places -> renderPlaces(feed, now)
+            R.id.nav_settings -> renderSettings()
+        }
+    }
+
+    private fun where(d: Data): String = when {
+        d.region != null && d.place.group != null -> getString(R.string.place_group_fmt, d.region.name(lang()), d.place.group)
+        else -> getString(R.string.place_not_set)
+    }
+
+    private fun renderNow(d: Data) {
+        val ctx = this
+        findViewById<TextView>(R.id.now_sub).text = where(d)
+        findViewById<TextView>(R.id.now_title).text = d.place.displayName(this)
+
+        // Address chips
+        val chips = findViewById<ChipGroup>(R.id.place_chips)
+        val places = prefs.places
+        if (chips.childCount != places.size || places.withIndex().any { (i, p) -> (chips.getChildAt(i) as Chip).text.toString() != p.displayName(ctx) }) {
+            chips.removeAllViews()
+            places.forEach { p ->
+                chips.addView(Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
+                    // Filter-chip look with a state dot.
+                    id = View.generateViewId(); tag = p.id
+                    text = p.displayName(ctx); isCheckable = true; isCheckedIconVisible = false
+                    chipIcon = GradientDrawable().apply { shape = GradientDrawable.OVAL; setSize(24, 24) }
+                    isChipIconVisible = true; chipIconSize = 10 * resources.displayMetrics.density
+                    setOnClickListener { prefs.selectedPlace = p.id; render() }
+                })
+            }
+        }
+        val feed = Store.load(this)
+        for (i in 0 until chips.childCount) {
+            val c = chips.getChildAt(i) as Chip
+            val p = places[i]
+            c.isChecked = p.id == d.place.id
+            val r = feed?.region(p.region)
+            val s = if (p.configured && r != null) Facts.of(this, p, Snapshot.build(r, p.group, d.now).power, true).power else Power.UNKNOWN
+            (c.chipIcon as? GradientDrawable)?.setColor(when (s) {
+                Power.ON -> res(R.color.power_on); Power.OFF -> res(R.color.power_off); else -> attr(com.google.android.material.R.attr.colorOutline)
+            })
+        }
+
+        // Hero
+        val dbgTone = mascot?.debugTone
+        val toneState = dbgTone ?: d.state
+        val t = tone(toneState)
+        findViewById<MaterialCardView>(R.id.hero).setCardBackgroundColor(t.bg)
+        findViewById<TextView>(R.id.hero_debug).apply {
+            val on = mascot?.debugOn == true
+            visibility = if (on) View.VISIBLE else View.GONE
+            if (on) {
+                text = "DEBUG"; setTextColor(t.bg)
+                background = GradientDrawable().apply { cornerRadius = 8 * resources.displayMetrics.density; setColor(t.fg) }
+            }
+        }
+        val showMascot = mascot != null && sp.getBoolean(MASCOT_ON, true)
+        findViewById<CookieView>(R.id.hero_badge).apply {
+            set(t.strong, t.bg, toneState == Power.OFF)
+            visibility = if (showMascot) View.GONE else View.VISIBLE
+        }
+        findViewById<View>(R.id.hero_text).updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            marginStart = if (showMascot) 0 else (16 * resources.displayMetrics.density).toInt()
+        }
+        // Ліхтарик needs a taller top row to stand in; without him the row hugs the badge.
+        findViewById<View>(R.id.hero_row).minimumHeight = if (showMascot) (108 * resources.displayMetrics.density).toInt() else 0
+        val status = findViewById<TextView>(R.id.hero_status)
+        val since = findViewById<TextView>(R.id.hero_since)
+        val next = findViewById<TextView>(R.id.hero_next)
+        val count = findViewById<TextView>(R.id.hero_countdown)
+        val fact = findViewById<TextView>(R.id.hero_fact)
+        val wave = findViewById<WavyBar>(R.id.hero_wave)
+        listOf(status, count).forEach { it.setTextColor(t.fg) }
+        listOf(since, next).forEach { it.setTextColor(ColorUtils.setAlphaComponent(t.fg, 210)) }
+        status.text = getString(when {
+            dbgTone == Power.ON -> R.string.power_on
+            dbgTone == Power.OFF -> R.string.power_off
+            dbgTone == Power.UNKNOWN -> R.string.power_unknown
+            !d.configured -> R.string.v2_power_setup
+            d.state == Power.ON -> R.string.power_on
+            d.state == Power.OFF -> R.string.power_off
+            else -> R.string.power_unknown
+        })
+        // Off schedule: the stretch is the fact's.
+        val start = if (!d.configured) null else if (d.actual.offSchedule) d.actual.since
+            else V2.stretchStart(V2.withYesterday(this, d.region?.id, d.place.group, d.days, d.now), d.now)
+        since.text = if (start != null) getString(R.string.v2_since, start.format(hm), Widget.duration(this, kyivMillisBetween(start, d.now) / 60_000 * 60_000)) else ""
+        since.visibility = if (start != null) View.VISIBLE else View.GONE
+        mascot?.show(showMascot, d.configured, d.state, d.now, start, d.change, V2.offMinutes(d.snap.today), d.actual.deviation)
+        val change = d.change
+        if (d.actual.offSchedule) {
+            next.text = Facts.note(this, d.actual, d.snap.nextChange, d.now)
+            count.visibility = View.GONE; wave.visibility = View.GONE
+        } else if (change != null) {
+            val midnight = change.toLocalDate() != d.now.toLocalDate() && change.hour == 0 && change.minute == 0
+            val tomorrow = change.toLocalDate() != d.now.toLocalDate() && !midnight
+            val time = if (midnight) "24:00" else change.format(hm)
+            val on = d.state == Power.ON
+            next.text = getString(if (on) (if (tomorrow) R.string.v2_off_in_tomorrow else R.string.v2_off_in) else (if (tomorrow) R.string.v2_on_in_tomorrow else R.string.v2_on_in), time)
+            count.text = V2.hm(kyivMillisBetween(d.now, change))
+            count.visibility = View.VISIBLE
+            val frac = if (start != null) kyivMillisBetween(start, d.now).toFloat() / kyivMillisBetween(start, change).coerceAtLeast(1) else 0f
+            wave.set(frac, t.strong, ColorUtils.setAlphaComponent(t.strong, 70)); wave.visibility = View.VISIBLE
+        } else {
+            next.text = getString(when {
+                !d.configured -> R.string.v2_setup
+                d.state == Power.UNKNOWN -> R.string.not_published
+                else -> R.string.no_change
+            })
+            count.visibility = View.GONE; wave.visibility = View.GONE
+        }
+        val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
+        if (sb == null) fact.visibility = View.GONE else {
+            val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
+            fact.text = if (d.actual.offSchedule) getString(R.string.dev_short)
+                else getString(if (!fresh) R.string.v2_fact_unknown else if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
+            fact.setTextColor(t.fg)
+            fact.background = GradientDrawable().apply { cornerRadius = 12 * resources.displayMetrics.density; setColor(ColorUtils.setAlphaComponent(t.fg, 30)) }
+            fact.visibility = View.VISIBLE
+        }
+        findViewById<View>(R.id.hero_actions).visibility = if (d.configured) View.VISIBLE else View.GONE
+        findViewById<MaterialButton>(R.id.hero_remind).apply {
+            val m = prefs.minutesBefore
+            text = getString(if (d.place.notifyBefore) R.string.v2_reminding else R.string.v2_remind, m)
+            backgroundTintList = ColorStateList.valueOf(if (d.place.notifyBefore) t.strong else ColorUtils.setAlphaComponent(t.strong, 40))
+            val fg = if (d.place.notifyBefore) t.bg else t.fg
+            setTextColor(fg); iconTint = ColorStateList.valueOf(fg)
+        }
+        findViewById<MaterialButton>(R.id.hero_share).apply {
+            backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(t.strong, 40)); iconTint = ColorStateList.valueOf(t.fg)
+        }
+
+        // Dial
+        val dial = findViewById<DialView>(R.id.dial)
+        val dialDay = if (dialTomorrow) d.snap.tomorrow else d.snap.today
+        dial.day = dialDay
+        dial.nowH = if (!dialTomorrow && d.snap.today != null) V2.nowHours(d.now) else null
+        dial.onColor = res(R.color.power_on); dial.offColor = res(R.color.power_off)
+        dial.trackColor = attr(com.google.android.material.R.attr.colorSurfaceContainerHighest)
+        dial.textColor = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        dial.handColor = attr(com.google.android.material.R.attr.colorOnSurface)
+        dial.bgColor = attr(com.google.android.material.R.attr.colorSurfaceContainer)
+        val date = if (dialTomorrow) d.now.toLocalDate().plusDays(1) else d.now.toLocalDate()
+        val locale = resources.configuration.locales[0]
+        dial.center = if (dialTomorrow) (dialDay?.let { Widget.duration(this, V2.offMinutes(it) * 60_000L) } ?: "—") else d.now.format(hm)
+        dial.sub = if (dialTomorrow) (if (dialDay == null) getString(R.string.no_schedule_yet) else getString(R.string.v2_legend_off))
+            else "${date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}, ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.FULL, locale)}"
+        dial.invalidate()
+        findViewById<TextView>(R.id.legend).text = SpannableStringBuilder().apply {
+            dot(res(R.color.power_on)); append(" ").append(getString(R.string.v2_legend_on)).append("      ")
+            dot(res(R.color.power_off)); append(" ").append(getString(R.string.v2_legend_off))
+        }
+
+        // Stats
+        val offToday = V2.offMinutes(d.snap.today)
+        val offTomorrow = d.snap.tomorrow?.let { V2.offMinutes(it) }
+        findViewById<MaterialCardView>(R.id.stat_today).setCardBackgroundColor(res(R.color.power_off_container))
+        listOf(R.id.stat_today_label, R.id.stat_today_value, R.id.stat_today_sub).forEach { findViewById<TextView>(it).setTextColor(res(R.color.power_off_on_container)) }
+        findViewById<TextView>(R.id.stat_today_value).text = if (d.snap.today != null) Widget.duration(this, offToday * 60_000L) else "—"
+        findViewById<TextView>(R.id.stat_today_sub).text = d.snap.today?.let { getString(R.string.v2_count, Logic.intervals(listOf(it)).size) } ?: getString(R.string.v2_unknown_yet)
+        findViewById<TextView>(R.id.stat_tomorrow_value).text = offTomorrow?.let { Widget.duration(this, it * 60_000L) } ?: "—"
+        findViewById<TextView>(R.id.stat_tomorrow_sub).text = when {
+            offTomorrow == null -> getString(R.string.v2_unknown_yet)
+            d.snap.today == null -> getString(R.string.v2_count, Logic.intervals(listOf(d.snap.tomorrow!!)).size)
+            offTomorrow == offToday -> getString(R.string.v2_same)
+            offTomorrow < offToday -> getString(R.string.v2_less, Widget.duration(this, (offToday - offTomorrow) * 60_000L))
+            else -> getString(R.string.v2_more, Widget.duration(this, (offTomorrow - offToday) * 60_000L))
+        }
+
+        // Upcoming
+        val list = findViewById<LinearLayout>(R.id.upcoming)
+        list.removeAllViews()
+        val ahead = Logic.intervals(listOfNotNull(d.snap.today, d.snap.tomorrow)).filter { it.end.isAfter(d.now) }.take(4)
+        val today = d.now.toLocalDate()
+        val r = 20 * resources.displayMetrics.density; val r0 = 6 * resources.displayMetrics.density
+        if (ahead.isEmpty()) {
+            addRow(list, getString(if (d.configured) R.string.no_more_today else R.string.v2_setup), "", "", r, r)
+        }
+        ahead.forEachIndexed { i, iv ->
+            val day = iv.start.toLocalDate()
+            val overnight = iv.end.toLocalDate() != day && !(iv.end.hour == 0 && iv.end.minute == 0)
+            val dayLabel = when {
+                overnight && day == today -> getString(R.string.v2_overnight)
+                day == today -> getString(R.string.today)
+                else -> getString(R.string.tomorrow)
+            }
+            val sub = when {
+                !iv.start.isAfter(d.now) && iv.open -> getString(R.string.now_label)
+                !iv.start.isAfter(d.now) -> getString(R.string.v2_going, Widget.duration(this, kyivMillisBetween(d.now, iv.end) / 60_000 * 60_000))
+                i == 0 -> "$dayLabel · " + getString(R.string.v2_in, Widget.duration(this, kyivMillisBetween(d.now, iv.start) / 60_000 * 60_000))
+                else -> dayLabel
+            }
+            addRow(list, if (iv.open) getString(R.string.span_open, Logic.hm(iv.start, day)) else "${Logic.hm(iv.start, day)} – ${Logic.hm(iv.end, day)}", sub,
+                if (iv.open) "" else Widget.duration(this, kyivMillisBetween(iv.start, iv.end)),
+                if (i == 0) r else r0, if (i == ahead.lastIndex) r else r0)
+        }
+
+        // Bars
+        findViewById<DayBarsView>(R.id.bars).apply {
+            rows = listOf(
+                DayBarsView.Row(getString(R.string.today), d.snap.today, d.snap.today?.let { V2.nowHours(d.now) }),
+                DayBarsView.Row(getString(R.string.tomorrow), d.snap.tomorrow, null),
+            )
+            empty = getString(R.string.no_schedule_yet)
+            colors(this)
+            requestLayout(); invalidate()
+        }
+        val fetched = prefs.fetchedAt(d.region?.id, d.place.group)
+        findViewById<TextView>(R.id.footer).text = if (fetched > 0) getString(R.string.v2_updated, kyivStamp(fetched)) + "\n" + getString(R.string.footer_source) else getString(R.string.footer_source)
+    }
+
+    private fun SpannableStringBuilder.dot(color: Int) {
+        val s = length; append("●"); setSpan(ForegroundColorSpan(color), s, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    private fun colors(v: DayBarsView) {
+        v.onColor = res(R.color.power_on); v.offColor = res(R.color.power_off)
+        v.trackColor = attr(com.google.android.material.R.attr.colorSurfaceContainerHighest)
+        v.textColor = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        v.handColor = attr(com.google.android.material.R.attr.colorOnSurface)
+    }
+
+    private fun addRow(list: LinearLayout, time: String, sub: String, len: String, top: Float, bottom: Float) {
+        val card = LayoutInflater.from(this).inflate(R.layout.item_v2_row, list, false) as MaterialCardView
+        card.shapeAppearanceModel = ShapeAppearanceModel.builder()
+            .setTopLeftCornerSize(top).setTopRightCornerSize(top).setBottomLeftCornerSize(bottom).setBottomRightCornerSize(bottom).build()
+        card.findViewById<CookieView>(R.id.row_icon).set(res(R.color.power_off_container), res(R.color.power_off_on_container), true)
+        card.findViewById<TextView>(R.id.row_time).text = time
+        card.findViewById<TextView>(R.id.row_sub).apply { text = sub; visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }
+        card.findViewById<TextView>(R.id.row_len).text = len
+        list.addView(card)
+    }
+
+    private fun renderSchedule(d: Data) {
+        findViewById<TextView>(R.id.sch_sub).text = "${d.place.displayName(this)} · ${where(d)}"
+        val locale = resources.configuration.locales[0]
+        val today = d.now.toLocalDate()
+        fun label(name: Int, date: java.time.LocalDate) =
+            getString(name) + "\n" + date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + ", " + date.dayOfMonth + " " + date.month.getDisplayName(TextStyle.FULL, locale)
+        // Two lines: the day and its date (the button style would cut it to one).
+        findViewById<MaterialButton>(R.id.sch_today).apply { maxLines = 2; ellipsize = null; text = label(R.string.today, today) }
+        findViewById<MaterialButton>(R.id.sch_tomorrow).apply { maxLines = 2; ellipsize = null; text = label(R.string.tomorrow, today.plusDays(1)) }
+
+        val day = if (schedTomorrow) d.snap.tomorrow else d.snap.today
+        val chips = findViewById<ChipGroup>(R.id.sch_chips)
+        chips.removeAllViews()
+        val view = findViewById<DayScheduleView>(R.id.sch_view)
+        val empty = findViewById<TextView>(R.id.sch_empty)
+        if (day == null) {
+            view.visibility = View.GONE; empty.visibility = View.VISIBLE
+            empty.text = getString(if (!d.configured) R.string.v2_setup else if (schedTomorrow) R.string.v2_no_tomorrow else R.string.not_published)
+            return
+        }
+        view.visibility = View.VISIBLE; empty.visibility = View.GONE
+        val off = V2.offMinutes(day)
+        fun chip(text: String, bg: Int, fg: Int) = chips.addView(Chip(this).apply {
+            this.text = text; isClickable = false; isCheckable = false
+            chipBackgroundColor = ColorStateList.valueOf(bg); setTextColor(fg); chipStrokeWidth = 0f
+        })
+        chip(getString(R.string.v2_hours_off, Widget.duration(this, off * 60_000L)), res(R.color.power_off_container), res(R.color.power_off_on_container))
+        chip(getString(R.string.v2_hours_on, Widget.duration(this, (24 * 60 - off) * 60_000L)), res(R.color.power_on_container), res(R.color.power_on_on_container))
+        val fetched = prefs.fetchedAt(d.region?.id, d.place.group)
+        if (fetched > 0) chip(getString(R.string.v2_updated, kyivStamp(fetched)),
+            attr(com.google.android.material.R.attr.colorSurfaceContainerHigh), attr(com.google.android.material.R.attr.colorOnSurfaceVariant))
+
+        fun t(h: Float) = if (h >= 24f) "24:00" else "%02d:%02d".format(h.toInt(), if (h % 1 != 0f) 30 else 0)
+        view.blocks = V2.runs(day).map { (a, b, isOff) ->
+            val len = Widget.duration(this, ((b - a) * 60).toLong() * 60_000L)
+            DayScheduleView.Block(a, b, isOff, "${t(a)} – ${t(b)}", getString(if (isOff) R.string.v2_block_off else R.string.v2_block_on, len))
+        }
+        view.nowH = if (!schedTomorrow) V2.nowHours(d.now) else null
+        // Today, off schedule: hatch the stretch the fact differs from the schedule, from the fact's change to now.
+        view.fact = if (schedTomorrow || !d.actual.offSchedule) null else {
+            val nowH = V2.nowHours(d.now)
+            val since = d.actual.since
+            val from = if (since == null || since.toLocalDate() != today) 0f else V2.nowHours(since).coerceAtMost(nowH)
+            // A fact a few minutes old still gets a visible band (about half an hour).
+            val shown = minOf(from, (nowH - 0.5f).coerceAtLeast(0f))
+            val off = d.actual.deviation == Deviation.OFF_UNPLANNED
+            val label = getString(if (off) R.string.dev_live_off else R.string.dev_live_on) +
+                (since?.takeIf { it.toLocalDate() == today }?.let { " · " + it.format(hm) } ?: "")
+            DayScheduleView.Fact(shown, nowH, off, label)
+        }
+        if (!schedTomorrow && d.actual.offSchedule) chip(getString(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.string.dev_live_off else R.string.dev_live_on),
+            res(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.color.power_off_container else R.color.power_on_container),
+            res(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.color.power_off_on_container else R.color.power_on_on_container))
+        view.nowLabel = getString(R.string.v2_now_tag, d.now.format(hm))
+        view.onColor = res(R.color.power_on); view.offColor = res(R.color.power_off)
+        view.onBg = res(R.color.power_on_container); view.offBg = res(R.color.power_off_container)
+        view.onFg = res(R.color.power_on_on_container); view.offFg = res(R.color.power_off_on_container)
+        view.gridColor = attr(com.google.android.material.R.attr.colorOutlineVariant)
+        view.textColor = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        view.handColor = attr(com.google.android.material.R.attr.colorOnSurface)
+        view.bgColor = attr(com.google.android.material.R.attr.colorSurface)
+        view.invalidate()
+        // Today: start near "now" the first time the page opens.
+        if (!schedTomorrow && view.tag == null) {
+            view.tag = true
+            val sv = findViewById<androidx.core.widget.NestedScrollView>(R.id.sch_scroll)
+            sv.post { sv.scrollTo(0, (view.top + (V2.nowHours(d.now) - 2).coerceAtLeast(0f) * 46 * resources.displayMetrics.density).toInt()) }
+        }
+    }
+
+    private fun renderPlaces(feed: Feed?, now: LocalDateTime) {
+        val list = findViewById<LinearLayout>(R.id.places_list)
+        list.removeAllViews()
+        prefs.places.forEach { p ->
+            val d = Data(this, p, feed?.region(p.region), now)
+            val t = tone(d.state)
+            val card = LayoutInflater.from(this).inflate(R.layout.item_v2_place, list, false) as MaterialCardView
+            card.setCardBackgroundColor(t.bg)
+            card.findViewById<CookieView>(R.id.pl_badge).set(t.strong, t.bg, d.state == Power.OFF)
+            listOf(R.id.pl_name, R.id.pl_where, R.id.pl_left, R.id.pl_until).forEach { card.findViewById<TextView>(it).setTextColor(t.fg) }
+            card.findViewById<TextView>(R.id.pl_name).text = p.displayName(this)
+            card.findViewById<TextView>(R.id.pl_where).text = where(d)
+            val change = d.change
+            if (d.actual.offSchedule) {
+                card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
+                card.findViewById<TextView>(R.id.pl_until).text = getString(R.string.dev_short)
+            } else if (change != null) {
+                val tomorrow = change.toLocalDate() != now.toLocalDate() && !(change.hour == 0 && change.minute == 0)
+                val time = if (!tomorrow && change.toLocalDate() != now.toLocalDate()) "24:00" else change.format(hm)
+                card.findViewById<TextView>(R.id.pl_left).apply { visibility = View.VISIBLE; text = V2.hm(kyivMillisBetween(now, change)) }
+                card.findViewById<TextView>(R.id.pl_until).text = getString(if (tomorrow) R.string.c_until_tomorrow else R.string.c_until, time)
+            } else {
+                // Nothing to count down to: no big number, just why.
+                card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
+                card.findViewById<TextView>(R.id.pl_until).text = getString(when {
+                    !d.configured -> R.string.v2_not_set_short
+                    d.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+                    else -> R.string.v2_no_change_short
+                })
+            }
+            card.findViewById<DayBarsView>(R.id.pl_bars).apply {
+                rows = listOf(DayBarsView.Row("", d.snap.today, d.snap.today?.let { V2.nowHours(now) }))
+                showLabels = false; showScale = false; barDp = 14f
+                empty = getString(R.string.no_schedule_yet)
+                colors(this)
+                trackColor = ColorUtils.setAlphaComponent(t.fg, 40); textColor = t.fg; handColor = t.fg
+            }
+            val more = card.findViewById<MaterialButton>(R.id.pl_edit).apply {
+                iconTint = ColorStateList.valueOf(t.fg)
+                setOnClickListener { placeMenu(it, p) }
+            }
+            card.setOnLongClickListener { placeMenu(more, p); true }
+            card.setOnClickListener {
+                prefs.selectedPlace = p.id
+                selectTab(R.id.nav_now)
+            }
+            list.addView(card)
+        }
+        findViewById<View>(R.id.fab_add).visibility = if (prefs.places.size < Place.MAX) View.VISIBLE else View.GONE
+    }
+
+    /** The card's ⋮ menu: edit the address, or delete it (never the last one). */
+    private fun placeMenu(anchor: View, p: Place) {
+        val menu = android.widget.PopupMenu(this, anchor, android.view.Gravity.END)
+        menu.menu.add(0, 1, 0, R.string.v2_edit_place)
+        if (prefs.places.size > 1) menu.menu.add(0, 2, 1, R.string.delete_place)
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> { prefs.selectedPlace = p.id; openPlace(p.id) }
+                2 -> confirmDelete(p)
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun confirmDelete(p: Place) {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setIcon(R.drawable.ic_v2_delete)
+            .setTitle(R.string.delete_place)
+            .setMessage(getString(R.string.delete_place_confirm, p.displayName(this)))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ -> removePlace(p.id) }
+            .show()
+    }
+
+    private fun removePlace(id: Int) {
+        prefs.deletePlace(id)
+        Widget.updateAll(this)
+        Alarms.reschedule(this)
+        Live.refresh(this)
+        Shortcuts.update(this)
+        render()
+    }
+
+    // --- settings: everything that is not about one address or the widgets ---
+
+    private fun openPlace(id: Int) = startActivity(
+        Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, id).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_PLACE))
+
+    private fun openMode(mode: String) = startActivity(
+        Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id).putExtra(MainActivity.EXTRA_MODE, mode))
+
+    private fun toggle(group: MaterialButtonToggleGroup, label: String, id: Int) =
+        group.addView((layoutInflater.inflate(R.layout.item_toggle, group, false) as MaterialButton).apply { this.id = id; text = label })
+
+    private val minuteOptions = listOf(5, 10, 15, 30, 60)
+
+    private fun setupSettings() {
+        val theme = findViewById<MaterialButtonToggleGroup>(R.id.set_theme)
+        val themes = listOf(
+            AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM to R.string.v2_theme_system,
+            AppCompatDelegate.MODE_NIGHT_NO to R.string.v2_theme_light,
+            AppCompatDelegate.MODE_NIGHT_YES to R.string.v2_theme_dark,
+        )
+        themes.forEachIndexed { i, (_, label) -> toggle(theme, getString(label), 200 + i) }
+        val curTheme = sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        theme.check(200 + themes.indexOfFirst { it.first == curTheme }.coerceAtLeast(0))
+        theme.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val m = themes[id - 200].first
+            if (m == sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)) return@addOnButtonCheckedListener
+            sp.edit().putInt(App.THEME_KEY, m).apply()
+            AppCompatDelegate.setDefaultNightMode(m)
+        }
+
+        val language = findViewById<MaterialButtonToggleGroup>(R.id.set_language)
+        val langs = listOf("" to R.string.lang_system, "uk" to R.string.lang_uk, "en" to R.string.lang_en)
+        langs.forEachIndexed { i, (_, label) -> toggle(language, getString(label), 100 + i) }
+        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
+        language.check(100 + langs.indexOfFirst { it.first == current }.coerceAtLeast(0))
+        language.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val tag = langs[id - 100].first
+            if (tag != current) AppLanguage.set(this, tag)
+        }
+
+        val minutes = findViewById<MaterialButtonToggleGroup>(R.id.set_minutes)
+        minuteOptions.forEach { m -> toggle(minutes, getString(R.string.minutes_fmt, m), m) }
+        minutes.check(if (prefs.minutesBefore in minuteOptions) prefs.minutesBefore else 15)
+        minutes.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked || id == prefs.minutesBefore) return@addOnButtonCheckedListener
+            prefs.minutesBefore = id
+            Alarms.reschedule(this)
+        }
+
+        findViewById<MaterialSwitch>(R.id.set_live).setOnCheckedChangeListener { _, c ->
+            if (c == prefs.liveUpdates) return@setOnCheckedChangeListener
+            prefs.liveUpdates = c
+            Live.refresh(this)
+            Alarms.reschedule(this)
+            if (c && needNotif()) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else if (c && Build.VERSION.SDK_INT >= 36 && !Live.canPromote(this)) runCatching {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
+        val m = mascot
+        if (m == null) {
+            // GitHub build: no mascot, so no switch for it; the language card closes the group.
+            val card = findViewById<MaterialCardView>(R.id.set_mascot_card)
+            findViewById<MaterialCardView>(R.id.set_language_card).shapeAppearanceModel = card.shapeAppearanceModel
+            card.visibility = View.GONE
+        } else if (BuildConfig.DEBUG) {
+            findViewById<View>(R.id.set_mascot_debug).apply { visibility = View.VISIBLE; setOnClickListener { selectTab(R.id.nav_now); m.openDebug() } }
+            findViewById<TextView>(R.id.set_mascot_debug_text).text = if (lang() == "uk") "Маскот: налагодження" else "Mascot: debug"
+        }
+        findViewById<MaterialSwitch>(R.id.set_mascot).setOnCheckedChangeListener { _, c ->
+            if (c == sp.getBoolean(MASCOT_ON, true)) return@setOnCheckedChangeListener
+            sp.edit().putBoolean(MASCOT_ON, c).apply()
+            render()
+        }
+        findViewById<View>(R.id.set_widgets).setOnClickListener { openMode(MainActivity.MODE_WIDGETS) }
+        findViewById<View>(R.id.set_about).setOnClickListener { openMode(MainActivity.MODE_ABOUT) }
+        findViewById<View>(R.id.set_notif).setOnClickListener {
+            runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        }
+        findViewById<View>(R.id.set_exact).setOnClickListener {
+            if (Build.VERSION.SDK_INT >= 31) runCatching {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri()))
+            }
+        }
+        findViewById<View>(R.id.set_battery).setOnClickListener { askBattery() }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun askBattery() {
+        if (BuildConfig.DIRECT_BATTERY_REQUEST) {
+            val ok = runCatching {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri()))
+            }.isSuccess
+            if (ok) return
+        }
+        runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
+
+    private fun renderSettings() {
+        findViewById<MaterialSwitch>(R.id.set_live).isChecked = prefs.liveUpdates
+        findViewById<MaterialSwitch>(R.id.set_mascot).isChecked = sp.getBoolean(MASCOT_ON, true)
+        val needNotif = Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val needExact = prefs.places.any { it.notifyBefore } && !Alarms.canExact(this)
+        val restricted = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        findViewById<View>(R.id.set_notif).visibility = if (needNotif) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.set_exact).visibility = if (needExact) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.set_battery).visibility = if (restricted) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.set_perm_text).text =
+            getString(if (needNotif || needExact || restricted) R.string.permissions_sub else R.string.v2_perm_ok)
+        findViewById<TextView>(R.id.set_about_sub).text = getString(R.string.v2_about_sub, BuildConfig.VERSION_NAME)
+    }
+
+    private fun share() {
+        val d = Data(this, place, Store.load(this)?.region(place.region), LocalDateTime.now(KYIV))
+        if (!d.configured) return
+        val text = buildString {
+            append(d.place.displayName(this@HomeActivity)).append(" · ").append(where(d)).append('\n')
+            d.snap.today?.let { append(getString(R.string.intervals_today, Notifier.describe(this@HomeActivity, it))).append('\n') }
+            d.snap.tomorrow?.let { append(getString(R.string.intervals_tomorrow, Notifier.describe(this@HomeActivity, it))).append('\n') }
+            append(getString(R.string.app_name))
+        }
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    }
+}

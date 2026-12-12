@@ -151,7 +151,8 @@ object Svitlobot {
             if (date == null) continue
             rangeRe.findAll(line).forEach { r ->
                 val from = r.groupValues[1].toInt() * 60 + r.groupValues[2].toInt()
-                val to = r.groupValues[3].toInt() * 60 + r.groupValues[4].toInt()
+                // "22:00 - 02:00" runs past midnight: this day's part ends at 24:00.
+                val to = (r.groupValues[3].toInt() * 60 + r.groupValues[4].toInt()).let { if (it <= from) 24 * 60 else it }
                 val a = (from / 30).coerceIn(0, SLOTS)
                 val b = ((to + 29) / 30).coerceIn(0, SLOTS)
                 for (i in a until b) off[i] = true

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint,UnusedAttribute,ContentDescription"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/v2w_bg_on"
+    android:padding="16dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:id="@+id/badge" android:layout_width="40dp" android:layout_height="40dp" android:importantForAccessibility="no" android:src="@drawable/v2_cookie_on" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical|start" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="22sp" android:autoSizeStepGranularity="1sp" android:fontFamily="google-sans" android:textFontWeight="700" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:text="@string/power_on" android:textColor="@color/power_on_on_container" android:textSize="22sp" />
+                <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFamily="google-sans-text" android:maxLines="1" android:ellipsize="end" android:textColor="@color/power_on_on_container" android:textSize="12sp" />
+            </LinearLayout>
+            <TextView android:id="@+id/fact" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/v2w_pill" android:fontFamily="google-sans-text" android:paddingStart="10dp" android:paddingTop="4dp" android:paddingEnd="10dp" android:paddingBottom="4dp" android:textColor="@color/power_on_on_container" android:textFontWeight="600" android:textSize="12sp" android:visibility="gone" />
+        </LinearLayout>
+
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+
+        <TextView android:id="@+id/next" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="google-sans-text" android:maxLines="1" android:text="@string/preview_off_at" android:textColor="@color/power_on_on_container" android:textFontWeight="500" android:textSize="13sp" />
+        <Chronometer android:id="@+id/countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:autoSizeMaxTextSize="56sp" android:autoSizeMinTextSize="20sp" android:autoSizeStepGranularity="2sp" android:autoSizeTextType="uniform" android:fontFamily="google-sans" android:fontFeatureSettings="tnum" android:includeFontPadding="false" android:letterSpacing="-0.02" android:maxLines="1" android:textColor="@color/power_on_on_container" android:textFontWeight="800" android:textSize="56sp" />
+
+        <FrameLayout android:id="@+id/wave_box" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="8dp">
+            <ImageView android:id="@+id/wave_track" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:tint="@color/power_on_on_container" />
+            <ImageView android:id="@+id/wave_done" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:tint="@color/power_on_on_container" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

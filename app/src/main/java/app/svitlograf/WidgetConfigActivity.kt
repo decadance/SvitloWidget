@@ -32,7 +32,9 @@ class WidgetConfigActivity : AppCompatActivity() {
     private val placeCards = mutableListOf<Pair<Place, MaterialCardView>>()
     private val styleCards = mutableListOf<StyleCard>()
     private class StyleCard(val bucket: Compact.Bucket, val index: Int, val card: MaterialCardView, val frame: FrameLayout)
-    private val pickStyles get() = Build.VERSION.SDK_INT >= 31
+    // 2.0 widgets have one look of their own: only the address is picked.
+    private val pickStyles get() = Build.VERSION.SDK_INT >= 31 &&
+        V2Widgets.kindOf(AppWidgetManager.getInstance(this), widgetId) == null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -222,7 +224,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (openApp) {
             prefs.selectedPlace = p.id
             startActivity(
-                Intent(this, MainActivity::class.java)
+                Intent(this, HomeActivity::class.java)
                     .putExtra(MainActivity.EXTRA_PLACE, p.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             )

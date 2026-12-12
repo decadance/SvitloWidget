@@ -5,6 +5,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
 - Current release: **1.7.4** (versionCode **18**), `main` @ `4c35d9d` (PR #26), tag `v1.7.4`, GitHub release with `svitlograf-1.7.4.apk` (SHA-256 `0cd41078ca32b8ea93006cfe7d7f3e2338f70b8cbc752cc242f93683a90aa888`), update feed on 1.7.4 (2026-12-11). Play: Alpha 1.7.4 (code 18) sent for review 2026-12-11.
+- In preparation: **2.0.0** (versionCode **19**). GitHub APK without mascots; Play AAB with Ліхтарик, Іскра and the whole Гардероб free, no billing.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -54,8 +55,17 @@ app/src/main/java/app/svitlograf/
   tv/TvSettingsActivity.kt      TV settings in two columns (addresses, reminders, language, about); no widgets/notifications
   tv/TvDream.kt                 Screensaver (DreamService) with the board; nudged every minute, cycles addresses
   tv/TimelineView.kt            Timeline.kt masks drawn in a View, scaled for TV
-app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions
-app/src/play/                   Installer.kt stub (no self-updates)
+HomeActivity.kt                 2.0 main screen: Зараз / Графік / Адреси / Налаштування tabs (MainActivity is still the launcher entry and forwards here)
+OnboardingActivity.kt           2.0 first-run tour, shown once to everyone (also to people updating from 1.x)
+V2Widgets.kt, V2Views.kt        2.0 widgets (Стан і відлік, Коло доби, Найближчі відключення, Усі адреси) and in-app views
+Actual.kt                       SvitloBot fact vs schedule: Deviation, Facts.resolve/note ("не за графіком")
+HeroMascot.kt                   Interface for the mascot in the Зараз card; Mascots.create is per flavor
+app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions, Mascots.kt stub (no mascots)
+app/src/play/                   Installer.kt stub (no self-updates); Ліхтарик & Іскра: MascotView/Rig/Face, IskraRig/Face,
+                                WardrobeSheet/Thumbs, Unlocks, SupportSheet, Mascots.kt, their art (res/drawable-nodpi) and rigs (res/raw)
+app/src/playFree/, playBilling/ SupportStore: stub (default) or Play Billing (`-Pbilling`)
+app/src/testPlay/               Mascot/Іскра/Unlocks tests (Play only)
+app/src/androidTest/            QaDeviceTest: UiAutomator tests for a phone (`am instrument`, see docs/qa)
 app/src/main/res/layout/        widget.xml (classic), widget_hero.xml, widget_c<size><a|b|c>.xml (compact looks),
                                 widget_preview_<preset>.xml (static picker previews), widget_row.xml, activity_*.xml, item_*.xml
 app/src/main/res/xml/           widget_info.xml (base widget), widget_info_<preset>.xml (picker presets), locales_config.xml
@@ -115,6 +125,8 @@ keystore.properties.example     Template for local signing config
 | `UPDATES_URL` | `https://beta.decadance.me/svitlograf` | empty → updates off |
 | Extra permissions | `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, FileProvider | none of these |
 | Battery | direct exemption request | opens battery settings list |
+| Mascots (2.0) | none: no Ліхтарик/Іскра, no Гардероб, no art in the APK | Ліхтарик, Іскра, Гардероб (`src/play`) |
+| Purchases | none | none by default; `-Pbilling` adds Play Billing (`support_49/99/199`) and turns the Гардероб paywall on (`Unlocks.PAYWALL_ENABLED = SupportStore.CAN_SELL`) |
 
 ---
 
@@ -127,7 +139,7 @@ keystore.properties.example     Template for local signing config
 Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (79 tests at 1.6.0)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (2.0.0: 124 github, 152 play)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
@@ -217,6 +229,8 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one. The same goes for `android:text` in widget layouts: the launcher resolves it in the system language, so every visible widget text is set in code (`LanguageTest.widgetHeadersFollowAppLanguage`).
 - Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
+- 2.0 closed alpha: build Play **without** `-Pbilling` (no `com.android.vending.BILLING` in the AAB, so Play shows no in-app purchases). Check with `aapt2 dump badging`. The GitHub APK must have no `mascot_*`/`iskra_*` drawables (`aapt2 dump resources`).
+- `-Pv2` (debug) still installs `app.svitlograf.v2` next to the real app, for trying things on a phone.
 - An outage that reaches midnight of the last known day is `Interval.open`: never show its end ("24:00") or count down to it (`OpenEndTest`, 11.12.2026 Odesa 3.2).
 - Schedule edge cases already covered by `RegressionTest`: no schedule published for today, switching back to a group (no false "new schedule"), DST night countdown, emergency mode.
 - The data source is a third-party repo. If its JSON format changes, `Parser` and `sample.json` need updating; the app must never crash on bad input (it keeps the last good cache).
@@ -254,3 +268,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.7.2 | 16 | Backup source for the DTEK regions (outage-data-ua); days/groups the feed drops are kept; stale when the feed stops updating |
 | 1.7.3 | 17 | Backup source for every feed region (OE_OUTAGE_DATA, Vinnytsia, outage-data-ua, CEK parser); backup also when the feed is frozen |
 | 1.7.4 | 18 | An outage running into a day with no schedule yet has no known end (`Interval.open`): live countdown, widget/TV list and reminder no longer promise power at 24:00 |
+| 2.0.0 | 19 | Schedule in the app (Зараз/Графік/Адреси), four new widgets, onboarding, SvitloBot fact over schedule ("не за графіком") everywhere; Play: Ліхтарик & Іскра with a free Гардероб |

@@ -85,18 +85,29 @@ object Live {
         val target = if (before) iv.start else iv.end
         // An outage running into a day with no schedule yet has no known end: no countdown to midnight.
         val unknownEnd = iv.open && !before
-        val title = when {
-            before -> ctx.getString(R.string.live_before_title, from)
-            iv.open -> ctx.getString(R.string.live_during_open)
-            else -> ctx.getString(R.string.live_during_title, to)
+        // SvitloBot's fact wins over the schedule: say so instead of the scheduled state.
+        val fact = s.places.firstNotNullOfOrNull { pl -> pl.channel?.let { Svitlobot.state(ctx, it) } }
+        val actual = Facts.resolve(if (before) Power.ON else Power.OFF, fact, System.currentTimeMillis())
+        val title = when (actual.deviation) {
+            Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
+            Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
+            Deviation.NONE -> when {
+                before -> ctx.getString(R.string.live_before_title, from)
+                iv.open -> ctx.getString(R.string.live_during_open)
+                else -> ctx.getString(R.string.live_during_title, to)
+            }
         }
-        val text = if (iv.open) ctx.getString(R.string.live_text_open, Notifier.label(ctx, s, multi), from)
-            else ctx.getString(R.string.live_text, Notifier.label(ctx, s, multi), from, to)
+        val label = Notifier.label(ctx, s, multi)
+        val schedText = if (iv.open) ctx.getString(R.string.live_text_open, label, from) else ctx.getString(R.string.live_text, label, from, to)
+        val text = when (actual.deviation) {
+            Deviation.ON_UNPLANNED -> (if (iv.open) ctx.getString(R.string.dev_on) else ctx.getString(R.string.dev_on_until, to)) + " · " + label
+            else -> schedText
+        }
 
         val first = s.places.minOf { it.id }
         val open = PendingIntent.getActivity(
             ctx, ID_LIVE + first,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(MainActivity.EXTRA_PLACE, first),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -109,7 +120,11 @@ object Live {
 
         val b = Notification.Builder(ctx, Notifier.CH_LIVE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(ctx.getColor(if (before) R.color.brand else R.color.power_off))
+            .setColor(ctx.getColor(when {
+                actual.power == Power.ON && !before -> R.color.power_on
+                actual.power == Power.OFF -> R.color.power_off
+                else -> R.color.brand
+            }))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)

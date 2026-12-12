@@ -57,13 +57,18 @@ object Previews {
             Widget.providers.forEach { cls ->
                 runCatching {
                     val preset = Widget.presetOf(cls)
-                    val key = if (preset == null) "" else "_" + cls.simpleName
+                    val kind = V2Widgets.kindOfClass(cls)
+                    val key = if (preset == null && kind == null) "" else "_" + cls.simpleName
                     val fullSig = sig + "|" + Compact.Bucket.values().joinToString(",") { prefs.widgetVariant(it).toString() }
                     val last = prefs.previewSig(key)
                     if (fullSig == last) return@runCatching
                     val newBuild = last?.substringBefore('|') != build
                     if (!newBuild && System.currentTimeMillis() - prefs.previewAt(key) < MIN_GAP_MS) return@runCatching
-                    val views = if (preset == null) views(ctx, place, now, PICKER_W, PICKER_H) else presetViews(ctx, place, preset, now) ?: return@runCatching
+                    val views = when {
+                        kind != null -> V2Widgets.preview(ctx, place, kind, now)
+                        preset == null -> views(ctx, place, now, PICKER_W, PICKER_H)
+                        else -> presetViews(ctx, place, preset, now) ?: return@runCatching
+                    }
                     val ok = mgr.setWidgetPreview(
                         ComponentName(ctx, cls),
                         AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD,

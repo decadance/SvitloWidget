@@ -10,6 +10,8 @@ import android.view.View
 import android.widget.Chronometer
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.svitlograf.Deviation
+import app.svitlograf.Facts
 import app.svitlograf.Feed
 import app.svitlograf.KYIV
 import app.svitlograf.Live
@@ -135,7 +137,10 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
 
     private fun snap(feed: Feed?, p: Place, now: LocalDateTime) = Snapshot.build(feed?.region(p.region), p.group, now)
 
-    private fun statusColor(s: Snapshot) = when (s.power) {
+    /** A fresh SvitloBot fact wins over the schedule. */
+    private fun actual(p: Place, s: Snapshot) = Facts.of(ctx, p, s.power, s.today != null)
+
+    private fun color(power: Power) = when (power) {
         Power.ON -> ctx.getColor(R.color.power_on)
         Power.OFF -> ctx.getColor(R.color.power_off)
         Power.UNKNOWN -> 0
@@ -160,18 +165,23 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
     private fun hero(p: Place, s: Snapshot, now: LocalDateTime, multi: Boolean) {
         root.findViewById<TextView>(R.id.tv_place).text =
             if (multi) ctx.getString(R.string.place_group_fmt, p.displayName(ctx), p.group) else ctx.getString(R.string.group_fmt, p.group)
+        val a = actual(p, s)
         root.findViewById<TextView>(R.id.tv_status).setText(
-            when (s.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
+            when (a.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
         )
         val dot = root.findViewById<View>(R.id.tv_dot)
-        val c = statusColor(s)
+        val c = color(a.power)
         dot.visibility = if (c == 0) View.INVISIBLE else View.VISIBLE
         if (c != 0) dot.background.mutate().setTint(c)
 
         val label = root.findViewById<TextView>(R.id.tv_next_label)
         val chrono = root.findViewById<Chronometer>(R.id.tv_countdown)
         val next = nextText(s, now)
-        if (next != null) {
+        if (a.offSchedule) {
+            chrono.stop()
+            chrono.visibility = View.GONE
+            label.text = Facts.note(ctx, a, s.nextChange, now)
+        } else if (next != null) {
             label.text = next
             chrono.base = SystemClock.elapsedRealtime() + kyivMillisBetween(now, s.nextChange!!)
             chrono.isCountDown = true
@@ -226,11 +236,16 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
             val row = placesList.getChildAt(i)
             row.isActivated = p.id == heroId
             row.findViewById<TextView>(R.id.tv_prow_name).text = p.displayName(ctx)
-            row.findViewById<TextView>(R.id.tv_prow_next).text = nextText(s, now) ?: ctx.getString(
-                when (s.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
-            )
+            val a = actual(p, s)
+            row.findViewById<TextView>(R.id.tv_prow_next).text = when (a.deviation) {
+                Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
+                Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
+                Deviation.NONE -> nextText(s, now) ?: ctx.getString(
+                    when (s.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
+                )
+            }
             val dot = row.findViewById<View>(R.id.tv_prow_dot)
-            val c = statusColor(s)
+            val c = color(a.power)
             dot.visibility = if (c == 0) View.INVISIBLE else View.VISIBLE
             if (c != 0) dot.background.mutate().setTint(c)
         }

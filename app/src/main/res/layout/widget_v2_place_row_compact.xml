@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2.0 "All addresses" widget, dense row: used when the full rows don't all fit. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ContentDescription"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="40dp"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/v2w_row_on"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="12dp">
+
+    <ImageView android:id="@+id/badge" android:layout_width="24dp" android:layout_height="24dp" android:importantForAccessibility="no" android:src="@drawable/v2_cookie_on" />
+    <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:fontFamily="google-sans" android:maxLines="1" android:ellipsize="end" android:textColor="@color/power_on_on_container" android:textFontWeight="700" android:textSize="14sp" />
+    <Chronometer android:id="@+id/countdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:fontFamily="google-sans" android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/power_on_on_container" android:textFontWeight="800" android:textSize="15sp" />
+    <TextView android:id="@+id/until" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:fontFamily="google-sans-text" android:gravity="end" android:maxWidth="120dp" android:maxLines="2" android:textColor="@color/power_on_on_container" android:textSize="12sp" />
+</LinearLayout>
