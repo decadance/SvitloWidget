@@ -69,7 +69,9 @@ object Compact {
         val group = place?.group
         val configured = region != null && group != null
         val snap = Snapshot.build(region, group, now)
-        val state = if (configured) snap.power else Power.UNKNOWN
+        // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
+        val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
+        val state = actual.power
         fun pick(on: Int, off: Int, unknown: Int) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
 
         // Texts. Every visible text is set here: layout XML text would be resolved in the system language, not the app's.
@@ -78,16 +80,32 @@ object Compact {
             v.setTextViewText(R.id.t_tomorrow, ctx.getString(R.string.tomorrow))
         }
         v.setTextViewText(R.id.status, ctx.getString(if (!configured) R.string.power_setup else pick(R.string.power_on, R.string.power_off, R.string.power_unknown)))
-        val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN }
-        if (next != null) {
+        val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
+        if (actual.offSchedule) {
+            // Off schedule: the long note where a line is wide enough, "не за графіком" in the small looks.
+            val short = Facts.note(ctx, actual, snap.nextChange, now, short = true).orEmpty()
+            // The 4×2 ring leaves only the column beside it.
+            val labelW = if (layout == R.layout.widget_c42b) w - h - 30 else w - 100
+            v.setTextViewText(R.id.label, Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(labelW)).orEmpty())
+            if (layout == R.layout.widget_c21a && w < 200) v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
+            listOf(R.id.verb2, R.id.until).forEach { v.setTextViewText(it, short) }
+            v.setTextViewText(R.id.verb, "")
+            v.setTextViewText(R.id.at, "—")
+            v.setViewVisibility(R.id.countdown, View.GONE)
+        } else if (next != null) {
             val midnight = next.toLocalDate() != now.toLocalDate() && next.hour == 0 && next.minute == 0
             val tomorrow = next.toLocalDate() != now.toLocalDate() && !midnight
             val time = if (midnight) "24:00" else next.format(hm)
             val on = snap.power == Power.ON
             fun s(onToday: Int, onTomorrow: Int, offToday: Int, offTomorrow: Int) =
                 ctx.getString(if (on) (if (tomorrow) onTomorrow else onToday) else (if (tomorrow) offTomorrow else offToday), time)
-            v.setTextViewText(R.id.label, if (layout == R.layout.widget_c41b) s(R.string.next_off, R.string.next_off_tomorrow, R.string.next_on, R.string.next_on_tomorrow)
-                else s(R.string.next_off_at, R.string.next_off_at_tomorrow, R.string.next_on_at, R.string.next_on_at_tomorrow))
+            // The 4×2 ring leaves a narrow column: "до 10:30" under the status instead of "Увімкнуть о 10:30".
+            val narrowColumn = layout == R.layout.widget_c42b && w - h < 200
+            v.setTextViewText(R.id.label, when {
+                layout == R.layout.widget_c41b -> s(R.string.next_off, R.string.next_off_tomorrow, R.string.next_on, R.string.next_on_tomorrow)
+                narrowColumn -> ctx.getString(if (tomorrow) R.string.c_until_tomorrow else R.string.c_until, time)
+                else -> s(R.string.next_off_at, R.string.next_off_at_tomorrow, R.string.next_on_at, R.string.next_on_at_tomorrow)
+            })
             // 1×1 "Time": a small "until" over the big time.
             v.setTextViewText(R.id.verb, ctx.getString(if (tomorrow) R.string.c_until_word_tomorrow else R.string.c_until_word))
             v.setTextViewText(R.id.verb2, ctx.getString(if (on) R.string.c_off_two else R.string.c_on_two, time))
@@ -98,8 +116,9 @@ object Compact {
             v.setViewVisibility(R.id.countdown, View.VISIBLE)
         } else {
             val idle = ctx.getString(when {
-                !configured -> R.string.setup_hint
-                snap.power == Power.UNKNOWN -> R.string.not_published
+                !configured -> R.string.v2_not_set_short
+                // The status already says there is no schedule; the long wording is cut in every compact look.
+                snap.power == Power.UNKNOWN -> R.string.v2_no_schedule_short
                 else -> R.string.no_change
             })
             listOf(R.id.label, R.id.verb, R.id.verb2, R.id.until).forEach { v.setTextViewText(it, idle) }
@@ -107,6 +126,8 @@ object Compact {
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         }
+        // Narrow 2×1 pill: "до 10:30" and the countdown don't both fit; the countdown stays.
+        if (layout == R.layout.widget_c21a && next != null && !actual.offSchedule && w < 200) v.setViewVisibility(R.id.until, View.GONE)
         val fetched = prefs.fetchedAt(region?.id, group)
         val title = if (group != null) ctx.getString(R.string.group_fmt, group) else ctx.getString(R.string.app_name)
         val stale = prefs.isStale(region?.id, group)
@@ -160,7 +181,7 @@ object Compact {
             R.layout.widget_c42b -> set(v, "m", Masks.ring(px(h - 24f), d, snap.today, nowH))
         }
 
-        val open = Intent(ctx, MainActivity::class.java)
+        val open = Intent(ctx, HomeActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
         v.setOnClickPendingIntent(android.R.id.background,

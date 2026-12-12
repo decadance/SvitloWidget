@@ -90,6 +90,7 @@ open class Widget : AppWidgetProvider() {
         private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
         fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, prefs: Prefs = Prefs(ctx), feed: Feed? = Store.load(ctx)) {
+            V2Widgets.kindOf(mgr, widgetId)?.let { V2Widgets.update(ctx.localized(), mgr, widgetId, it, prefs, feed); return }
             val place = prefs.placeForWidget(widgetId)
             val region = feed?.region(place?.region)
             val options = mgr.getAppWidgetOptions(widgetId)
@@ -127,6 +128,7 @@ open class Widget : AppWidgetProvider() {
         val providers: List<Class<out Widget>> = listOf(
             Widget::class.java, WidgetCountdown::class.java, WidgetDial::class.java, WidgetShape::class.java, WidgetRing::class.java,
             WidgetPill::class.java, WidgetColumn::class.java, WidgetBar::class.java, WidgetGlance::class.java,
+            WidgetStatus::class.java, WidgetDay::class.java, WidgetNext::class.java, WidgetPlaces::class.java,
         )
         private val presets: Map<String, Pair<Compact.Bucket, Int>?> by lazy {
             providers.associate { it.name to it.getDeclaredConstructor().newInstance().preset }
@@ -228,6 +230,8 @@ open class Widget : AppWidgetProvider() {
             val group = place?.group
             val configured = region != null && group != null
             val snap = Snapshot.build(region, group, now)
+            // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
+            val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
             // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
             val heroStyle = style(Compact.Bucket.S43) == 0
             val v = RemoteViews(ctx.packageName, if (heroStyle) R.layout.widget_hero else R.layout.widget)
@@ -275,11 +279,11 @@ open class Widget : AppWidgetProvider() {
                     v.setTextViewText(R.id.status, ctx.getString(R.string.power_setup))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_unknown)
                 }
-                snap.power == Power.ON -> {
+                actual.power == Power.ON -> {
                     v.setTextViewText(R.id.status, ctx.getString(R.string.power_on))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_on)
                 }
-                snap.power == Power.OFF -> {
+                actual.power == Power.OFF -> {
                     v.setTextViewText(R.id.status, ctx.getString(R.string.power_off))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_off)
                 }
@@ -296,8 +300,9 @@ open class Widget : AppWidgetProvider() {
             } else {
                 val current = fact.on != null && fact.since != null &&
                     System.currentTimeMillis() - fact.checkedAt < Svitlobot.FRESH_MS
-                val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on
-                val text = if (!current) ctx.getString(R.string.fact_unknown) else {
+                // The status already follows a fresh fact: name the mismatch instead of a red warning.
+                val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on && !actual.offSchedule
+                val text = if (actual.offSchedule) "· " + ctx.getString(R.string.dev_short) else if (!current) ctx.getString(R.string.fact_unknown) else {
                     val dur = duration(ctx, kyivMillisBetween(fact.since!!, now).coerceAtLeast(0))
                     ctx.getString(if (fact.on == true) R.string.fact_on else R.string.fact_off, dur)
                 }
@@ -307,7 +312,7 @@ open class Widget : AppWidgetProvider() {
             }
 
             // Next change: a pill with a live countdown, or a plain line under the status when there's no room.
-            val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN }
+            val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
             val idle = when {
                 !configured -> R.string.setup_hint
                 snap.power == Power.UNKNOWN && fresh -> R.string.not_published
@@ -346,8 +351,11 @@ open class Widget : AppWidgetProvider() {
                 v.setTextViewText(R.id.subtitle, if (fit.pill) subtitle else ctx.getString(plain, time))
             } else {
                 v.setViewVisibility(R.id.countdown, View.GONE)
-                v.setTextViewText(R.id.next_label, ctx.getString(idle))
-                v.setTextViewText(R.id.subtitle, if (fit.pill || !configured) subtitle else ctx.getString(idle))
+                // Off schedule: "should be off until 18:00" instead of a countdown.
+                val form = if (fit.short && !heroStyle) Facts.Form.SHORT else Facts.formFor(widthDp - 40)
+                val pillText = Facts.note(ctx, actual, snap.nextChange, now, form) ?: ctx.getString(idle)
+                v.setTextViewText(R.id.next_label, pillText)
+                v.setTextViewText(R.id.subtitle, if (fit.pill || !configured) subtitle else Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(widthDp - 120)) ?: ctx.getString(idle))
             }
             v.setViewVisibility(R.id.pill, if (fit.pill) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.refresh, if (fit.refresh) View.VISIBLE else View.GONE)
@@ -409,7 +417,7 @@ open class Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.upcoming, if (showList) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.spacer, if (showList) View.VISIBLE else View.GONE)
 
-            val open = Intent(ctx, MainActivity::class.java)
+            val open = Intent(ctx, HomeActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
             // android.R.id.background lets Android 12+ animate the app opening out of the widget.
@@ -441,7 +449,8 @@ open class Widget : AppWidgetProvider() {
                     day == today -> ctx.getString(R.string.today)
                     else -> ctx.getString(R.string.tomorrow)
                 }
-                rows += Row(label, "${Logic.hm(iv.start, day)}–${Logic.hm(iv.end, day)}", duration(ctx, kyivMillisBetween(iv.start, iv.end)), true)
+                rows += if (iv.open) Row(label, ctx.getString(R.string.span_open, Logic.hm(iv.start, day)), "", true)
+                else Row(label, "${Logic.hm(iv.start, day)}–${Logic.hm(iv.end, day)}", duration(ctx, kyivMillisBetween(iv.start, iv.end)), true)
             }
             when {
                 snap.tomorrow == null && snap.today != null -> rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_schedule_yet), "", false)

@@ -31,7 +31,8 @@ class Feed(val regions: List<RegionData>) {
     fun region(id: String?): RegionData? = if (id == null) null else byId[id]
 }
 
-class Interval(val start: LocalDateTime, val end: LocalDateTime)
+/** [open]: the outage runs to the end of the last known day, so when it ends is not known yet. */
+class Interval(val start: LocalDateTime, val end: LocalDateTime, val open: Boolean = false)
 
 /** Real time between two Kyiv wall-clock moments, correct across the DST switch. */
 fun kyivMillisBetween(from: LocalDateTime, to: LocalDateTime): Long =
@@ -126,7 +127,8 @@ object Logic {
             }
             prevDate = day.date
         }
-        return out
+        val dates = days.map { it.date }.toSet()
+        return out.map { if (it.end.toLocalTime() == java.time.LocalTime.MIDNIGHT && it.end.toLocalDate() !in dates) Interval(it.start, it.end, true) else it }
     }
 
     fun hm(t: LocalDateTime, day: LocalDate): String =

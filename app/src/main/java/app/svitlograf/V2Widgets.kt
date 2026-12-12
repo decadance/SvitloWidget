@@ -1,0 +1,409 @@
+package app.svitlograf
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.SizeF
+import android.view.View
+import android.widget.RemoteViews
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** 2.0 widgets: the app's cards on the home screen. Each has one look that adapts to its size. */
+open class V2Widget : Widget()
+class WidgetStatus : V2Widget()
+class WidgetDay : V2Widget()
+class WidgetNext : V2Widget()
+class WidgetPlaces : V2Widget()
+
+object V2Widgets {
+    enum class Kind { STATUS, DAY, NEXT, PLACES }
+
+    private val kinds = mapOf(
+        WidgetStatus::class.java.name to Kind.STATUS, WidgetDay::class.java.name to Kind.DAY,
+        WidgetNext::class.java.name to Kind.NEXT, WidgetPlaces::class.java.name to Kind.PLACES,
+    )
+    private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    /** Tap codes of the Places rows, apart from the widget ids the other widgets use. */
+    private const val ROW_CODES = 1_000_000
+
+    fun kindOfClass(cls: Class<*>): Kind? = kinds[cls.name]
+
+    fun kindOf(mgr: AppWidgetManager, widgetId: Int): Kind? =
+        runCatching { mgr.getAppWidgetInfo(widgetId) }.getOrNull()?.provider?.className?.let { kinds[it] }
+
+    fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, kind: Kind, prefs: Prefs, feed: Feed?) {
+        val place = prefs.placeForWidget(widgetId)
+        val now = LocalDateTime.now(KYIV)
+        val options = mgr.getAppWidgetOptions(widgetId)
+        val sizes = if (Build.VERSION.SDK_INT >= 31) {
+            @Suppress("DEPRECATION")
+            options?.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
+                .filter { it.width > 0 && it.height > 0 }.distinctBy { it.width.toInt() to it.height.toInt() }.take(4)
+        } else emptyList()
+        val views = if (Build.VERSION.SDK_INT >= 31 && sizes.isNotEmpty()) {
+            RemoteViews(sizes.associateWith { build(ctx, kind, place, it.width.toInt(), it.height.toInt(), now, prefs, feed, widgetId) })
+        } else {
+            val w = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)?.takeIf { it > 0 } ?: 300
+            val h = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)?.takeIf { it > 0 } ?: 160
+            build(ctx, kind, place, w, h, now, prefs, feed, widgetId)
+        }
+        mgr.updateAppWidget(widgetId, views)
+    }
+
+    fun preview(ctx: Context, place: Place?, kind: Kind, now: LocalDateTime): RemoteViews {
+        val prefs = Prefs(ctx)
+        val (w, h) = when (kind) { Kind.DAY -> 160 to 160; else -> 320 to 170 }
+        return build(ctx, kind, place, w, h, now, prefs, Store.load(ctx), 0)
+    }
+
+    fun build(ctx: Context, kind: Kind, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews =
+        when (kind) {
+            Kind.STATUS -> status(ctx, place, w, h, now, prefs, feed, widgetId)
+            Kind.DAY -> day(ctx, place, w, h, now, feed, widgetId)
+            Kind.NEXT -> next(ctx, place, w, h, now, prefs, feed, widgetId)
+            Kind.PLACES -> places(ctx, w, h, now, prefs, feed, widgetId)
+        }
+
+    // --- helpers ---
+
+    private class S(ctx: Context, val place: Place?, feed: Feed?, val now: LocalDateTime) {
+        val region = feed?.region(place?.region)
+        val configured = region != null && place?.group != null
+        val days = if (configured) region!!.days(place!!.group!!) else emptyList()
+        val snap = Snapshot.build(region, place?.group, now)
+        val scheduled = if (configured) snap.power else Power.UNKNOWN
+        /** A fresh SvitloBot fact wins over the schedule; then there is no schedule countdown. */
+        val actual = Facts.of(ctx, place, scheduled, configured)
+        val state = actual.power
+        val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
+        val note = Facts.note(ctx, actual, snap.nextChange.takeIf { configured }, now)
+        fun <T> pick(on: T, off: T, unknown: T) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
+    }
+
+    private fun color(v: RemoteViews, ctx: Context, id: Int, method: String, res: Int) {
+        if (method != "setTextColor") v.setInt(id, "setColorFilter", ctx.getColor(res))
+        else if (Build.VERSION.SDK_INT >= 31) v.setColorStateList(id, method, res)
+        else v.setTextColor(id, ctx.getColor(res))
+    }
+
+    private fun openIntent(ctx: Context, place: Place?, code: Int): PendingIntent {
+        val open = Intent(ctx, HomeActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
+        return PendingIntent.getActivity(ctx, code, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun countdown(v: RemoteViews, id: Int, now: LocalDateTime, next: LocalDateTime?) {
+        if (next == null) { v.setViewVisibility(id, View.GONE); return }
+        v.setChronometer(id, SystemClock.elapsedRealtime() + kyivMillisBetween(now, next), null, true)
+        v.setChronometerCountDown(id, true)
+        v.setViewVisibility(id, View.VISIBLE)
+    }
+
+    /** "Off at 21:00" / "Back on tomorrow at 07:00", or why there is no countdown. */
+    private fun nextLabel(ctx: Context, s: S, short: Boolean): String {
+        if (s.actual.offSchedule) return if (short) ctx.getString(R.string.dev_short) else s.note.orEmpty()
+        val next = s.next ?: return ctx.getString(when {
+            !s.configured -> R.string.setup_hint
+            s.state == Power.UNKNOWN -> R.string.not_published
+            else -> R.string.no_change
+        })
+        val midnight = next.toLocalDate() != s.now.toLocalDate() && next.hour == 0 && next.minute == 0
+        val tomorrow = next.toLocalDate() != s.now.toLocalDate() && !midnight
+        val time = if (midnight) "24:00" else next.format(hm)
+        if (short) return ctx.getString(if (tomorrow) R.string.c_until_tomorrow else R.string.c_until, time)
+        val on = s.state == Power.ON
+        return ctx.getString(if (on) (if (tomorrow) R.string.next_off_at_tomorrow else R.string.next_off_at)
+            else (if (tomorrow) R.string.next_on_at_tomorrow else R.string.next_on_at), time)
+    }
+
+    private fun statusText(ctx: Context, s: S) = ctx.getString(when {
+        !s.configured -> R.string.power_setup
+        s.state == Power.ON -> R.string.power_on
+        s.state == Power.OFF -> R.string.power_off
+        else -> R.string.power_unknown
+    })
+
+    /** Why a row has no countdown, short enough for the right edge of a row. */
+    private fun shortState(ctx: Context, s: S) = ctx.getString(when {
+        s.actual.offSchedule -> R.string.dev_short
+        !s.configured -> R.string.v2_not_set_short
+        s.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+        else -> R.string.v2_no_change_short
+    })
+
+    private fun px(ctx: Context, dp: Float) = (dp * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(8)
+
+    // --- Status: the hero card ---
+
+    private fun status(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+        val s = S(ctx, place, feed, now)
+        val v = RemoteViews(ctx.packageName, R.layout.widget_v2_status)
+        val fg = s.pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface)
+        v.setInt(android.R.id.background, "setBackgroundResource", s.pick(R.drawable.v2w_bg_on, R.drawable.v2w_bg_off, R.drawable.v2w_bg_unknown))
+        v.setImageViewResource(R.id.badge, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
+        listOf(R.id.status, R.id.sub, R.id.next, R.id.countdown, R.id.fact).forEach { color(v, ctx, it, "setTextColor", fg) }
+        v.setTextViewText(R.id.status, statusText(ctx, s))
+        // Off schedule: the stretch is the fact's, not the schedule's.
+        val start = if (!s.configured) null else if (s.actual.offSchedule) s.actual.since
+            else V2.stretchStart(V2.withYesterday(ctx, s.region?.id, place?.group, s.days, now), now)
+        val multi = prefs.places.size > 1
+        val name = place?.displayName(ctx).takeIf { multi }
+        val since = start?.let { ctx.getString(R.string.v2_since, it.format(hm), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
+        v.setTextViewText(R.id.sub, listOfNotNull(name, since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
+        v.setTextViewText(R.id.next, when {
+            s.actual.offSchedule -> Facts.note(ctx, s.actual, s.snap.nextChange, now, Facts.formFor(w - 32))
+            // The status already says "Немає графіка"; the long wording doesn't fit a narrow card.
+            s.configured && s.state == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
+            else -> nextLabel(ctx, s, short = false)
+        })
+        countdown(v, R.id.countdown, now, s.next.takeIf { h >= 110 })
+
+        val sb = if (s.configured) Svitlobot.state(ctx, place?.channel) else null
+        // Large fonts on a narrow card: the status needs the whole line.
+        val roomy = ctx.resources.configuration.fontScale <= 1.15f || w >= 340
+        // The chip shares the status line: only on wide cards.
+        if (sb == null || h < 150 || !roomy || w < 260) v.setViewVisibility(R.id.fact, View.GONE) else {
+            val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
+            v.setTextViewText(R.id.fact, ctx.getString(when {
+                s.actual.offSchedule -> R.string.dev_short
+                !fresh -> R.string.v2_fact_unknown
+                sb.on == true -> R.string.v2_fact_on
+                else -> R.string.v2_fact_off
+            }))
+            v.setViewVisibility(R.id.fact, View.VISIBLE)
+        }
+        // Compact heights: drop the wave, then the line under the status.
+        val showWave = h >= 150 && s.next != null && start != null
+        v.setViewVisibility(R.id.wave_box, if (showWave) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.sub, if (h >= 120) View.VISIBLE else View.GONE)
+        if (showWave) {
+            val frac = kyivMillisBetween(start!!, now).toFloat() / kyivMillisBetween(start, s.next!!).coerceAtLeast(1)
+            val (done, track) = wave(px(ctx, w - 32f), px(ctx, 12f), ctx.resources.displayMetrics.density, frac)
+            v.setImageViewBitmap(R.id.wave_done, done); v.setImageViewBitmap(R.id.wave_track, track)
+            color(v, ctx, R.id.wave_done, "setColorFilter", fg); color(v, ctx, R.id.wave_track, "setColorFilter", fg)
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
+        return v
+    }
+
+    private fun wave(w: Int, h: Int, d: Float, frac: Float): Pair<Bitmap, Bitmap> {
+        val done = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+        val track = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+        val stroke = 4.5f * d; val amp = 3f * d; val wl = 30 * d
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
+        val left = stroke; val right = w - stroke; val cy = h / 2f
+        val end = left + (right - left) * frac.coerceIn(0f, 1f)
+        if (end < right - stroke * 2) Canvas(track).drawLine(minOf(end + stroke * 2, right), cy, right, cy, Paint(p).apply { alpha = 90 })
+        if (end > left) {
+            val path = Path()
+            var x = left
+            while (x <= end) {
+                val y = cy + amp * sin((x - left) / wl * 2 * PI.toFloat())
+                if (x == left) path.moveTo(x, y) else path.lineTo(x, y)
+                x += d
+            }
+            Canvas(done).drawPath(path, p)
+        }
+        return done to track
+    }
+
+    // --- Day: the dial ---
+
+    private fun day(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, feed: Feed?, widgetId: Int): RemoteViews {
+        val s = S(ctx, place, feed, now)
+        val v = RemoteViews(ctx.packageName, R.layout.widget_v2_day)
+        val size = px(ctx, minOf(w, h).toFloat())
+        // The text sits inside the ring: its side margins follow the dial, so small dials keep the countdown whole.
+        val inset = px(ctx, minOf(w, h) * 0.2f)
+        v.setViewPadding(R.id.center, inset, 0, inset, 0)
+        val l = dial(size, ctx.resources.displayMetrics.density, s.snap.today, if (s.snap.today != null) V2.nowHours(now) else null, size >= px(ctx, 150f), sides = s.next == null)
+        listOf(R.id.d_track to l[0], R.id.d_on to l[1], R.id.d_off to l[2], R.id.d_hand to l[3], R.id.d_text to l[4]).forEach { (id, b) ->
+            if (b != null) { v.setImageViewBitmap(id, b); v.setViewVisibility(id, View.VISIBLE) } else v.setViewVisibility(id, View.GONE)
+        }
+        countdown(v, R.id.countdown, now, s.next)
+        // Inside the dial: one line that shrinks to fit (no-break spaces keep "не за графіком" whole).
+        val until = (if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)).replace(' ', '\u00A0')
+        v.setTextViewText(R.id.until, until)
+        // Shrink the line to the space inside the ring (autosize needs a fixed height, which this layout doesn't have).
+        val room = minOf(w, h) - 12 - 2 * (minOf(w, h) * 0.2f)
+        val paint = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG)
+        var sp = 12f
+        while (sp > 8f) {
+            paint.textSize = sp * ctx.resources.displayMetrics.scaledDensity
+            if (paint.measureText(until) / ctx.resources.displayMetrics.density <= room) break
+            sp -= 0.5f
+        }
+        v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, sp)
+        // Even the smallest size doesn't fit a tiny dial: the icon's colour carries the state alone.
+        paint.textSize = sp * ctx.resources.displayMetrics.scaledDensity
+        v.setViewVisibility(R.id.until, if (paint.measureText(until) / ctx.resources.displayMetrics.density <= room) View.VISIBLE else View.GONE)
+        v.setImageViewResource(R.id.icon, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
+        v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
+        return v
+    }
+
+    /** Layers: track, on, off, hand, hour labels. Hours are drawn only when the dial is big enough. */
+    /** [sides]: 06 and 18 too; left out when the countdown runs across the middle. */
+    private fun dial(size: Int, d: Float, day: DaySlots?, nowH: Float?, labels: Boolean, sides: Boolean): List<Bitmap?> {
+        val l = List(5) { Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8) }
+        val used = BooleanArray(5)
+        val c = size / 2f
+        val stroke = size * 0.12f
+        val r = c - stroke / 2 - 2 * d
+        val oval = RectF(c - r, c - r, c + r, c + r)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
+        Canvas(l[0]).drawOval(oval, p); used[0] = true
+        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+        day?.let { dd ->
+            V2.runs(dd).forEach { (a, b, off) ->
+                val i = if (off) 2 else 1
+                Canvas(l[i]).drawArc(oval, a / 24f * 360 - 90 + 0.8f, (b - a) / 24f * 360 - 1.6f, false,
+                    Paint(p).apply { alpha = if (nowH != null && b <= nowH) 120 else 255 })
+                used[i] = true
+            }
+        }
+        if (labels) {
+            val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 0.06f; textAlign = Paint.Align.CENTER; typeface = V2.sans(600) }
+            (if (sides) listOf(0, 6, 12, 18) else listOf(0, 12)).forEach { hh ->
+                val ang = hh / 24.0 * 2 * PI - PI / 2
+                val rr = r - stroke / 2 - size * 0.055f
+                Canvas(l[4]).drawText("%02d".format(hh), c + (rr * cos(ang)).toFloat(), c + (rr * sin(ang)).toFloat() + t.textSize / 3, t)
+            }
+            used[4] = true
+        }
+        nowH?.let { hh ->
+            val ang = hh / 24.0 * 2 * PI - PI / 2
+            val x = c + (r * cos(ang)).toFloat(); val y = c + (r * sin(ang)).toFloat()
+            listOf(l[0], l[1], l[2]).forEach { Canvas(it).drawCircle(x, y, stroke * 0.75f, clear) }
+            Canvas(l[3]).drawCircle(x, y, stroke * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG)); used[3] = true
+        }
+        return l.mapIndexed { i, b -> b.takeIf { used[i] } }
+    }
+
+    // --- Next: upcoming outages ---
+
+    private fun next(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+        val s = S(ctx, place, feed, now)
+        val v = RemoteViews(ctx.packageName, R.layout.widget_v2_next)
+        val title = ctx.getString(R.string.v2_upcoming)
+        v.setTextViewText(R.id.title, if (prefs.places.size > 1 && place != null) "${place.displayName(ctx)} · $title" else title)
+        v.removeAllViews(R.id.rows)
+        val max = ((h - 48) / 60).coerceIn(1, 4)
+        val offRow = s.actual.deviation == Deviation.OFF_UNPLANNED
+        val ahead = Logic.intervals(listOfNotNull(s.snap.today, s.snap.tomorrow)).filter { it.end.isAfter(now) }.take(max - if (offRow) 1 else 0)
+        val today = now.toLocalDate()
+        // Off schedule now: say so first, the scheduled outages follow.
+        if (offRow) {
+            val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
+            row.setTextViewText(R.id.time, ctx.getString(R.string.power_off))
+            row.setTextViewText(R.id.sub, listOfNotNull(ctx.getString(R.string.dev_short), s.actual.since?.takeIf { w >= 280 }?.let { ctx.getString(R.string.dev_since_short, it.format(hm)) }).joinToString(" · "))
+            row.setTextViewText(R.id.len, "")
+            v.addView(R.id.rows, row)
+        }
+        if (ahead.isEmpty() && !offRow) {
+            val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
+            // No schedule for today is not "no more outages today".
+            row.setTextViewText(R.id.time, ctx.getString(when {
+                !s.configured -> R.string.setup_hint
+                s.snap.today == null -> if (w < 300) R.string.v2_no_schedule_short else R.string.not_published
+                else -> R.string.no_more_today
+            }))
+            if (w < 300) row.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            row.setViewVisibility(R.id.sub, View.GONE); row.setTextViewText(R.id.len, "")
+            v.addView(R.id.rows, row)
+        }
+        ahead.forEach { iv ->
+            val dday = iv.start.toLocalDate()
+            val overnight = iv.end.toLocalDate() != dday && !(iv.end.hour == 0 && iv.end.minute == 0)
+            val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
+            // An outage into a day with no schedule yet has no known end (1.7.4).
+            row.setTextViewText(R.id.time, if (iv.open) ctx.getString(R.string.span_open, Logic.hm(iv.start, dday)) else "${Logic.hm(iv.start, dday)} – ${Logic.hm(iv.end, dday)}")
+            val sub = if (!iv.start.isAfter(now) && s.actual.deviation == Deviation.ON_UNPLANNED) ctx.getString(R.string.dev_short) else ctx.getString(when {
+                !iv.start.isAfter(now) -> R.string.now_label
+                overnight && dday == today -> R.string.v2_overnight
+                dday == today -> R.string.today
+                else -> R.string.tomorrow
+            })
+            val len = if (iv.open) "" else Widget.duration(ctx, kyivMillisBetween(iv.start, iv.end))
+            // Narrow widgets: the length moves under the time, so the time is never cut.
+            val narrow = w < 280
+            // Off schedule, the current outage row says so instead of its length on narrow widgets.
+            row.setTextViewText(R.id.sub, if (narrow && len.isNotEmpty() && sub != ctx.getString(R.string.dev_short)) "$sub · $len" else sub)
+            row.setTextViewText(R.id.len, if (narrow) "" else len)
+            v.addView(R.id.rows, row)
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
+        return v
+    }
+
+    // --- Places: every address ---
+
+    /**
+     * Every address, sized to fit: full rows if they all fit, else dense one-line rows, else dense rows in two columns
+     * (on a wide widget). Only if even that is too tall are the last addresses left out.
+     */
+    private fun places(ctx: Context, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+        val v = RemoteViews(ctx.packageName, R.layout.widget_v2_places)
+        v.removeAllViews(R.id.rows)
+        val all = prefs.places
+        val avail = h - 16
+        val full = 62; val dense = 44
+        val n = all.size.coerceAtLeast(1)
+        val mode = when {
+            n * full <= avail + 6 -> 0
+            n * dense <= avail + 4 || w < 250 -> 1
+            else -> 2
+        }
+        fun row(i: Int, p: Place): RemoteViews {
+            val s = S(ctx, p, feed, now)
+            val row = RemoteViews(ctx.packageName, if (mode == 0) R.layout.widget_v2_place_row else R.layout.widget_v2_place_row_compact)
+            val fg = s.pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface)
+            row.setInt(R.id.row, "setBackgroundResource", s.pick(R.drawable.v2w_row_on, R.drawable.v2w_row_off, R.drawable.v2w_row_unknown))
+            row.setImageViewResource(R.id.badge, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
+            row.setTextViewText(R.id.name, p.displayName(ctx))
+            countdown(row, R.id.countdown, now, s.next)
+            if (mode == 0) {
+                listOf(R.id.name, R.id.where, R.id.countdown, R.id.until).forEach { color(row, ctx, it, "setTextColor", fg) }
+                row.setTextViewText(R.id.where, if (s.configured) statusText(ctx, s) + (p.group?.let { " · " + ctx.getString(R.string.group_lower, it) } ?: "") else ctx.getString(R.string.place_not_set))
+                row.setTextViewText(R.id.until, if (s.next != null) nextLabel(ctx, s, short = true) else shortState(ctx, s))
+            } else {
+                listOf(R.id.name, R.id.countdown, R.id.until).forEach { color(row, ctx, it, "setTextColor", fg) }
+                // Dense rows: the countdown, or why there is none.
+                row.setTextViewText(R.id.until, shortState(ctx, s))
+                row.setViewVisibility(R.id.until, if (s.next == null) View.VISIBLE else View.GONE)
+            }
+            row.setOnClickPendingIntent(R.id.row, openIntent(ctx, p, ROW_CODES + widgetId * 10 + i))
+            return row
+        }
+        if (mode == 2) {
+            val pairs = (avail + 4) / dense
+            all.take(pairs * 2).withIndex().chunked(2).forEach { pair ->
+                val line = RemoteViews(ctx.packageName, R.layout.widget_v2_place_pair)
+                pair.forEachIndexed { k, (i, p) -> line.addView(if (k == 0) R.id.left else R.id.right, row(i, p)) }
+                v.addView(R.id.rows, line)
+            }
+        } else {
+            val fit = ((avail + if (mode == 0) 6 else 4) / (if (mode == 0) full else dense)).coerceAtLeast(1)
+            all.take(fit).forEachIndexed { i, p -> v.addView(R.id.rows, row(i, p)) }
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, null, widgetId))
+        return v
+    }
+}

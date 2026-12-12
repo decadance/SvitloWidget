@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The hero card's mascot, added in code by the Play build (Mascots.kt). -->
+    <item name="hero_mascot" type="id" />
+</resources>

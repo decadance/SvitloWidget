@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ContentDescription"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/v2w_row_on"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="14dp">
+
+    <ImageView android:id="@+id/badge" android:layout_width="34dp" android:layout_height="34dp" android:importantForAccessibility="no" android:src="@drawable/v2_cookie_on" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="google-sans" android:maxLines="1" android:ellipsize="end" android:textColor="@color/power_on_on_container" android:textFontWeight="700" android:textSize="15sp" />
+        <TextView android:id="@+id/where" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="google-sans-text" android:maxLines="1" android:ellipsize="end" android:textColor="@color/power_on_on_container" android:textSize="11sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:orientation="vertical">
+        <Chronometer android:id="@+id/countdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="google-sans" android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/power_on_on_container" android:textFontWeight="800" android:textSize="18sp" />
+        <TextView android:id="@+id/until" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="google-sans-text" android:gravity="end" android:maxWidth="120dp" android:maxLines="2" android:textColor="@color/power_on_on_container" android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

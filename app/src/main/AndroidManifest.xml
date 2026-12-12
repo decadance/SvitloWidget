@@ -15,16 +15,28 @@
         android:banner="@drawable/tv_banner"
         android:name=".App"
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:icon="${appIcon}"
+        android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Svitlograf">
 
         <activity
+            android:name=".HomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".OnboardingActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop">
+            <!-- Still the launcher entry, so the icon people placed with 1.x stays on their home screen.
+                 It forwards to HomeActivity (MainActivity.forwardHome). -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -187,6 +199,54 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_glance" />
+        </receiver>
+        <!-- 2.0 widgets: the in-app cards on the home screen (V2Widgets.kt) -->
+        <receiver
+            android:name=".WidgetStatus"
+            android:exported="true"
+            android:label="@string/v2w_status">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_v2_status" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetDay"
+            android:exported="true"
+            android:label="@string/v2w_day">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_v2_day" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetNext"
+            android:exported="true"
+            android:label="@string/v2w_next">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_v2_next" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetPlaces"
+            android:exported="true"
+            android:label="@string/v2w_places">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_v2_places" />
         </receiver>
 
         <receiver

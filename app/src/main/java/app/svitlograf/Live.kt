@@ -76,20 +76,38 @@ object Live {
         Alarms.reschedule(ctx)
     }
 
-    private fun build(ctx: Context, s: Schedules.Followed, p: Phase, now: LocalDateTime, minutesBefore: Int, multi: Boolean): Notification.Builder {
+    internal fun build(ctx: Context, s: Schedules.Followed, p: Phase, now: LocalDateTime, minutesBefore: Int, multi: Boolean): Notification.Builder {
         val iv = p.iv
         val day = iv.start.toLocalDate()
         val from = Logic.hm(iv.start, day)
         val to = Logic.hm(iv.end, day)
         val before = p is Phase.Before
         val target = if (before) iv.start else iv.end
-        val title = if (before) ctx.getString(R.string.live_before_title, from) else ctx.getString(R.string.live_during_title, to)
-        val text = ctx.getString(R.string.live_text, Notifier.label(ctx, s, multi), from, to)
+        // An outage running into a day with no schedule yet has no known end: no countdown to midnight.
+        val unknownEnd = iv.open && !before
+        // SvitloBot's fact wins over the schedule: say so instead of the scheduled state.
+        val fact = s.places.firstNotNullOfOrNull { pl -> pl.channel?.let { Svitlobot.state(ctx, it) } }
+        val actual = Facts.resolve(if (before) Power.ON else Power.OFF, fact, System.currentTimeMillis())
+        val title = when (actual.deviation) {
+            Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
+            Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
+            Deviation.NONE -> when {
+                before -> ctx.getString(R.string.live_before_title, from)
+                iv.open -> ctx.getString(R.string.live_during_open)
+                else -> ctx.getString(R.string.live_during_title, to)
+            }
+        }
+        val label = Notifier.label(ctx, s, multi)
+        val schedText = if (iv.open) ctx.getString(R.string.live_text_open, label, from) else ctx.getString(R.string.live_text, label, from, to)
+        val text = when (actual.deviation) {
+            Deviation.ON_UNPLANNED -> (if (iv.open) ctx.getString(R.string.dev_on) else ctx.getString(R.string.dev_on_until, to)) + " · " + label
+            else -> schedText
+        }
 
         val first = s.places.minOf { it.id }
         val open = PendingIntent.getActivity(
             ctx, ID_LIVE + first,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            Intent(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra(MainActivity.EXTRA_PLACE, first),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -102,7 +120,11 @@ object Live {
 
         val b = Notification.Builder(ctx, Notifier.CH_LIVE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(ctx.getColor(if (before) R.color.brand else R.color.power_off))
+            .setColor(ctx.getColor(when {
+                actual.power == Power.ON && !before -> R.color.power_on
+                actual.power == Power.OFF -> R.color.power_off
+                else -> R.color.brand
+            }))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)
@@ -111,10 +133,10 @@ object Live {
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_EVENT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setWhen(ms(target))
-            .setShowWhen(true)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .setWhen(if (unknownEnd) ms(iv.start) else ms(target))
+            .setShowWhen(!unknownEnd)
+            .setUsesChronometer(!unknownEnd)
+            .setChronometerCountDown(!unknownEnd)
             .addAction(Notification.Action.Builder(null, ctx.getString(R.string.live_hide), dismiss).build())
 
         if (Build.VERSION.SDK_INT >= 36) {
@@ -133,6 +155,7 @@ object Live {
                     ))
                     .setProgressTrackerIcon(Icon.createWithResource(ctx, R.drawable.ic_live_tracker))
                     .setProgress(elapsed.coerceIn(0, lead + outage))
+                    .setProgressIndeterminate(unknownEnd)
             )
             // The status bar chip request itself arrived in Android 16 QPR2 (36.1).
             if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) b.setRequestPromotedOngoing(true)

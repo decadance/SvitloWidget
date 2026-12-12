@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -77,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (forwardHome(intent)) return
         setContentView(R.layout.activity_main)
         prefs = Prefs(this)
         Notifier.createChannels(this)
@@ -208,20 +210,43 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { checkUpdates(manual = true) }
         }
         findViewById<MaterialButton>(R.id.update_button).setOnClickListener { startUpdate() }
+        setupMode()
 
-        if (Build.VERSION.SDK_INT >= 33 &&
+        // 2.0 opens this screen for one part only: the home screen asks for notifications when they're turned on.
+        if (mode == null && Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
+    /**
+     * 2.0: the launcher icon, 1.x pinned shortcuts and old widget taps still name this activity.
+     * Anything that isn't one of its parts (address, widgets, about) or a shared link goes on to the new home screen.
+     */
+    /** Set once this activity has handed off to HomeActivity and is only finishing. */
+    private var forwarded = false
+
+    private fun forwardHome(i: Intent?): Boolean {
+        if (i == null || i.getStringExtra(EXTRA_MODE) != null || i.action == Intent.ACTION_SEND) return false
+        startActivity(Intent(this, HomeActivity::class.java).apply { i.extras?.let { putExtras(it) } }
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        forwarded = true
+        finish()
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (forwardHome(intent)) return
+        val modeChanged = intent.getStringExtra(EXTRA_MODE) != mode
+        setIntent(intent)
         selectFromIntent(intent)
+        if (modeChanged) { recreate(); return }
         refresh()
     }
 
     override fun onResume() {
         super.onResume()
+        if (forwarded) return
         sp.registerOnSharedPreferenceChangeListener(listener)
         // Language may have changed: refresh channel names and the home-screen widgets.
         Notifier.createChannels(this)
@@ -235,8 +260,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        sp.unregisterOnSharedPreferenceChangeListener(listener)
-        Previews.publish(this)
+        if (!forwarded) {
+            sp.unregisterOnSharedPreferenceChangeListener(listener)
+            Previews.publish(this)
+        }
         super.onPause()
     }
 
@@ -361,13 +388,34 @@ class MainActivity : AppCompatActivity() {
                 prefs.deletePlace(p.id)
                 Widget.updateAll(this)
                 Alarms.reschedule(this)
-                refresh()
+                Live.refresh(this)
+                Shortcuts.update(this)
+                if (mode == MODE_PLACE) finish() else refresh()
             }
             .show()
     }
 
     /** "Widget look": one size at a time in a swipeable pager, with its look picker, a description and an add button. */
-    private class LookPage(val bucket: Compact.Bucket, val stage: FrameLayout, val frame: FrameLayout, val desc: TextView, val group: MaterialButtonToggleGroup)
+    private class LookPage(val bucket: Compact.Bucket, val stage: FrameLayout, val frame: FrameLayout, val desc: TextView, val group: ChipGroup)
+
+    /** A 2.0 widget offered as one more look of the size it is placed at. Picking it only previews it; classic looks also restyle existing widgets. */
+    private class V2Look(val cls: Class<out Widget>, val kind: V2Widgets.Kind, val name: Int, val desc: Int)
+
+    private fun v2Looks(b: Compact.Bucket): List<V2Look> = when (b) {
+        Compact.Bucket.S22 -> listOf(V2Look(WidgetDay::class.java, V2Widgets.Kind.DAY, R.string.v2l_day, R.string.v2w_day_desc))
+        Compact.Bucket.S42 -> listOf(
+            V2Look(WidgetStatus::class.java, V2Widgets.Kind.STATUS, R.string.v2l_status, R.string.v2w_status_desc),
+            V2Look(WidgetNext::class.java, V2Widgets.Kind.NEXT, R.string.v2l_next, R.string.v2w_next_desc),
+            V2Look(WidgetPlaces::class.java, V2Widgets.Kind.PLACES, R.string.v2l_places, R.string.v2w_places_desc),
+        )
+        else -> emptyList()
+    }
+
+    /** Page index → the 2.0 look picked on it; absent means the page shows its classic look. */
+    private val v2Pick = mutableMapOf<Int, Int>()
+
+    private fun lookChipId(bi: Int, look: Int) = 1000 + bi * 10 + look
+    private fun v2ChipId(bi: Int, j: Int) = 1000 + bi * 10 + 5 + j
     private val lookPages = mutableMapOf<Int, LookPage>()
     private var lookPlace: Place? = null
     private var lookRegion: RegionData? = null
@@ -389,7 +437,7 @@ class MainActivity : AppCompatActivity() {
 
         // Size selector, kept in step with the pager below.
         // Filter chips, each with a small grid icon of the size's footprint on a 4×3 home screen.
-        val sizes = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true; isSingleLine = true }
+        val sizes = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true; isSingleLine = false }
         val iconTint = android.content.res.ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(
@@ -411,9 +459,8 @@ class MainActivity : AppCompatActivity() {
                 chipIconSize = 20 * d
             }.also { sizes.addView(it) }
         }
-        val chipScroll = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
+        // Sizes wrap like the looks below, so none is ever half hidden.
+        val chipScroll = FrameLayout(this).apply {
             setPadding(dp(16), 0, dp(16), 0)
             addView(sizes)
         }
@@ -429,12 +476,23 @@ class MainActivity : AppCompatActivity() {
         pager.isFocusableInTouchMode = false
         pager.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         androidx.recyclerview.widget.PagerSnapHelper().attachToRecyclerView(pager)
+        // All pages up front, so each can be measured: they all take the tallest one's height and the pager never jumps.
+        val pages = all.mapIndexed { i, b -> lookPage(b, i) }
+        pager.post {
+            val w = pager.width.takeIf { it > 0 } ?: return@post
+            val tallest = pages.maxOf {
+                it.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                it.measuredHeight
+            }
+            pages.forEach { it.minimumHeight = tallest }
+            pager.requestLayout()
+        }
         pager.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
             override fun getItemCount() = all.size
             // One view type per page: each keeps its own toggle ids and is never rebound to another size.
             override fun getItemViewType(position: Int) = position
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-                object : androidx.recyclerview.widget.RecyclerView.ViewHolder(lookPage(all[viewType], viewType)) {}
+                object : androidx.recyclerview.widget.RecyclerView.ViewHolder(pages[viewType]) {}
             override fun onBindViewHolder(holder: androidx.recyclerview.widget.RecyclerView.ViewHolder, position: Int) = renderLook(position)
         }
         col.addView(pager, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -453,11 +511,15 @@ class MainActivity : AppCompatActivity() {
         markDots(0)
         col.addView(dots)
 
-        sizes.check(chips[0].id)
+        // The widgets screen opens on 4×2 with the 2.0 status card: the newest look first.
+        val start = if (mode == MODE_WIDGETS) Compact.Bucket.S42.ordinal.also { v2Pick[it] = 0 } else 0
+        sizes.check(chips[start].id)
+        if (start != 0) {
+            markDots(start); lm.scrollToPosition(start)
+        }
         sizes.setOnCheckedStateChangeListener { _, ids ->
             val checked = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val pos = chips.indexOfFirst { it.id == checked }.takeIf { it >= 0 } ?: return@setOnCheckedStateChangeListener
-            chips.getOrNull(pos)?.let { c -> chipScroll.smoothScrollTo((c.left - (chipScroll.width - c.width) / 2).coerceAtLeast(0), 0) }
             markDots(pos)
             if (!lookSyncing) pager.smoothScrollToPosition(pos)
         }
@@ -528,14 +590,27 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(14), 0, 0)
         })
         val names = resources.getStringArray(b.names)
-        val group = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
-        names.forEachIndexed { i, label -> group.addView(toggle(group, label, 1000 + bi * 10 + i)) }
-        group.check(1000 + bi * 10 + prefs.widgetVariant(b))
-        group.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
-            val look = id - 1000 - bi * 10
-            if (look == prefs.widgetVariant(b)) return@addOnButtonCheckedListener
-            prefs.setWidgetVariant(b, look)
+        // Looks wrap onto a second line instead of scrolling: every look stays in sight.
+        val group = ChipGroup(this).apply {
+            isSingleSelection = true; isSelectionRequired = true; isSingleLine = false
+            chipSpacingHorizontal = dp(8); chipSpacingVertical = dp(4)
+        }
+        fun chip(label: String, id: Int) = (layoutInflater.inflate(R.layout.item_chip, group, false) as Chip).apply { this.id = id; text = label }
+        names.forEachIndexed { i, label -> group.addView(chip(label, lookChipId(bi, i))) }
+        v2Looks(b).forEachIndexed { j, l -> group.addView(chip(getString(l.name), v2ChipId(bi, j)).apply { chipIcon = getDrawable(R.drawable.ic_v2_new); isChipIconVisible = true }) }
+        group.check(v2Pick[bi]?.let { v2ChipId(bi, it) } ?: lookChipId(bi, prefs.widgetVariant(b)))
+        group.setOnCheckedStateChangeListener { _, ids ->
+            val id = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val off = id - 1000 - bi * 10
+            if (off >= 5) {
+                if (v2Pick[bi] == off - 5) return@setOnCheckedStateChangeListener
+                v2Pick[bi] = off - 5
+                renderLook(bi)
+                return@setOnCheckedStateChangeListener
+            }
+            val wasV2 = v2Pick.remove(bi) != null
+            if (off == prefs.widgetVariant(b)) { if (wasV2) renderLook(bi); return@setOnCheckedStateChangeListener }
+            prefs.setWidgetVariant(b, off)
             Widget.updateAll(this)
             // Only the previews change. A full refresh() also resets the address fields and chip groups above,
             // and the screen jumped up to them after every tap.
@@ -549,11 +624,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(10), dp(4), 0)
             minLines = 2
         }
-        page.addView(desc)
+        // The description takes any extra height, so the add button stays at the bottom of every page.
+        page.addView(desc, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         page.addView(MaterialButton(this).apply {
             setText(R.string.looks_add)
             setIconResource(R.drawable.ic_add)
-            setOnClickListener { pinLook(b, prefs.widgetVariant(b)) }
+            setOnClickListener { v2Pick[bi]?.let { pinProvider(v2Looks(b)[it].cls) } ?: pinLook(b, prefs.widgetVariant(b)) }
         }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         lookPages[bi] = LookPage(b, stage, frame, desc, group)
         return page
@@ -563,17 +639,24 @@ class MainActivity : AppCompatActivity() {
     private fun renderLook(i: Int) {
         val pg = lookPages[i] ?: return
         val b = pg.bucket
+        val v2 = v2Pick[i]?.let { v2Looks(b).getOrNull(it) }
         val look = prefs.widgetVariant(b)
-        pg.desc.text = resources.getStringArray(lookDescs(b)).getOrNull(look).orEmpty()
-        if (pg.group.checkedButtonId != 1000 + i * 10 + look) pg.group.check(1000 + i * 10 + look)
+        pg.desc.text = if (v2 != null) getString(v2.desc) else resources.getStringArray(lookDescs(b)).getOrNull(look).orEmpty()
+        val chipId = if (v2 != null) v2ChipId(i, v2Pick[i]!!) else lookChipId(i, look)
+        if (pg.group.checkedChipId != chipId) pg.group.check(chipId)
         val p = lookPlace ?: return
         val d = resources.displayMetrics.density
         pg.frame.removeAllViews()
-        val opts = Bundle().apply {
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, b.previewW)
-            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, b.previewH)
+        val views = if (v2 != null) {
+            V2Widgets.build(this, v2.kind, p, b.previewW, b.previewH, LocalDateTime.now(KYIV), prefs, Store.load(this), 0)
+        } else {
+            val opts = Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, b.previewW)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, b.previewH)
+            }
+            Widget.build(this, p, opts, region = lookRegion, prefs = prefs)
         }
-        runCatching { pg.frame.addView(Widget.build(this, p, opts, region = lookRegion, prefs = prefs).apply(applicationContext, pg.frame)) }
+        runCatching { pg.frame.addView(views.apply(applicationContext, pg.frame)) }
         val stageW = (pg.stage.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - (64 * d).toInt())).toFloat()
         val scale = minOf((stageW - 40 * d) / (b.previewW * d), (STAGE_DP - 36) / b.previewH.toFloat(), 2.2f)
         pg.frame.scaleX = scale; pg.frame.scaleY = scale
@@ -747,6 +830,78 @@ class MainActivity : AppCompatActivity() {
         lines += getString(R.string.footer_source)
         lines += getString(R.string.footer_version, BuildConfig.VERSION_NAME)
         findViewById<TextView>(R.id.footer).text = lines.joinToString("\n")
+        applyMode()
+    }
+
+    // --- 2.0: this screen opens as one part at a time (address, widgets, about), with a back arrow ---
+
+    private val mode: String? get() = intent?.getStringExtra(EXTRA_MODE)
+
+    private fun setupMode() {
+        val m = mode ?: return
+        val collapsing = findViewById<com.google.android.material.appbar.CollapsingToolbarLayout>(R.id.collapsing)
+        collapsing.title = when (m) {
+            MODE_WIDGETS -> getString(R.string.v2_widgets_title)
+            MODE_ABOUT -> getString(R.string.v2_about_title)
+            else -> place.displayName(this)
+        }
+        findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).apply {
+            setNavigationIcon(R.drawable.ic_v2_back)
+            navigationContentDescription = getString(R.string.v2_back)
+            setNavigationOnClickListener { finish() }
+            // Address screen: delete sits in the top bar, where it can be found (never for the last address).
+            if (m == MODE_PLACE && prefs.places.size > 1) {
+                menu.add(0, 1, 0, R.string.delete_place).setIcon(R.drawable.ic_v2_delete)
+                    .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener { confirmDelete(); true }
+            }
+        }
+    }
+
+    private fun pinProvider(cls: Class<out Widget>) {
+        val mgr = getSystemService(AppWidgetManager::class.java)
+        if (!mgr.isRequestPinAppWidgetSupported) { snack(getString(R.string.add_widget_manual), long = true); return }
+        val callback = android.app.PendingIntent.getBroadcast(
+            this, 5000 + place.id,
+            Intent(this, Widget::class.java).setAction(Widget.ACTION_PINNED).putExtra(Widget.EXTRA_PLACE, place.id),
+            (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0) or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val kind = V2Widgets.kindOfClass(cls)
+        val extras = Bundle()
+        if (kind != null) extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, V2Widgets.preview(this, place, kind, LocalDateTime.now(KYIV)))
+        mgr.requestPinAppWidget(ComponentName(this, cls), extras, callback)
+    }
+
+    /** Hides every part of the screen that doesn't belong to the open mode. */
+    private fun applyMode() {
+        val m = mode ?: return
+        val content = findViewById<View>(R.id.widget_looks).parent as ViewGroup
+        fun top(id: Int): View {
+            var v: View = findViewById(id)
+            while (v.parent !== content) v = v.parent as View
+            return v
+        }
+        fun idx(id: Int) = content.indexOfChild(top(id))
+        val keep = mutableSetOf<View>()
+        when (m) {
+            MODE_PLACE -> {
+                (idx(R.id.place_section)..idx(R.id.btn_delete)).forEach { keep += content.getChildAt(it) }
+                keep += top(R.id.stale_note)
+                findViewById<View>(R.id.btn_widget).visibility = View.GONE
+                // The name is the title and delete is in the top bar: no second copy of either.
+                findViewById<View>(R.id.place_section).visibility = View.GONE
+                findViewById<View>(R.id.btn_delete).visibility = View.GONE
+            }
+            MODE_WIDGETS -> {
+                (idx(R.id.widget_looks) - 2..idx(R.id.widget_looks)).forEach { keep += content.getChildAt(it) }
+                (content.getChildAt(idx(R.id.widget_looks) - 1) as? TextView)?.setText(R.string.v2_looks_hint)
+            }
+            MODE_ABOUT -> {
+                keep += top(R.id.update_card); keep += top(R.id.footer); keep += top(R.id.btn_check_updates)
+                if (BuildConfig.DEBUG) keep += top(R.id.debug_card)
+            }
+        }
+        for (i in 0 until content.childCount) content.getChildAt(i).let { if (it !in keep) it.visibility = View.GONE }
     }
 
     // --- updates (GitHub build) ---
@@ -865,6 +1020,10 @@ class MainActivity : AppCompatActivity() {
         /** Height of the stage the "Widget look" preview sits on. */
         private const val STAGE_DP = 250
         const val EXTRA_PLACE = "place"
+        const val EXTRA_MODE = "mode"
+        const val MODE_PLACE = "place"
+        const val MODE_WIDGETS = "widgets"
+        const val MODE_ABOUT = "about"
         const val PRIVACY_URL = "https://beta.decadance.me/svitlograf/privacy.html"
         private val footerFmt = DateTimeFormatter.ofPattern("dd.MM HH:mm", Locale.US)
         private val hmFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.US)

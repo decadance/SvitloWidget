@@ -35,8 +35,11 @@ object Shortcuts {
         val list = places.map { p ->
             val snap = Snapshot.build(feed?.region(p.region), p.group, now)
             val name = p.displayName(ctx)
+            val actual = Facts.of(ctx, p, snap.power, feed?.region(p.region) != null)
             val until = snap.nextChange?.format(hm)
             val state = when {
+                actual.deviation == Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
+                actual.deviation == Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
                 snap.power == Power.ON && until != null -> ctx.getString(R.string.sc_on_until, until)
                 snap.power == Power.OFF && until != null -> ctx.getString(R.string.sc_off_until, until)
                 snap.power == Power.ON -> ctx.getString(R.string.power_on)
@@ -45,8 +48,8 @@ object Shortcuts {
             }
             Entry(
                 "place_${p.id}", name, "$name · $state",
-                Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(MainActivity.EXTRA_PLACE, p.id),
-                snap.power,
+                Intent(ctx, HomeActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(MainActivity.EXTRA_PLACE, p.id),
+                actual.power,
             )
         }
         return list + listOf(

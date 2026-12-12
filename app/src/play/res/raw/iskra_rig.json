@@ -1,0 +1,429 @@
+{
+  "canvas": [
+    1024,
+    1024
+  ],
+  "faceAnchor": [
+    508,
+    204
+  ],
+  "faceScale": 1.0,
+  "headPivot": [
+    518,
+    259
+  ],
+  "candleWick": [
+    316,
+    324
+  ],
+  "candleSoloWick": [
+    316,
+    324
+  ],
+  "pinAnchors": {
+    "default": [
+      572.0,
+      142.2
+    ],
+    "hair_waves": [
+      569.9,
+      129.6
+    ],
+    "hair_braid": [
+      577.0,
+      137.5
+    ]
+  },
+  "crops": {
+    "full": [
+      260,
+      48,
+      764,
+      1004
+    ],
+    "waist": [
+      266,
+      54,
+      722,
+      566
+    ],
+    "face": [
+      375,
+      58,
+      650,
+      312
+    ]
+  },
+  "springs": {
+    "headX": {
+      "periodSec": 0.36,
+      "dampingRatio": 0.68,
+      "gain": 0.9
+    },
+    "headY": {
+      "periodSec": 0.34,
+      "dampingRatio": 0.7,
+      "gain": 0.9
+    },
+    "headRot": {
+      "periodSec": 0.42,
+      "dampingRatio": 0.62,
+      "gain": 1.0
+    },
+    "hairFront": {
+      "periodSec": 0.46,
+      "dampingRatio": 0.54,
+      "gain": 1.05
+    },
+    "hairTailL": {
+      "periodSec": 0.6,
+      "dampingRatio": 0.42,
+      "gain": 1.25
+    },
+    "hairTailR": {
+      "periodSec": 0.64,
+      "dampingRatio": 0.42,
+      "gain": 1.25
+    },
+    "armL": {
+      "periodSec": 0.5,
+      "dampingRatio": 0.56,
+      "gain": 0.95
+    },
+    "armR": {
+      "periodSec": 0.52,
+      "dampingRatio": 0.56,
+      "gain": 0.95
+    },
+    "outfitSway": {
+      "periodSec": 0.56,
+      "dampingRatio": 0.48,
+      "gain": 1.1
+    }
+  },
+  "parts": {
+    "hair_tail_l": {
+      "pivot": [
+        428,
+        100
+      ],
+      "parent": "head",
+      "zOrder": 35,
+      "meshCols": 4,
+      "meshRows": 8,
+      "deformMode": "HAIR_TAIL_SWAY",
+      "rect": [
+        364,
+        84,
+        84,
+        242
+      ]
+    },
+    "hair_tail_r": {
+      "pivot": [
+        618,
+        94
+      ],
+      "parent": "head",
+      "zOrder": 35,
+      "meshCols": 4,
+      "meshRows": 8,
+      "deformMode": "HAIR_TAIL_SWAY",
+      "rect": [
+        588,
+        77,
+        108,
+        256
+      ]
+    },
+    "arm_l": {
+      "pivot": [
+        426,
+        336
+      ],
+      "parent": "body",
+      "zOrder": 25,
+      "meshCols": 4,
+      "meshRows": 6,
+      "deformMode": "ARM_SWAY_L",
+      "rect": [
+        284,
+        312,
+        164,
+        291
+      ]
+    },
+    "body": {
+      "pivot": [
+        512,
+        975
+      ],
+      "parent": "body",
+      "zOrder": 30,
+      "meshCols": 6,
+      "meshRows": 8,
+      "deformMode": "BODY_BREATH",
+      "rect": [
+        376,
+        234,
+        277,
+        761
+      ]
+    },
+    "head_base": {
+      "pivot": [
+        518,
+        259
+      ],
+      "parent": "head",
+      "zOrder": 40,
+      "meshCols": 6,
+      "meshRows": 6,
+      "deformMode": "HEAD_25D",
+      "rect": [
+        431,
+        72,
+        174,
+        202
+      ]
+    },
+    "arm_r": {
+      "pivot": [
+        585,
+        336
+      ],
+      "parent": "body",
+      "zOrder": 52,
+      "meshCols": 4,
+      "meshRows": 6,
+      "deformMode": "ARM_SWAY_R",
+      "rect": [
+        564,
+        313,
+        167,
+        304
+      ]
+    },
+    "hair_front": {
+      "pivot": [
+        518,
+        130
+      ],
+      "parent": "head",
+      "zOrder": 60,
+      "meshCols": 6,
+      "meshRows": 6,
+      "deformMode": "HAIR_FRONT_25D",
+      "rect": [
+        426,
+        62,
+        184,
+        240
+      ]
+    },
+    "iconic_pin": {
+      "pivot": [
+        571,
+        134
+      ],
+      "parent": "head",
+      "zOrder": 75,
+      "meshCols": 1,
+      "meshRows": 1,
+      "deformMode": "RIGID",
+      "rect": [
+        541,
+        94,
+        59,
+        80
+      ]
+    },
+    "hair_waves": {
+      "pivot": [
+        518,
+        130
+      ],
+      "parent": "head",
+      "zOrder": 60,
+      "meshCols": 6,
+      "meshRows": 8,
+      "deformMode": "HAIR_FRONT_25D",
+      "rect": [
+        384,
+        62,
+        291,
+        297
+      ]
+    },
+    "hair_braid": {
+      "pivot": [
+        518,
+        130
+      ],
+      "parent": "head",
+      "zOrder": 60,
+      "meshCols": 6,
+      "meshRows": 8,
+      "deformMode": "HAIR_FRONT_25D",
+      "rect": [
+        408,
+        65,
+        220,
+        383
+      ]
+    },
+    "outfit_anorak": {
+      "pivot": [
+        512,
+        975
+      ],
+      "parent": "body",
+      "zOrder": 30,
+      "meshCols": 6,
+      "meshRows": 8,
+      "deformMode": "BODY_BREATH",
+      "rect": [
+        283,
+        235,
+        448,
+        760
+      ]
+    },
+    "outfit_vyshyvanka": {
+      "pivot": [
+        512,
+        975
+      ],
+      "parent": "body",
+      "zOrder": 30,
+      "meshCols": 6,
+      "meshRows": 8,
+      "deformMode": "BODY_BREATH",
+      "rect": [
+        283,
+        235,
+        448,
+        760
+      ]
+    },
+    "acc_headphones": {
+      "pivot": [
+        514,
+        275
+      ],
+      "parent": "body",
+      "zOrder": 54,
+      "meshCols": 4,
+      "meshRows": 4,
+      "deformMode": "ACCESSORY_SWAY",
+      "rect": [
+        446,
+        247,
+        136,
+        101
+      ]
+    },
+    "acc_scarf": {
+      "pivot": [
+        514,
+        260
+      ],
+      "parent": "body",
+      "zOrder": 55,
+      "meshCols": 4,
+      "meshRows": 6,
+      "deformMode": "ACCESSORY_SWAY",
+      "rect": [
+        422,
+        240,
+        189,
+        274
+      ]
+    },
+    "acc_glasses": {
+      "pivot": [
+        506,
+        198
+      ],
+      "parent": "head",
+      "zOrder": 65,
+      "meshCols": 1,
+      "meshRows": 1,
+      "deformMode": "RIGID",
+      "rect": [
+        436,
+        159,
+        140,
+        78
+      ]
+    },
+    "prop_candle": {
+      "pivot": [
+        424,
+        380
+      ],
+      "parent": "body",
+      "zOrder": 68,
+      "meshCols": 4,
+      "meshRows": 4,
+      "deformMode": "ARM_SWAY_L",
+      "rect": [
+        278,
+        291,
+        170,
+        219
+      ]
+    },
+    "candle_solo": {
+      "pivot": [
+        316,
+        380
+      ],
+      "parent": "body",
+      "zOrder": 68,
+      "meshCols": 1,
+      "meshRows": 1,
+      "deformMode": "RIGID",
+      "rect": [
+        278,
+        291,
+        146,
+        219
+      ]
+    },
+    "prop_phone": {
+      "pivot": [
+        424,
+        380
+      ],
+      "parent": "body",
+      "zOrder": 68,
+      "meshCols": 4,
+      "meshRows": 4,
+      "deformMode": "ARM_SWAY_L",
+      "rect": [
+        303,
+        289,
+        145,
+        221
+      ]
+    },
+    "prop_mug": {
+      "pivot": [
+        424,
+        380
+      ],
+      "parent": "body",
+      "zOrder": 68,
+      "meshCols": 4,
+      "meshRows": 4,
+      "deformMode": "ARM_SWAY_L",
+      "rect": [
+        358,
+        291,
+        134,
+        221
+      ]
+    }
+  }
+}

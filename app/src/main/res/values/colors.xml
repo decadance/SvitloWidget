@@ -2,6 +2,7 @@
 <resources>
     <color name="brand">#FFF2B705</color>
     <color name="icon_bg">#FFF5B324</color>
+    <color name="icon_bg_v2">#FF1D2B44</color>
     <color name="splash_bg">#FF1D2B44</color>
 
     <!-- widget surfaces (static fallback, light) -->
