@@ -1,0 +1,4 @@
+{
+  "uk": "Виправлено: Ліхтарик більше не закриває кнопки на картці «Зараз». Новий напис «До кінця доби · завтра ще невідомо», коли графік на завтра ще не вийшов. Менше витрата батареї.",
+  "en": "Fixed: Lantern no longer covers the buttons on the Now card. New \"Until midnight · tomorrow unknown\" when tomorrow's schedule isn't out yet. Less battery use."
+}
