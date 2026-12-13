@@ -341,8 +341,6 @@
     <string name="v2_fact_on">actual: on</string>
     <string name="v2_fact_off">actual: off</string>
     <string name="v2_fact_unknown">actual: unknown</string>
-    <string name="v2_remind">Remind %1$d min before</string>
-    <string name="v2_reminding">Reminding %1$d min before</string>
     <string name="v2_share">Share</string>
     <string name="v2_no_tomorrow">No schedule for tomorrow yet</string>
     <string name="v2_setup">Choose your region and group on the Addresses tab</string>

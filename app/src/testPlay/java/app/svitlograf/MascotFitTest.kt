@@ -24,7 +24,7 @@ import java.time.LocalDateTime
 /**
  * The mascot in the Зараз card never covers its texts or buttons (bug in 2.0.0: an address without SvitloBot,
  * power off with no change until the end of the schedule, and Ліхтарик with his candle reached over
- * «Нагадаю за 30 хв» and the share button). Every power state, with and without SvitloBot, both characters,
+ * «Нагадаю за 30 хв» and the share button; 2.0.2 leaves only «Поділитися»). Every power state, with and without SvitloBot, both characters,
  * every item, uk/en, 360 and 412 dp, font 1.0 and 1.3.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -114,7 +114,7 @@ class MascotFitTest {
                 return
             }
             val others = listOf(R.id.hero_status, R.id.hero_since, R.id.hero_next, R.id.hero_countdown, R.id.hero_fact,
-                R.id.hero_wave, R.id.hero_actions, R.id.hero_remind, R.id.hero_share)
+                R.id.hero_wave, R.id.hero_actions, R.id.hero_share)
             for (id in others) {
                 val r = rectIn(frame, a.findViewById(id)) ?: continue
                 if (Rect.intersects(box, r)) problems += "$t: mascot $box covers ${ctx.resources.getResourceEntryName(id)} $r"
