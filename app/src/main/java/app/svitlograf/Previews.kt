@@ -54,7 +54,7 @@ object Previews {
             val sig = listOf(build, "${PICKER_W}x$PICKER_H", place.id, place.name, place.group, ctx.lang(), snap.power, snap.today?.signature, snap.tomorrow?.signature)
                 .joinToString("|")
             val mgr = ctx.getSystemService(AppWidgetManager::class.java)
-            Widget.providers.forEach { cls ->
+            Widget.providers.filterNot { it in Widget.hidden }.forEach { cls ->
                 runCatching {
                     val preset = Widget.presetOf(cls)
                     val kind = V2Widgets.kindOfClass(cls)
