@@ -72,11 +72,11 @@ private class Hero(private val a: HomeActivity, private val frame: FrameLayout, 
 
     /**
      * Ліхтарик fills the free corner of the hero card: right of the status text and the countdown,
-     * from the card's top edge down to just above the fact chip. He shrinks when the text needs the room
+     * from the card's top edge down to just above the fact chip, the wave and the buttons. He shrinks when the text needs the room
      * (long status, large font) and hides if too little is left.
      */
     private fun fit() {
-                val r = android.graphics.Rect()
+        val r = android.graphics.Rect()
         val dp = a.resources.displayMetrics.density
         fun box(id: Int): android.graphics.Rect? {
             val v = a.findViewById<View>(id)
@@ -88,20 +88,25 @@ private class Hero(private val a: HomeActivity, private val frame: FrameLayout, 
             // Text widths, not their containers: the views are wrap_content inside full-width rows.
             val textRight = listOf(R.id.hero_status, R.id.hero_since, R.id.hero_next, R.id.hero_countdown)
                 .mapNotNull { box(it)?.right }.maxOrNull() ?: 0
-            val fact = box(R.id.hero_fact)
-            val bottom = (fact?.top ?: box(R.id.hero_wave)?.top ?: frame.height) - (4 * dp).toInt()
+            // Above everything under the text: the «факт» chip, the wave and always the buttons. Without SvitloBot
+            // and with no countdown (no change until the end of the schedule) only the buttons are left, and he
+            // used to reach down over them.
+            val bottom = listOfNotNull(box(R.id.hero_fact), box(R.id.hero_wave), box(R.id.hero_actions))
+                .minOfOrNull { it.top }.let { it ?: frame.height } - (4 * dp).toInt()
             // A fixed box at the right of the card, clear of the texts, the countdown and the «факт» chip.
             // It depends only on the card's text, never on what he wears, so the card keeps its height and he
             // keeps his place; MascotView fits him (and his outfit) inside it.
             val right = frame.width - (14 * dp).toInt()
             val left = maxOf(textRight + (8 * dp).toInt(), right - (180 * dp).toInt())
             val top = (6 * dp).toInt()
-            val w = right - left; val h = bottom - top
+            // At least 1 px: with no room (long text, large font) the raw size goes negative, and comparing the
+            // stored 1 px with it re-posted the layout params on every pass, an endless relayout.
+            val w = (right - left).coerceAtLeast(1); val h = (bottom - top).coerceAtLeast(1)
             val show = w >= (72 * dp).toInt() && h >= (72 * dp).toInt()
             val lp = mascot.layoutParams as FrameLayout.LayoutParams
             val end = frame.width - right
             if (lp.width != w || lp.height != h || lp.topMargin != top || lp.marginEnd != end) {
-                lp.width = w.coerceAtLeast(1); lp.height = h.coerceAtLeast(1); lp.topMargin = top; lp.marginEnd = end
+                lp.width = w; lp.height = h; lp.topMargin = top; lp.marginEnd = end
                 mascot.post { mascot.layoutParams = lp }
             }
             val vis = if (show) View.VISIBLE else View.INVISIBLE

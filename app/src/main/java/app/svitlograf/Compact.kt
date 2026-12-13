@@ -119,6 +119,8 @@ object Compact {
                 !configured -> R.string.v2_not_set_short
                 // The status already says there is no schedule; the long wording is cut in every compact look.
                 snap.power == Power.UNKNOWN -> R.string.v2_no_schedule_short
+                // No change before midnight and tomorrow isn't out: the short wording, the long one is cut here too.
+                snap.tomorrow == null -> R.string.v2_until_eod_short
                 else -> R.string.no_change
             })
             listOf(R.id.label, R.id.verb, R.id.verb2, R.id.until).forEach { v.setTextViewText(it, idle) }
