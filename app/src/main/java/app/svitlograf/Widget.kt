@@ -317,7 +317,6 @@ open class Widget : AppWidgetProvider() {
                 !configured -> R.string.setup_hint
                 snap.power == Power.UNKNOWN && fresh -> R.string.not_published
                 snap.power == Power.UNKNOWN -> R.string.tap_refresh
-                snap.tomorrow == null && snap.power == Power.ON -> R.string.no_more_today
                 snap.tomorrow == null -> R.string.until_eod
                 else -> R.string.no_change
             }

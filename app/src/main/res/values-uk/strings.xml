@@ -13,7 +13,7 @@
     <string name="next_off_tomorrow">Вимкнуть завтра о %1$s · через\u0020</string>
     <string name="next_on_tomorrow">Увімкнуть завтра о %1$s · через\u0020</string>
     <string name="no_more_today">Сьогодні відключень більше немає</string>
-    <string name="until_eod">До кінця доби · графіка на завтра ще немає</string>
+    <string name="until_eod">До кінця доби · завтра ще невідомо</string>
     <string name="no_change">Без змін до кінця графіка</string>
     <string name="not_published">Графік на сьогодні не опубліковано</string>
     <string name="tap_refresh">Немає даних на сьогодні — натисніть ↻</string>
@@ -158,7 +158,7 @@
     <string name="live_text">%1$s · %2$s–%3$s</string>
     <string name="live_hide">Сховати</string>
     <string name="span_open">з %1$s</string>
-    <string name="live_during_open">Світла немає · графіка на завтра ще немає</string>
+    <string name="live_during_open">Світла немає до кінця доби · завтра ще невідомо</string>
     <string name="live_text_open">%1$s · з %2$s</string>
     <string name="remind_body_open">%1$s: з %2$s, графіка на завтра ще немає. Зарядіть усе потрібне.</string>
     <string name="sc_on_until">є до %1$s</string>
@@ -376,6 +376,8 @@
     <string name="v2_place_menu">Дії з адресою</string>
     <string name="v2_looks_hint">Оберіть розмір, потім вигляд. Позначені ✦ — нові віджети 2.0. Класичний вигляд стає типовим для віджетів цього розміру.</string>
     <string name="v2_no_change_short">без змін до кінця графіка</string>
+    <string name="v2_until_eod_short">до кінця доби</string>
+    <string name="v2_no_more_short">Більше немає</string>
     <string name="v2_no_schedule_short">графік не опубліковано</string>
     <string name="v2_not_set_short">не налаштовано</string>
     <string name="onb_skip">Пропустити</string>

@@ -42,7 +42,7 @@ class MascotFitTest {
         OFF_COUNTDOWN(true),
         /** On now, off in two hours. */
         ON_COUNTDOWN(true),
-        /** Off for the rest of the day and tomorrow isn't published: «Без змін до кінця графіка», no countdown. */
+        /** Off for the rest of the day and tomorrow isn't published: «До кінця доби · завтра ще невідомо», no countdown. */
         OFF_TO_END(false),
         /** On for the rest of the day, tomorrow not published. */
         ON_TO_END(false),
@@ -153,6 +153,22 @@ class MascotFitTest {
             RuntimeEnvironment.setQualifiers("uk-w${w}dp-h800dp-xxhdpi")
             feed(Sched.OFF_TO_END); place(null)
             check("[reported ${w}dp]", mustShow = w == 412)
+        }
+        report()
+    }
+
+    /** No change before midnight and tomorrow not published: the card says so, for both states and languages. */
+    @Test fun noChangeWording() {
+        for ((lang, want) in listOf("uk" to "До кінця доби · завтра ще невідомо", "en" to "Until midnight · tomorrow unknown")) {
+            RuntimeEnvironment.setQualifiers("$lang-w412dp-h800dp-xxhdpi")
+            for (s in listOf(Sched.OFF_TO_END, Sched.ON_TO_END)) {
+                feed(s); place(null)
+                val c = Robolectric.buildActivity(HomeActivity::class.java).setup().visible()
+                idle()
+                val next = c.get().findViewById<android.widget.TextView>(R.id.hero_next).text.toString()
+                if (next != want) problems += "[$lang $s] «$next», want «$want»"
+                c.pause().stop().destroy()
+            }
         }
         report()
     }

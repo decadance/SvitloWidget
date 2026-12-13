@@ -53,7 +53,7 @@ class OpenEndTest {
         val text = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
         assertFalse(title, "24:00" in title)
         assertFalse(text, "24:00" in text)
-        assertEquals("Світла немає · графіка на завтра ще немає", title)
+        assertEquals("Світла немає до кінця доби · завтра ще невідомо", title)
         assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
     }
 }

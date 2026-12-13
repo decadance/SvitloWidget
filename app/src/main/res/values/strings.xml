@@ -13,7 +13,7 @@
     <string name="next_off_tomorrow">Off tomorrow at %1$s · in\u0020</string>
     <string name="next_on_tomorrow">Back tomorrow at %1$s · in\u0020</string>
     <string name="no_more_today">No more outages today</string>
-    <string name="until_eod">Until midnight · tomorrow\'s schedule isn\'t out yet</string>
+    <string name="until_eod">Until midnight · tomorrow unknown</string>
     <string name="no_change">No changes until the end of the schedule</string>
     <string name="not_published">No schedule published for today</string>
     <string name="tap_refresh">No data for today — tap ↻</string>
@@ -158,7 +158,7 @@
     <string name="live_text">%1$s · %2$s–%3$s</string>
     <string name="live_hide">Hide</string>
     <string name="span_open">from %1$s</string>
-    <string name="live_during_open">No power · tomorrow\'s schedule isn\'t out yet</string>
+    <string name="live_during_open">No power until midnight · tomorrow unknown</string>
     <string name="live_text_open">%1$s · from %2$s</string>
     <string name="remind_body_open">%1$s: from %2$s, tomorrow\'s schedule isn\'t out yet. Charge what you need.</string>
     <string name="sc_on_until">on until %1$s</string>
@@ -378,6 +378,8 @@
     <string name="v2_place_menu">Address actions</string>
     <string name="v2_looks_hint">Pick a size, then a look. Looks marked ✦ are the new 2.0 widgets. A classic look becomes the default for widgets of that size.</string>
     <string name="v2_no_change_short">no changes until the schedule ends</string>
+    <string name="v2_until_eod_short">until midnight</string>
+    <string name="v2_no_more_short">No more</string>
     <string name="v2_no_schedule_short">no schedule published</string>
     <string name="v2_not_set_short">not set up</string>
     <string name="onb_skip">Skip</string>

@@ -190,7 +190,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         } else {
             chrono.stop()
             chrono.visibility = View.GONE
-            label.setText(if (s.today == null) R.string.not_published else R.string.no_change)
+            label.setText(if (s.today == null) R.string.not_published else if (s.tomorrow == null) R.string.until_eod else R.string.no_change)
         }
 
         val factView = root.findViewById<TextView>(R.id.tv_fact)

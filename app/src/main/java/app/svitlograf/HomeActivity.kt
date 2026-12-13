@@ -440,6 +440,8 @@ class HomeActivity : AppCompatActivity() {
             next.text = getString(when {
                 !d.configured -> R.string.v2_setup
                 d.state == Power.UNKNOWN -> R.string.not_published
+                // The state holds to midnight and tomorrow isn't published: say so, not "until the schedule ends".
+                d.snap.tomorrow == null -> R.string.until_eod
                 else -> R.string.no_change
             })
             count.visibility = View.GONE; wave.visibility = View.GONE
@@ -663,6 +665,7 @@ class HomeActivity : AppCompatActivity() {
                 card.findViewById<TextView>(R.id.pl_until).text = getString(when {
                     !d.configured -> R.string.v2_not_set_short
                     d.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+                    d.snap.tomorrow == null -> R.string.v2_until_eod_short
                     else -> R.string.v2_no_change_short
                 })
             }

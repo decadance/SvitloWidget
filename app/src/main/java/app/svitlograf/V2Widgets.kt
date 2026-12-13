@@ -122,6 +122,7 @@ object V2Widgets {
         val next = s.next ?: return ctx.getString(when {
             !s.configured -> R.string.setup_hint
             s.state == Power.UNKNOWN -> R.string.not_published
+            s.snap.tomorrow == null -> if (short) R.string.v2_until_eod_short else R.string.until_eod
             else -> R.string.no_change
         })
         val midnight = next.toLocalDate() != s.now.toLocalDate() && next.hour == 0 && next.minute == 0
@@ -145,6 +146,7 @@ object V2Widgets {
         s.actual.offSchedule -> R.string.dev_short
         !s.configured -> R.string.v2_not_set_short
         s.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+        s.snap.tomorrow == null -> R.string.v2_until_eod_short
         else -> R.string.v2_no_change_short
     })
 
@@ -171,6 +173,8 @@ object V2Widgets {
             s.actual.offSchedule -> Facts.note(ctx, s.actual, s.snap.nextChange, now, Facts.formFor(w - 32))
             // The status already says "Немає графіка"; the long wording doesn't fit a narrow card.
             s.configured && s.state == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
+            // Same for "until midnight · tomorrow unknown": a narrow card keeps "until midnight".
+            s.configured && s.next == null && s.snap.tomorrow == null && w < 300 -> nextLabel(ctx, s, short = true)
             else -> nextLabel(ctx, s, short = false)
         })
         countdown(v, R.id.countdown, now, s.next.takeIf { h >= 110 })
@@ -323,6 +327,8 @@ object V2Widgets {
             row.setTextViewText(R.id.time, ctx.getString(when {
                 !s.configured -> R.string.setup_hint
                 s.snap.today == null -> if (w < 300) R.string.v2_no_schedule_short else R.string.not_published
+                // Narrow: the long wording takes two lines and is cut at the bottom of a 210 dp card.
+                w < 300 -> R.string.v2_no_more_short
                 else -> R.string.no_more_today
             }))
             if (w < 300) row.setTextViewTextSize(R.id.time, android.util.TypedValue.COMPLEX_UNIT_SP, 13f)

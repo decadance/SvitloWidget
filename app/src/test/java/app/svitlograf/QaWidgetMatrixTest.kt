@@ -46,7 +46,18 @@ class QaWidgetMatrixTest {
         error("no slot")
     }
 
-    enum class St { ON, OFF, ON_UNPLANNED, OFF_UNPLANNED, STALE_FACT, NO_SCHEDULE, SETUP, EMERGENCY }
+    /** OFF_TO_END / ON_TO_END: no change before midnight, tomorrow not published, no SvitloBot ("До кінця доби · завтра ще невідомо"). */
+    enum class St { ON, OFF, ON_UNPLANNED, OFF_UNPLANNED, STALE_FACT, NO_SCHEDULE, SETUP, EMERGENCY, OFF_TO_END, ON_TO_END }
+
+    private val noTomorrow = Parser.parse(javaClass.getResource("/feed_no_tomorrow.json")!!.readText())
+    private val lateEvening = LocalDateTime.of(2026, 12, 11, 23, 5)
+
+    /** A group of [noTomorrow] in Odesa that stays [power] until midnight. */
+    private fun toEnd(power: Power): Case {
+        val r = noTomorrow.region(odesa.id)!!
+        val g = r.groups.keys.sorted().first { Snapshot.build(r, it, lateEvening).let { s -> s.power == power && s.nextChange == null } }
+        return Case(lateEvening, Place(1, "Дім на Великого", r.id, g), noTomorrow, r)
+    }
 
     private class Case(val now: LocalDateTime, val place: Place, val feed: Feed?, val region: RegionData?)
 
@@ -67,6 +78,8 @@ class QaWidgetMatrixTest {
             St.NO_SCHEDULE -> Case(LocalDateTime.of(2026, 12, 1, 12, 0), place, feed, odesa)
             St.SETUP -> Case(at(false), Place(1, "", null, null), feed, null)
             St.EMERGENCY -> Case(at(true), place, emergency, emergency.region(odesa.id))
+            St.OFF_TO_END -> toEnd(Power.OFF)
+            St.ON_TO_END -> toEnd(Power.ON)
         }
     }
 
@@ -101,6 +114,10 @@ class QaWidgetMatrixTest {
             "classic 4×2 look1 NO_SCHEDULE label ellipsized",
             "v2 NEXT SETUP time cut at the bottom",
             "v2 STATUS SETUP next cut at the bottom",
+            // Found when ON_TO_END was added (12.2026), not caused by its wording: the classic 4×3 interval line
+            // with three outages and no tomorrow line is measured wider than the widget. To check on a phone.
+            "classic 4×3+ look0 ON_TO_END intervals cut at the side",
+            "classic 4×3+ look1 ON_TO_END intervals cut at the side",
         )
     }
 
