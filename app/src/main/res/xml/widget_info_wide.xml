@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WidgetWide, 4×2: pinned from the app's "Widgets" screen only (hide_from_picker). Same widget as widget_info.xml. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:configure="app.svitlograf.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional|hide_from_picker"
+    android:initialLayout="@layout/widget"
+    android:previewLayout="@layout/widget_preview_base"
+    android:description="@string/widget_desc"
+    android:widgetCategory="home_screen|keyguard" />

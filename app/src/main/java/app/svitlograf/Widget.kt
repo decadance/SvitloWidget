@@ -127,13 +127,25 @@ open class Widget : AppWidgetProvider() {
         /** Every provider: the base widget first, then the picker presets. */
         val providers: List<Class<out Widget>> = listOf(
             Widget::class.java, WidgetCountdown::class.java, WidgetDial::class.java, WidgetShape::class.java, WidgetRing::class.java,
-            WidgetPill::class.java, WidgetColumn::class.java, WidgetBar::class.java, WidgetGlance::class.java,
+            WidgetPill::class.java, WidgetColumn::class.java, WidgetBar::class.java, WidgetGlance::class.java, WidgetWide::class.java,
             WidgetStatus::class.java, WidgetDay::class.java, WidgetNext::class.java, WidgetPlaces::class.java,
         )
         private val presets: Map<String, Pair<Compact.Bucket, Int>?> by lazy {
             providers.associate { it.name to it.getDeclaredConstructor().newInstance().preset }
         }
         fun presetOf(cls: Class<out Widget>) = presets[cls.name]
+
+        /** Providers kept out of the system picker (hide_from_picker): only the app pins them. */
+        val hidden: Set<Class<out Widget>> = setOf(WidgetWide::class.java)
+
+        /**
+         * The provider to pin for this size and look: the preset for it if there is one, else any preset of that size (so the
+         * launcher places it at that size), else the base widget (4×3).
+         */
+        fun pinTarget(b: Compact.Bucket, look: Int): Class<out Widget> =
+            providers.firstOrNull { presetOf(it) == (b to look) }
+                ?: providers.firstOrNull { presetOf(it)?.first == b }
+                ?: Widget::class.java
 
         /** Ids of all widgets the user placed, whichever picker entry they came from. */
         fun allIds(ctx: Context, mgr: AppWidgetManager = AppWidgetManager.getInstance(ctx)): IntArray =
@@ -582,3 +594,5 @@ class WidgetPill : Widget() { override val preset = Compact.Bucket.S21 to 2 }
 class WidgetColumn : Widget() { override val preset = Compact.Bucket.S12 to 1 }
 class WidgetBar : Widget() { override val preset = Compact.Bucket.S41 to 0 }
 class WidgetGlance : Widget() { override val preset = Compact.Bucket.S41 to 1 }
+/** 4×2 for "Add to home screen" in the app; hidden from the picker. */
+class WidgetWide : Widget() { override val preset = Compact.Bucket.S42 to 2 }

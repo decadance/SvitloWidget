@@ -691,16 +691,11 @@ class MainActivity : AppCompatActivity() {
         lookPages.keys.forEach { renderLook(it) }
     }
 
-    /**
-     * Pins this size in this look. The picker preset for it if there is one, else any preset of that size (so it lands at
-     * that size), else the base widget; the callback gives the new widget this look for this size and the current address.
-     */
+    /** Pins this size in this look ([Widget.pinTarget]); the callback gives the new widget this look and the current address. */
     private fun pinLook(b: Compact.Bucket, look: Int) {
         val mgr = getSystemService(AppWidgetManager::class.java)
         if (!mgr.isRequestPinAppWidgetSupported) { snack(getString(R.string.add_widget_manual), long = true); return }
-        val provider = Widget.providers.firstOrNull { Widget.presetOf(it) == (b to look) }
-            ?: Widget.providers.firstOrNull { Widget.presetOf(it)?.first == b }
-            ?: Widget::class.java
+        val provider = Widget.pinTarget(b, look)
         val callback = android.app.PendingIntent.getBroadcast(
             this, 2000 + b.ordinal * 10 + look,
             Intent(this, Widget::class.java).setAction(Widget.ACTION_PINNED)
