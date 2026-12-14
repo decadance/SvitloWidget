@@ -56,14 +56,18 @@ object Facts {
 
     /** For an address: only a configured one (region and group known) uses its SvitloBot channel. */
     fun of(ctx: Context, place: Place?, scheduled: Power, configured: Boolean, nowMs: Long = System.currentTimeMillis()): Actual {
-        val base = resolve(scheduled, if (configured) Svitlobot.state(ctx, place?.channel) else null, nowMs)
+        val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+        val base = resolve(scheduled, fact, nowMs)
         val h = Dtek.active(ctx, place, nowMs) ?: return base
+        // A fresh SvitloBot "on" wins the status; the DTEK outage stays as a note.
+        if (fresh(fact, nowMs) == true) return Actual(scheduled, Power.ON, base.deviation, base.since, h)
         return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h)
     }
 
     /** "не за графіком", or "аварія" for a DTEK outage at the address. */
     fun short(ctx: Context, a: Actual): String = a.outage?.let {
-        ctx.getString(if (it.emergency) R.string.dtek_short_emergency else R.string.dtek_short_other)
+        if (a.power == Power.ON) ctx.getString(R.string.dtek_short_but_on)
+        else ctx.getString(if (it.emergency) R.string.dtek_short_emergency else R.string.dtek_short_other)
     } ?: ctx.getString(R.string.dev_short)
 
     /** "Аварійне відключення до 05:14" and its shorter forms. */
@@ -103,7 +107,10 @@ object Facts {
 
     fun note(ctx: Context, a: Actual, scheduleNext: LocalDateTime?, now: LocalDateTime, form: Form): String? {
         if (!a.offSchedule) return null
-        a.outage?.let { return outageNote(ctx, it, now, form) }
+        a.outage?.let {
+            if (a.power == Power.ON) return ctx.getString(if (form == Form.FULL) R.string.dtek_full_but_on else R.string.dtek_short_but_on)
+            return outageNote(ctx, it, now, form)
+        }
         if (form == Form.SHORT) return ctx.getString(R.string.dev_short)
         val until = scheduleNext?.let { time(ctx, it, now) }
         if (form == Form.MEDIUM && until != null)

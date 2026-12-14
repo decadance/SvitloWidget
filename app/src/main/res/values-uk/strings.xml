@@ -481,6 +481,8 @@
     <string name="dtek_card_change">Змінити адресу</string>
     <string name="dtek_card_outage">Зараз: %1$s, орієнтовно до %2$s</string>
     <string name="dtek_card_checked">Перевірено о %1$s</string>
+    <string name="dtek_short_but_on">ДТЕК: аварія</string>
+    <string name="dtek_full_but_on">Світло є, хоча ДТЕК показує аварію</string>
     <string name="onb_w4">Аварійні відключення</string>
     <string name="onb_w4_sub">За точною адресою перевіряємо сайт ДТЕК і показуємо аварію, якої немає в графіку</string>
     <string name="onb_dtek_title">Аварії за точною адресою</string>

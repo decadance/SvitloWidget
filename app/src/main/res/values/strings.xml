@@ -483,6 +483,8 @@
     <string name="dtek_card_change">Change address</string>
     <string name="dtek_card_outage">Now: %1$s, expected until %2$s</string>
     <string name="dtek_card_checked">Checked at %1$s</string>
+    <string name="dtek_short_but_on">DTEK: emergency</string>
+    <string name="dtek_full_but_on">Power is on, though DTEK reports an emergency</string>
     <string name="onb_w4">Emergency outages</string>
     <string name="onb_w4_sub">With your exact address we check DTEK\'s website and show breakdowns the schedule doesn\'t know about</string>
     <string name="onb_dtek_title">Breakdowns at your building</string>
