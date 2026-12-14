@@ -126,7 +126,7 @@
     <string name="next_on_at_tomorrow">Back tomorrow at %1$s</string>
     <string name="with_power_total">%1$s · power %2$s</string>
 
-    <!-- SvitloBot (prototype) -->
+    <!-- SvitloBot -->
     <string name="sb_title">Actual state (SvitloBot)</string>
     <string name="sb_hint">Pick a SvitloBot near your home on the map or paste its channel link. The widget will show whether the power is really on.</string>
     <string name="sb_link">SvitloBot channel</string>
@@ -440,4 +440,52 @@
     <string name="dev_on_mid">should be off until %1$s</string>
     <string name="dev_off_mid">should be on until %1$s</string>
     <string name="dev_since_short">since %1$s</string>
+
+    <!-- DTEK emergency outages by exact address -->
+    <string name="dtek_oem">DTEK Odesa Grids</string>
+    <string name="dtek_krem">DTEK Kyiv Regional Grids</string>
+    <string name="dtek_dnem">DTEK Dnipro Grids</string>
+    <string name="dtek_kem">DTEK Kyiv Grids</string>
+    <string name="dtek_short_oem">Odesa</string>
+    <string name="dtek_short_krem">Kyiv obl.</string>
+    <string name="dtek_short_dnem">Dnipro</string>
+    <string name="dtek_short_kem">Kyiv</string>
+    <string name="dtek_short_emergency">emergency</string>
+    <string name="dtek_short_other">DTEK works</string>
+    <string name="dtek_mid_emergency">emergency, until %1$s</string>
+    <string name="dtek_mid_other">DTEK works, until %1$s</string>
+    <string name="dtek_full_emergency_until">Emergency outage, expected until %1$s</string>
+    <string name="dtek_full_other_until">DTEK outage, expected until %1$s</string>
+    <string name="dtek_full_emergency">Emergency outage</string>
+    <string name="dtek_full_other">DTEK outage</string>
+    <string name="dtek_addr_title">Exact address</string>
+    <string name="dtek_addr_intro">Schedules don\'t know about breakdowns. With your exact address Svitlograf checks the DTEK website for an emergency outage at your building and shows when power is expected back.</string>
+    <string name="dtek_city">Town or city</string>
+    <string name="dtek_city_hint">Start typing, e.g. Odesa</string>
+    <string name="dtek_street">Street</string>
+    <string name="dtek_street_hint">Any word of the name</string>
+    <string name="dtek_house">Building</string>
+    <string name="dtek_save">Save address</string>
+    <string name="dtek_remove">Remove address</string>
+    <string name="dtek_privacy">Your address stays on your phone and is only sent to DTEK\'s website. No servers of ours involved.</string>
+    <string name="dtek_loading_streets">Loading streets from DTEK…</string>
+    <string name="dtek_loading_houses">Loading buildings…</string>
+    <string name="dtek_failed">DTEK\'s website didn\'t answer: %1$s</string>
+    <string name="dtek_no_group">Queue unknown</string>
+    <string name="dtek_group_fmt">Queue %1$s</string>
+    <string name="dtek_no_outage">No outages at this address right now</string>
+    <string name="dtek_outage_fmt">%1$s\nsince %2$s, expected until %3$s</string>
+    <string name="dtek_card_title">Emergency outages</string>
+    <string name="dtek_card_hint">Add your exact address and the app will check DTEK\'s website for breakdowns at your building. Kyiv and the Kyiv, Odesa and Dnipropetrovsk regions only.</string>
+    <string name="dtek_card_add">Add address</string>
+    <string name="dtek_card_change">Change address</string>
+    <string name="dtek_card_outage">Now: %1$s, expected until %2$s</string>
+    <string name="dtek_card_checked">Checked at %1$s</string>
+    <string name="dtek_short_but_on">DTEK: emergency</string>
+    <string name="dtek_full_but_on">Power is on, though DTEK reports an emergency</string>
+    <string name="onb_w4">Emergency outages</string>
+    <string name="onb_w4_sub">With your exact address we check DTEK\'s website and show breakdowns the schedule doesn\'t know about</string>
+    <string name="onb_dtek_title">Breakdowns at your building</string>
+    <string name="onb_dtek_sub">Schedules don\'t know about breakdowns. Add your building and Svitlograf will check DTEK\'s website and show when power is expected back. The address stays on your phone.</string>
+    <string name="onb_dtek_button">Add exact address</string>
 </resources>

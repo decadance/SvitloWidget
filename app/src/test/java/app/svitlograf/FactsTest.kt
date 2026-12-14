@@ -54,4 +54,32 @@ class FactsTest {
         val a = Facts.resolve(Power.UNKNOWN, fact(true), nowMs)
         assertEquals(Power.ON, a.power); assertEquals(Deviation.NONE, a.deviation)
     }
+
+    private val emergency = Dtek.House("Аварійні ремонтні роботи", LocalDateTime.of(2026, 12, 14, 17, 14), LocalDateTime.of(2026, 12, 15, 5, 14), listOf("3.2"))
+
+    @Test fun dtekOutage_turnsOnScheduleOff() {
+        val a = Facts.resolve(Power.ON, null, emergency, nowMs)
+        assertEquals(Power.OFF, a.power); assertEquals(Deviation.OFF_UNPLANNED, a.deviation)
+        assertTrue(a.offSchedule); assertEquals(emergency.start, a.since)
+    }
+
+    @Test fun dtekOutage_duringScheduledOutage_staysOffWithNote() {
+        val a = Facts.resolve(Power.OFF, null, emergency, nowMs)
+        assertEquals(Power.OFF, a.power); assertEquals(Deviation.NONE, a.deviation); assertTrue(a.offSchedule)
+    }
+
+    @Test fun freshSvitlobotOn_winsOverDtekOutage() {
+        val a = Facts.resolve(Power.OFF, fact(true), emergency, nowMs)
+        assertEquals(Power.ON, a.power); assertEquals(emergency, a.outage); assertTrue(a.offSchedule)
+    }
+
+    @Test fun staleSvitlobotOn_doesNotBeatDtekOutage() {
+        val a = Facts.resolve(Power.ON, fact(true, ageMin = 41), emergency, nowMs)
+        assertEquals(Power.OFF, a.power)
+    }
+
+    @Test fun svitlobotOff_withDtekOutage_isOff() {
+        val a = Facts.resolve(Power.ON, fact(false), emergency, nowMs)
+        assertEquals(Power.OFF, a.power); assertEquals(Deviation.OFF_UNPLANNED, a.deviation)
+    }
 }

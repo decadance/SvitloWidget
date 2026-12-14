@@ -20,8 +20,12 @@ enum class Deviation {
  * The state every screen shows: the fresh SvitloBot fact wins over the schedule.
  * [scheduled] is what the schedule says, [power] what to show, [since] when the fact last changed (null if no fact).
  */
-class Actual(val scheduled: Power, val power: Power, val deviation: Deviation, val since: LocalDateTime?) {
-    val offSchedule: Boolean get() = deviation != Deviation.NONE
+class Actual(
+    val scheduled: Power, val power: Power, val deviation: Deviation, val since: LocalDateTime?,
+    /** An unplanned DTEK outage at the exact address (emergency or repairs); wins over the schedule and SvitloBot. */
+    val outage: Dtek.House? = null,
+) {
+    val offSchedule: Boolean get() = deviation != Deviation.NONE || outage != null
 }
 
 object Facts {
@@ -51,8 +55,36 @@ object Facts {
     }
 
     /** For an address: only a configured one (region and group known) uses its SvitloBot channel. */
-    fun of(ctx: Context, place: Place?, scheduled: Power, configured: Boolean, nowMs: Long = System.currentTimeMillis()): Actual =
-        resolve(scheduled, if (configured) Svitlobot.state(ctx, place?.channel) else null, nowMs)
+    fun of(ctx: Context, place: Place?, scheduled: Power, configured: Boolean, nowMs: Long = System.currentTimeMillis()): Actual {
+        val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+        return resolve(scheduled, fact, Dtek.active(ctx, place, nowMs), nowMs)
+    }
+
+    /** With a DTEK outage at the address: power off, unless a fresh SvitloBot fact says on (then the outage is only a note). */
+    fun resolve(scheduled: Power, fact: Svitlobot.State?, outage: Dtek.House?, nowMs: Long): Actual {
+        val base = resolve(scheduled, fact, nowMs)
+        val h = outage ?: return base
+        if (fresh(fact, nowMs) == true) return Actual(scheduled, Power.ON, base.deviation, base.since, h)
+        return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h)
+    }
+
+    /** "не за графіком", or "аварія" for a DTEK outage at the address. */
+    fun short(ctx: Context, a: Actual): String = a.outage?.let {
+        if (a.power == Power.ON) ctx.getString(R.string.dtek_short_but_on)
+        else ctx.getString(if (it.emergency) R.string.dtek_short_emergency else R.string.dtek_short_other)
+    } ?: ctx.getString(R.string.dev_short)
+
+    /** "Аварійне відключення до 05:14" and its shorter forms. */
+    private fun outageNote(ctx: Context, h: Dtek.House, now: LocalDateTime, form: Form): String {
+        val until = h.end?.takeIf { it.isAfter(now) }?.let { time(ctx, it, now) }
+        return when (form) {
+            Form.SHORT -> ctx.getString(if (h.emergency) R.string.dtek_short_emergency else R.string.dtek_short_other)
+            Form.MEDIUM -> if (until != null) ctx.getString(if (h.emergency) R.string.dtek_mid_emergency else R.string.dtek_mid_other, until)
+                else ctx.getString(if (h.emergency) R.string.dtek_short_emergency else R.string.dtek_short_other)
+            Form.FULL -> if (until != null) ctx.getString(if (h.emergency) R.string.dtek_full_emergency_until else R.string.dtek_full_other_until, until)
+                else ctx.getString(if (h.emergency) R.string.dtek_full_emergency else R.string.dtek_full_other)
+        }
+    }
 
     /** "21:00", "24:00" or "завтра 07:00". */
     fun time(ctx: Context, at: LocalDateTime, now: LocalDateTime): String {
@@ -79,6 +111,10 @@ object Facts {
 
     fun note(ctx: Context, a: Actual, scheduleNext: LocalDateTime?, now: LocalDateTime, form: Form): String? {
         if (!a.offSchedule) return null
+        a.outage?.let {
+            if (a.power == Power.ON) return ctx.getString(if (form == Form.FULL) R.string.dtek_full_but_on else R.string.dtek_short_but_on)
+            return outageNote(ctx, it, now, form)
+        }
         if (form == Form.SHORT) return ctx.getString(R.string.dev_short)
         val until = scheduleNext?.let { time(ctx, it, now) }
         if (form == Form.MEDIUM && until != null)

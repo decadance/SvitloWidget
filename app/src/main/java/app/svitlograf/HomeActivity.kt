@@ -71,7 +71,7 @@ class HomeActivity : AppCompatActivity() {
         override fun run() { render(); handler.postDelayed(this, 15_000) }
     }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in setOf("fetched_at", "last_error", "places", "selected_place") || key?.startsWith("sb_") == true) runOnUiThread {
+        if (key in setOf("fetched_at", "last_error", "places", "selected_place") || key?.startsWith("sb_") == true || key?.startsWith("dtek_") == true) runOnUiThread {
             if (!isFinishing && !isDestroyed) render()
         }
     }
@@ -178,6 +178,7 @@ class HomeActivity : AppCompatActivity() {
         pendingNew = -1
         sp.registerOnSharedPreferenceChangeListener(listener)
         handler.post(tick)
+        Dtek.onOpen(applicationContext)
     }
 
     override fun onPause() {
@@ -442,7 +443,7 @@ class HomeActivity : AppCompatActivity() {
         val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
         if (sb == null) fact.visibility = View.GONE else {
             val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
-            fact.text = if (d.actual.offSchedule) getString(R.string.dev_short)
+            fact.text = if (d.actual.offSchedule) Facts.short(this, d.actual)
                 else getString(if (!fresh) R.string.v2_fact_unknown else if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
             fact.setTextColor(t.fg)
             fact.background = GradientDrawable().apply { cornerRadius = 12 * resources.displayMetrics.density; setColor(ColorUtils.setAlphaComponent(t.fg, 30)) }
@@ -600,14 +601,16 @@ class HomeActivity : AppCompatActivity() {
             val from = if (since == null || since.toLocalDate() != today) 0f else V2.nowHours(since).coerceAtMost(nowH)
             // A fact a few minutes old still gets a visible band (about half an hour).
             val shown = minOf(from, (nowH - 0.5f).coerceAtLeast(0f))
-            val off = d.actual.deviation == Deviation.OFF_UNPLANNED
-            val label = getString(if (off) R.string.dev_live_off else R.string.dev_live_on) +
+            val off = d.actual.power == Power.OFF
+            val label = (if (d.actual.outage != null) Facts.short(this, d.actual) else getString(if (off) R.string.dev_live_off else R.string.dev_live_on)) +
                 (since?.takeIf { it.toLocalDate() == today }?.let { " · " + it.format(hm) } ?: "")
             DayScheduleView.Fact(shown, nowH, off, label)
         }
-        if (!schedTomorrow && d.actual.offSchedule) chip(getString(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.string.dev_live_off else R.string.dev_live_on),
-            res(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.color.power_off_container else R.color.power_on_container),
-            res(if (d.actual.deviation == Deviation.OFF_UNPLANNED) R.color.power_off_on_container else R.color.power_on_on_container))
+        val factOff = d.actual.power == Power.OFF
+        if (!schedTomorrow && d.actual.offSchedule) chip(d.actual.outage?.let { Facts.note(this, d.actual, null, d.now, Facts.Form.FULL) }
+                ?: getString(if (factOff) R.string.dev_live_off else R.string.dev_live_on),
+            res(if (factOff) R.color.power_off_container else R.color.power_on_container),
+            res(if (factOff) R.color.power_off_on_container else R.color.power_on_on_container))
         view.nowLabel = getString(R.string.v2_now_tag, d.now.format(hm))
         view.onColor = res(R.color.power_on); view.offColor = res(R.color.power_off)
         view.onBg = res(R.color.power_on_container); view.offBg = res(R.color.power_off_container)
@@ -640,7 +643,7 @@ class HomeActivity : AppCompatActivity() {
             val change = d.change
             if (d.actual.offSchedule) {
                 card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
-                card.findViewById<TextView>(R.id.pl_until).text = getString(R.string.dev_short)
+                card.findViewById<TextView>(R.id.pl_until).text = Facts.short(this, d.actual)
             } else if (change != null) {
                 val tomorrow = change.toLocalDate() != now.toLocalDate() && !(change.hour == 0 && change.minute == 0)
                 val time = if (!tomorrow && change.toLocalDate() != now.toLocalDate()) "24:00" else change.format(hm)

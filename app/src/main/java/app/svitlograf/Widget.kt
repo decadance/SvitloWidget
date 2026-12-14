@@ -314,7 +314,7 @@ open class Widget : AppWidgetProvider() {
                     System.currentTimeMillis() - fact.checkedAt < Svitlobot.FRESH_MS
                 // The status already follows a fresh fact: name the mismatch instead of a red warning.
                 val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on && !actual.offSchedule
-                val text = if (actual.offSchedule) "· " + ctx.getString(R.string.dev_short) else if (!current) ctx.getString(R.string.fact_unknown) else {
+                val text = if (actual.offSchedule) "· " + Facts.short(ctx, actual) else if (!current) ctx.getString(R.string.fact_unknown) else {
                     val dur = duration(ctx, kyivMillisBetween(fact.since!!, now).coerceAtLeast(0))
                     ctx.getString(if (fact.on == true) R.string.fact_on else R.string.fact_off, dur)
                 }

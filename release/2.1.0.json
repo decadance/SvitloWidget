@@ -1,0 +1,4 @@
+{
+  "uk": "Аварійні відключення ДТЕК: вкажіть точну адресу, і застосунок сам перевірятиме сайт ДТЕК та покаже аварію з орієнтовним часом повернення світла (Київ, Київщина, Одещина, Дніпропетровщина). Прибрано кнопку «Нагадати» з картки «Зараз». Віджет 4×2 тепер додається правильного розміру.",
+  "en": "DTEK emergency outages: add your exact address and the app checks DTEK's website and shows a breakdown with the expected time power comes back (Kyiv and the Kyiv, Odesa and Dnipropetrovsk regions). Removed the Remind button from the Now card. The 4×2 widget is now added at the right size."
+}

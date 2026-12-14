@@ -101,7 +101,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (page == PAGES - 1) show(page, null)
+        if (page == PAGES - 1 || page == 1) show(page, null)
     }
 
     private val swipe by lazy {
@@ -173,6 +173,7 @@ class OnboardingActivity : AppCompatActivity() {
                 extra.addView(callout(R.drawable.ic_v2_schedule, null, R.string.onb_w1, R.string.onb_w1_sub))
                 extra.addView(callout(R.drawable.ic_v2_bolt, null, R.string.onb_w2, R.string.onb_w2_sub))
                 extra.addView(callout(R.drawable.ic_v2_bell, null, R.string.onb_w3, R.string.onb_w3_sub))
+                extra.addView(callout(R.drawable.ic_v2_places, null, R.string.onb_w4, R.string.onb_w4_sub))
                 language(extra)
             }
             1 -> {
@@ -180,6 +181,7 @@ class OnboardingActivity : AppCompatActivity() {
                 title.setText(R.string.onb_addr_title)
                 body.setText(if (upgrade) R.string.onb_addr_body_upgrade else R.string.onb_addr_body)
                 address(extra)
+                exactAddress(extra)
             }
             2 -> {
                 art.addView(preview(V2Widgets.Kind.STATUS, 330, 190))
@@ -352,6 +354,19 @@ class OnboardingActivity : AppCompatActivity() {
             if (g != place.group) { changed(place.copy(group = g)); showResult(v) }
         }
         showResult(v)
+    }
+
+    /** Why the exact address matters, and the way to the picker (DTEK regions, or no region yet). */
+    private fun exactAddress(extra: LinearLayout) {
+        val p = place
+        if (p.region != null && Dtek.Site.of(p.region) == null) return
+        extra.addView(callout(R.drawable.ic_v2_bolt, null, R.string.onb_dtek_title, R.string.onb_dtek_sub).apply { setPadding(0, dp(20), 0, dp(8)) })
+        extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = p.address?.label() ?: getString(R.string.onb_dtek_button)
+            setOnClickListener {
+                startActivity(Intent(this@OnboardingActivity, AddressActivity::class.java).putExtra(AddressActivity.EXTRA_PLACE, place.id))
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
     }
 
     /** Once region and queue are set: a line saying so and the live status card for this address. */

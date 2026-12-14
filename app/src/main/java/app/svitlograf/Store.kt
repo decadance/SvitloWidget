@@ -356,6 +356,7 @@ object Store {
         val backup = runCatching { Backup.sync(ctx, loadMain(ctx), mainFrozen(ctx)) }.getOrDefault(false)
         if (res is Result.Updated || volyn || backup) load(ctx)?.let { announce(ctx, it) }
         Svitlobot.syncAll(ctx)
+        runCatching { Dtek.syncAll(ctx) }
         Widget.updateAll(ctx)
         Live.refresh(ctx)
         Shortcuts.update(ctx)
