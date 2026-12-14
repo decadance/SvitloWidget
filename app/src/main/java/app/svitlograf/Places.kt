@@ -14,7 +14,7 @@ data class Place(
     val notifyBefore: Boolean = true,
     /** Public SvitloBot channel (t.me name) that shows the actual power state here. */
     val channel: String? = null,
-    /** Exact address on a DTEK site, for emergency outages (prototype). */
+    /** Exact address on a DTEK site, for emergency outages. */
     val address: Dtek.Address? = null,
 ) {
     val configured: Boolean get() = region != null && group != null

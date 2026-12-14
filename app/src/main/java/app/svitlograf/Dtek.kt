@@ -27,7 +27,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Emergency outages for one exact address, read by the phone itself from DTEK's "check your address" page (prototype).
+ * Emergency outages for one exact address, read by the phone itself from DTEK's "check your address" page.
  * Flow: GET /ua/shutdowns (csrf meta + cookies + street list), then POST /ua/ajax method=getHomeNum per street.
  * dtek-oem answers plain HTTP; krem/dnem/kem sit behind an Imperva JS challenge, so a hidden WebView passes it first.
  */
@@ -84,7 +84,7 @@ object Dtek {
         }
     }
 
-    /** Stored per address (place id) after each check; [via] and [debug] are for the prototype card. */
+    /** Stored per address (place id) after each check; [via] and [debug] are shown in debug builds. */
     class State(
         val checkedAt: Long,
         val house: House?,

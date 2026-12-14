@@ -126,7 +126,7 @@
     <string name="next_on_at_tomorrow">Увімкнуть завтра о %1$s</string>
     <string name="with_power_total">%1$s · світло %2$s</string>
 
-    <!-- SvitloBot (prototype) -->
+    <!-- SvitloBot -->
     <string name="sb_title">Фактичний стан (СвітлоБот)</string>
     <string name="sb_hint">Оберіть на мапі СвітлоБот біля дому або вставте посилання на його канал. Віджет показуватиме, чи світло є насправді.</string>
     <string name="sb_link">Канал СвітлоБота</string>
@@ -439,7 +439,7 @@
     <string name="dev_off_mid">мало бути світло до %1$s</string>
     <string name="dev_since_short">з %1$s</string>
 
-    <!-- DTEK emergency outages by exact address (prototype) -->
+    <!-- DTEK emergency outages by exact address -->
     <string name="dtek_oem">ДТЕК Одеські електромережі</string>
     <string name="dtek_krem">ДТЕК Київські регіональні електромережі</string>
     <string name="dtek_dnem">ДТЕК Дніпровські електромережі</string>

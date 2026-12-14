@@ -126,7 +126,7 @@
     <string name="next_on_at_tomorrow">Back tomorrow at %1$s</string>
     <string name="with_power_total">%1$s · power %2$s</string>
 
-    <!-- SvitloBot (prototype) -->
+    <!-- SvitloBot -->
     <string name="sb_title">Actual state (SvitloBot)</string>
     <string name="sb_hint">Pick a SvitloBot near your home on the map or paste its channel link. The widget will show whether the power is really on.</string>
     <string name="sb_link">SvitloBot channel</string>
@@ -441,7 +441,7 @@
     <string name="dev_off_mid">should be on until %1$s</string>
     <string name="dev_since_short">since %1$s</string>
 
-    <!-- DTEK emergency outages by exact address (prototype) -->
+    <!-- DTEK emergency outages by exact address -->
     <string name="dtek_oem">DTEK Odesa Grids</string>
     <string name="dtek_krem">DTEK Kyiv Regional Grids</string>
     <string name="dtek_dnem">DTEK Dnipro Grids</string>

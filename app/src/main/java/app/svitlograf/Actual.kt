@@ -57,9 +57,13 @@ object Facts {
     /** For an address: only a configured one (region and group known) uses its SvitloBot channel. */
     fun of(ctx: Context, place: Place?, scheduled: Power, configured: Boolean, nowMs: Long = System.currentTimeMillis()): Actual {
         val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+        return resolve(scheduled, fact, Dtek.active(ctx, place, nowMs), nowMs)
+    }
+
+    /** With a DTEK outage at the address: power off, unless a fresh SvitloBot fact says on (then the outage is only a note). */
+    fun resolve(scheduled: Power, fact: Svitlobot.State?, outage: Dtek.House?, nowMs: Long): Actual {
         val base = resolve(scheduled, fact, nowMs)
-        val h = Dtek.active(ctx, place, nowMs) ?: return base
-        // A fresh SvitloBot "on" wins the status; the DTEK outage stays as a note.
+        val h = outage ?: return base
         if (fresh(fact, nowMs) == true) return Actual(scheduled, Power.ON, base.deviation, base.since, h)
         return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h)
     }

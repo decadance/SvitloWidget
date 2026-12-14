@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Exact address on a DTEK site (prototype): city → street → house, each with suggestions from DTEK's own lists.
+ * Exact address on a DTEK site: city → street → house, each with suggestions from DTEK's own lists.
  * Picking the house shows its queue and any outage on it right away.
  */
 class AddressActivity : AppCompatActivity() {

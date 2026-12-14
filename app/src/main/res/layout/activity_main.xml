@@ -242,7 +242,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Exact address on a DTEK site for emergency outages (prototype) -->
+            <!-- Exact address on a DTEK site for emergency outages -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/dtek_card"
                 style="@style/Seg.Mid"
@@ -276,7 +276,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Actual state from a public SvitloBot channel (prototype) -->
+            <!-- Actual state from a public SvitloBot channel -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Seg.Mid"
                 android:layout_width="match_parent"
