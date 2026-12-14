@@ -4,7 +4,7 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **2.0.1** (versionCode **20**), `main` @ `96b4808` (PR #31), tag `v2.0.1`, GitHub release with `svitlograf-2.0.1.apk` (SHA-256 `af9cd7a60a4d93a3e4cffdc3d473a8c8aede2f39a320989437bac46572529892`, no mascots), update feed on 2.0.1 (2026-12-13). Play: Alpha 2.0.1 (code 20, no billing, notes uk + en-US) sent for review 2026-12-13.
+- Current release: **2.1.0** (versionCode **21**), `main` @ `124be20` (PR #35, on top of #33, #34), tag `v2.1.0`, GitHub release with `svitlograf-2.1.0.apk` (SHA-256 `7a09a7941a49d41f871f74f20a87e625ffb6cb1089380b01465565f72e564696`, no mascots), update feed on 2.1.0 (2026-12-14). Play: Alpha 2.1.0 (code 21, no billing, notes uk + en-US) sent for review 2026-12-14 (no warnings at submission; Data safety form not changed).
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
@@ -138,7 +138,7 @@ keystore.properties.example     Template for local signing config
 Requirements: JDK 17+ (CI uses 21), Android SDK with compileSdk **37**, Gradle wrapper **9.6.0**, AGP **9.5.1** with built-in Kotlin (no separate Kotlin plugin). minSdk 26, targetSdk 37. Dependencies: WorkManager 2.11.2, AppCompat 1.7.1, Material 1.14.0; tests: Robolectric 4.17, JUnit 4.
 
 ```sh
-./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (2.0.1: 124 github, 159 play)
+./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # all tests, both flavors (2.1.0: 142 github, 177 play)
 ./gradlew lintGithubRelease                                 # must stay at 0 errors
 ./gradlew assembleGithubRelease                             # signed APK for GitHub/updates
 ./gradlew bundlePlayRelease                                 # AAB for Google Play
@@ -273,3 +273,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 1.7.4 | 18 | An outage running into a day with no schedule yet has no known end (`Interval.open`): live countdown, widget/TV list and reminder no longer promise power at 24:00 |
 | 2.0.0 | 19 | Schedule in the app (Зараз/Графік/Адреси), four new widgets, onboarding, SvitloBot fact over schedule ("не за графіком") everywhere; Play: Ліхтарик & Іскра with a free Гардероб |
 | 2.0.1 | 20 | Mascot no longer covers the Зараз buttons (no SvitloBot, no countdown) and no endless relayout when he has no room; «До кінця доби · завтра ще невідомо» instead of «Без змін до кінця графіка» when tomorrow isn't out |
+| 2.1.0 | 21 | DTEK emergency outages by exact address (Kyiv, Kyiv/Odesa/Dnipropetrovsk regions) with expected restore time; Remind button removed from the Now card; 4×2 widget added at the right size |
