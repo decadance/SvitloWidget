@@ -190,6 +190,9 @@ class MainActivity : AppCompatActivity() {
             false
         }
 
+        findViewById<MaterialButton>(R.id.btn_dtek_address).setOnClickListener {
+            startActivity(Intent(this, AddressActivity::class.java).putExtra(AddressActivity.EXTRA_PLACE, place.id))
+        }
         findViewById<MaterialButton>(R.id.btn_refresh).setOnClickListener { Sync.now(this) }
         findViewById<MaterialButton>(R.id.btn_widget).setOnClickListener { pinWidget() }
         findViewById<MaterialButton>(R.id.btn_delete).setOnClickListener { confirmDelete() }
@@ -325,6 +328,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun describeDtek(p: Place): CharSequence {
+        val a = p.address ?: return getString(R.string.dtek_card_hint)
+        val st = Dtek.state(this, p.id)
+        val h = st?.house
+        val line = when {
+            st == null -> ""
+            h != null && h.unplanned -> getString(R.string.dtek_card_outage, h.reason, h.end?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm, d.MM")) ?: "?")
+            h != null -> getString(R.string.dtek_no_outage)
+            else -> getString(R.string.dtek_failed, st.error)
+        }
+        val checked = st?.takeIf { it.checkedAt > 0 }?.let { getString(R.string.dtek_card_checked, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it.checkedAt))) }.orEmpty()
+        return listOf(a.label(), line, checked).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
     private fun describeChannel(p: Place, feed: Feed?): String {
@@ -797,6 +814,8 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.sb_status).text = describeChannel(p, feed)
         val sbLink = findViewById<TextInputEditText>(R.id.sb_link)
+        findViewById<TextView>(R.id.dtek_status).text = describeDtek(p)
+        findViewById<MaterialButton>(R.id.btn_dtek_address).setText(if (p.address != null) R.string.dtek_card_change else R.string.dtek_card_add)
         if (!sbLink.hasFocus()) sbLink.setText(p.channel?.let { getString(R.string.sb_link_fmt, it) } ?: "")
         findViewById<View>(R.id.btn_sb_remove).visibility = if (p.channel != null) View.VISIBLE else View.GONE
 

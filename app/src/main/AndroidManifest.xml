@@ -79,6 +79,11 @@
         </service>
 
         <activity
+            android:name=".AddressActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".MapActivity"
             android:exported="false"
             android:label="@string/sb_map_title" />

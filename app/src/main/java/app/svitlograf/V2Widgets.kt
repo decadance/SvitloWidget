@@ -118,7 +118,7 @@ object V2Widgets {
 
     /** "Off at 21:00" / "Back on tomorrow at 07:00", or why there is no countdown. */
     private fun nextLabel(ctx: Context, s: S, short: Boolean): String {
-        if (s.actual.offSchedule) return if (short) ctx.getString(R.string.dev_short) else s.note.orEmpty()
+        if (s.actual.offSchedule) return if (short) Facts.short(ctx, s.actual) else s.note.orEmpty()
         val next = s.next ?: return ctx.getString(when {
             !s.configured -> R.string.setup_hint
             s.state == Power.UNKNOWN -> R.string.not_published
@@ -142,8 +142,7 @@ object V2Widgets {
     })
 
     /** Why a row has no countdown, short enough for the right edge of a row. */
-    private fun shortState(ctx: Context, s: S) = ctx.getString(when {
-        s.actual.offSchedule -> R.string.dev_short
+    private fun shortState(ctx: Context, s: S) = if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
         !s.configured -> R.string.v2_not_set_short
         s.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
         s.snap.tomorrow == null -> R.string.v2_until_eod_short
@@ -185,8 +184,7 @@ object V2Widgets {
         // The chip shares the status line: only on wide cards.
         if (sb == null || h < 150 || !roomy || w < 260) v.setViewVisibility(R.id.fact, View.GONE) else {
             val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
-            v.setTextViewText(R.id.fact, ctx.getString(when {
-                s.actual.offSchedule -> R.string.dev_short
+            v.setTextViewText(R.id.fact, if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
                 !fresh -> R.string.v2_fact_unknown
                 sb.on == true -> R.string.v2_fact_on
                 else -> R.string.v2_fact_off

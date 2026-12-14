@@ -14,6 +14,8 @@ data class Place(
     val notifyBefore: Boolean = true,
     /** Public SvitloBot channel (t.me name) that shows the actual power state here. */
     val channel: String? = null,
+    /** Exact address on a DTEK site, for emergency outages (prototype). */
+    val address: Dtek.Address? = null,
 ) {
     val configured: Boolean get() = region != null && group != null
 
@@ -30,6 +32,7 @@ data class Place(
         .put("notifyChanges", notifyChanges)
         .put("notifyBefore", notifyBefore)
         .put("channel", channel ?: JSONObject.NULL)
+        .put("address", address?.toJson() ?: JSONObject.NULL)
 
     companion object {
         const val MAX = 6
@@ -42,6 +45,7 @@ data class Place(
             notifyChanges = o.optBoolean("notifyChanges", true),
             notifyBefore = o.optBoolean("notifyBefore", true),
             channel = o.optString("channel").takeIf { !o.isNull("channel") && it.isNotEmpty() },
+            address = o.optJSONObject("address")?.let { Dtek.Address.fromJson(it) },
         )
 
         fun listToJson(list: List<Place>): String = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
