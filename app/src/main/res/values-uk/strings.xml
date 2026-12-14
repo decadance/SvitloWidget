@@ -339,8 +339,6 @@
     <string name="v2_fact_on">факт: є</string>
     <string name="v2_fact_off">факт: немає</string>
     <string name="v2_fact_unknown">факт: невідомо</string>
-    <string name="v2_remind">Нагадати за %1$d хв</string>
-    <string name="v2_reminding">Нагадаю за %1$d хв</string>
     <string name="v2_share">Поділитися</string>
     <string name="v2_no_tomorrow">Графіка на завтра ще немає</string>
     <string name="v2_setup">Оберіть регіон і чергу на вкладці «Адреси»</string>

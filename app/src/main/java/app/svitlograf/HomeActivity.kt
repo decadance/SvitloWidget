@@ -116,13 +116,6 @@ class HomeActivity : AppCompatActivity() {
             Snackbar.make(findViewById(R.id.pages), R.string.refreshing, Snackbar.LENGTH_SHORT).setAnchorView(nav).show()
         }
         findViewById<MaterialButton>(R.id.btn_all).setOnClickListener { selectTab(R.id.nav_schedule) }
-        findViewById<MaterialButton>(R.id.hero_remind).setOnClickListener {
-            val p = place
-            prefs.updatePlace(p.copy(notifyBefore = !p.notifyBefore))
-            Alarms.reschedule(this)
-            if (!p.notifyBefore && needNotif()) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
-            render()
-        }
         findViewById<MaterialButton>(R.id.hero_share).setOnClickListener { share() }
         findViewById<MaterialCardView>(R.id.hero).setOnClickListener { if (!place.configured) openPlace(place.id) }
         findViewById<MaterialButton>(R.id.btn_add_widget).setOnClickListener { openMode(MainActivity.MODE_WIDGETS) }
@@ -456,15 +449,9 @@ class HomeActivity : AppCompatActivity() {
             fact.visibility = View.VISIBLE
         }
         findViewById<View>(R.id.hero_actions).visibility = if (d.configured) View.VISIBLE else View.GONE
-        findViewById<MaterialButton>(R.id.hero_remind).apply {
-            val m = prefs.minutesBefore
-            text = getString(if (d.place.notifyBefore) R.string.v2_reminding else R.string.v2_remind, m)
-            backgroundTintList = ColorStateList.valueOf(if (d.place.notifyBefore) t.strong else ColorUtils.setAlphaComponent(t.strong, 40))
-            val fg = if (d.place.notifyBefore) t.bg else t.fg
-            setTextColor(fg); iconTint = ColorStateList.valueOf(fg)
-        }
         findViewById<MaterialButton>(R.id.hero_share).apply {
-            backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(t.strong, 40)); iconTint = ColorStateList.valueOf(t.fg)
+            backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(t.strong, 40))
+            setTextColor(t.fg); iconTint = ColorStateList.valueOf(t.fg)
         }
 
         // Dial
