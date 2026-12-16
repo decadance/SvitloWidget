@@ -43,6 +43,13 @@ object Backup {
         Source("https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json", "vinnitska-oblast", "Вінницька область", "Vinnytsia Region"),
     )
 
+    private val HOUR_KEYS = Array(24) { (it + 1).toString() }
+    private val HOUR_00 = Array(24) { SLOT_HM[it * 2] }
+    private val HOUR_30 = Array(24) { SLOT_HM[it * 2 + 1] }
+    private val EMERG_CANCEL = arrayOf("скасовано", "відновлено", "повертаємось до графіків")
+    private val EMERG_WORDS = arrayOf("екстрені", "аварійні")
+    private val EMERG_LOCAL = arrayOf("районі", "громаді", "частині", "населеному пункті")
+
     private fun file(ctx: Context) = File(ctx.filesDir, "backup.json")
 
     fun stamp(ctx: Context): Long = file(ctx).let { if (it.exists()) it.lastModified() xor it.length() else 0L }
@@ -56,12 +63,8 @@ object Backup {
         if (s == 0L) return null
         cache?.takeIf { it.stamp == s }?.let { return it }
         return runCatching {
-            val text = file(ctx).readText()
-            val arr = JSONObject(text).getJSONArray("regions")
-            val objs = (0 until arr.length()).map { arr.getJSONObject(it) }
-            Cached(s, Parser.parse(text).regions,
-                objs.associate { it.optString("cpu") to it.optLong("fetched_at") },
-                objs.filter { it.optBoolean("override") }.map { it.optString("cpu") }.toSet())
+            val parsed = Parser.parseBackup(file(ctx).readText())
+            Cached(s, parsed.regions, parsed.at, parsed.overrides)
         }.getOrNull()?.also { cache = it }
     }
 
@@ -97,17 +100,38 @@ object Backup {
         val used = Prefs(ctx).places.mapNotNull { it.region }.toSet()
         val today = LocalDate.now(KYIV)
         val now = System.currentTimeMillis()
-        val bodies = mutableMapOf<String, JSONObject?>()
-        val out = linkedMapOf<String, JSONObject>()
+        val needed = ArrayList<Pair<Source, Boolean>>()
         for (s in SOURCES) {
             val missing = base?.region(s.id) == null
             val override = frozen && !missing && s.id in used
-            if (!missing && !override) continue
+            if (missing || override) needed.add(s to override)
+        }
+        val urlsToFetch = needed.mapNotNull { (s, _) ->
+            val prev = oldById[s.id]
+            if (prev != null && s.id !in used) null else s.url
+        }.distinct()
+        val bodies = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+        if (urlsToFetch.size > 1) {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, urlsToFetch.size))
+            try {
+                urlsToFetch.map { url ->
+                    pool.submit {
+                        runCatching { JSONObject(String(get(url), Charsets.UTF_8)) }.getOrNull()?.let { bodies[url] = it }
+                    }
+                }.forEach { runCatching { it.get() } }
+            } finally {
+                pool.shutdown()
+            }
+        } else if (urlsToFetch.size == 1) {
+            val url = urlsToFetch[0]
+            runCatching { JSONObject(String(get(url), Charsets.UTF_8)) }.getOrNull()?.let { bodies[url] = it }
+        }
+        val out = linkedMapOf<String, JSONObject>()
+        for ((s, override) in needed) {
             val prev = oldById[s.id]
             // A missing region nobody follows is read once, so it shows in the picker.
             val fresh = if (prev != null && s.id !in used) null else runCatching {
-                val src = bodies.getOrPut(s.url) { runCatching { JSONObject(String(get(s.url), Charsets.UTF_8)) }.getOrNull() }
-                convert(s, src!!, prev, today, now)
+                convert(s, bodies[s.url]!!, prev, today, now)
             }.getOrNull()
             (fresh ?: prev)?.let { out[s.id] = it.put("override", override) }
         }
@@ -133,41 +157,57 @@ object Backup {
         val data = src.getJSONObject("fact").getJSONObject("data")
         val sched = JSONObject()
         var current = false
-        for (ts in data.keys()) {
+        val tsKeys = data.keys()
+        while (tsKeys.hasNext()) {
+            val ts = tsKeys.next()
             val date = Instant.ofEpochSecond(ts.toLong()).atZone(KYIV).toLocalDate()
             if (date >= today) current = true
+            val dateStr = date.toString()
             val groups = data.getJSONObject(ts)
-            for (gpv in groups.keys()) {
+            val gKeys = groups.keys()
+            while (gKeys.hasNext()) {
+                val gpv = gKeys.next()
                 val hours = groups.getJSONObject(gpv)
                 val slots = JSONObject()
                 var before = "yes"
                 for (h in 0 until 24) {
-                    val v = hours.optString((h + 1).toString())
-                    val (a, b) = when (v) {
-                        "no" -> 2 to 2
-                        "first" -> 2 to 1
-                        "second" -> 1 to 2
+                    val v = hours.optString(HOUR_KEYS[h])
+                    val a: Int
+                    val b: Int
+                    when (v) {
+                        "no" -> { a = 2; b = 2 }
+                        "first" -> { a = 2; b = 1 }
+                        "second" -> { a = 1; b = 2 }
                         // "Maybe" in the second half: the first half still continues an outage (always in Poltava).
-                        "msecond" -> (if (s.poltava || before == "no") 2 else 1) to 1
-                        else -> 1 to 1 // yes, mfirst, maybe
+                        "msecond" -> { a = if (s.poltava || before == "no") 2 else 1; b = 1 }
+                        else -> { a = 1; b = 1 } // yes, mfirst, maybe
                     }
-                    slots.put("%02d:00".format(java.util.Locale.US, h), a)
-                    slots.put("%02d:30".format(java.util.Locale.US, h), b)
+                    slots.put(HOUR_00[h], a)
+                    slots.put(HOUR_30[h], b)
                     before = v
                 }
-                val g = gpv.removePrefix("GPV")
-                (sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }).put(date.toString(), slots)
+                val g = if (gpv.startsWith("GPV")) gpv.substring(3) else gpv
+                (sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }).put(dateStr, slots)
             }
         }
         if (sched.length() == 0) error("no schedule")
         var kept = false
         val prevSched = prev?.optJSONObject("schedule")
-        for (g in prevSched?.keys()?.asSequence().orEmpty()) {
-            val days = prevSched!!.getJSONObject(g)
-            for (d in days.keys()) {
-                if (LocalDate.parse(d) < today) continue
-                val dst = sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }
-                if (!dst.has(d)) { dst.put(d, days.get(d)); kept = true }
+        if (prevSched != null) {
+            val todayStr = today.toString()
+            val pgKeys = prevSched.keys()
+            while (pgKeys.hasNext()) {
+                val g = pgKeys.next()
+                val days = prevSched.getJSONObject(g)
+                val dKeys = days.keys()
+                while (dKeys.hasNext()) {
+                    val d = dKeys.next()
+                    val date = Parser.parseIsoDateFast(d) ?: LocalDate.parse(d)
+                    if (date < today && d < todayStr) continue
+                    if (date < today) continue
+                    val dst = sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }
+                    if (!dst.has(d)) { dst.put(d, days.get(d)); kept = true }
+                }
             }
         }
         val status = src.optJSONObject("lastUpdateStatus")
@@ -188,10 +228,12 @@ object Backup {
     fun emergency(text: String): Boolean {
         val t = text.lowercase()
         if (t.isBlank()) return false
-        if (listOf("скасовано", "відновлено", "повертаємось до графіків").any { it in t }) return false
-        if (listOf("екстрені", "аварійні").none { it in t }) return false
+        for (w in EMERG_CANCEL) if (w in t) return false
+        var hasWord = false
+        for (w in EMERG_WORDS) if (w in t) { hasWord = true; break }
+        if (!hasWord) return false
         if ("укренерго" in t && "екстрені" in t) return true
-        if (listOf("районі", "громаді", "частині", "населеному пункті").any { it in t }) return false
+        for (w in EMERG_LOCAL) if (w in t) return false
         return true
     }
 

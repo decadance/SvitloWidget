@@ -8,10 +8,8 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import org.json.JSONObject
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.sin
 
 enum class IskraDeformMode {
     RIGID,
@@ -117,9 +115,12 @@ class IskraRigSpec(
     val parts: Map<String, IskraPartSpec>,
 ) {
     companion object {
+        @Volatile private var cachedSpec: IskraRigSpec? = null
+
         fun load(res: Resources): IskraRigSpec {
+            cachedSpec?.let { return it }
             val raw = res.openRawResource(R.raw.iskra_rig).bufferedReader().use { it.readText() }
-            return parse(raw)
+            return parse(raw).also { cachedSpec = it }
         }
 
         fun parse(jsonText: String): IskraRigSpec {
@@ -238,78 +239,134 @@ class IskraMeshDeformer {
     ): FloatArray {
         val count = (cols + 1) * (rows + 1) * 2
         if (verts.size < count) verts = FloatArray(count)
+        val out = verts
         var idx = 0
-        val cx = rx + rw * 0.5f
+        val invCols = 1f / cols
+        val invRows = 1f / rows
 
-        for (row in 0..rows) {
-            val v = row.toFloat() / rows
-            val y = ry + v * rh
-            val vBell = sin(v * PI).toFloat()
-
-            for (col in 0..cols) {
-                val u = col.toFloat() / cols
-                val x = rx + u * rw
-                val nx = (x - cx) / max(1f, rw * 0.5f)
-                val uBell = sin(u * PI).toFloat()
-
-                var dx = 0f
-                var dy = 0f
-
-                when (mode) {
-                    IskraDeformMode.HAIR_TAIL_SWAY -> {
-                        // Top 12px tie-root stays locked inside hair_front while tips swing freely
-                        val t = ((y - (ry + 12f)) / max(1f, rh - 12f)).coerceIn(0f, 1f)
-                        val sway = t * t
-                        dx += lagX * 1.9f * sway + yaw * 8f * t
-                        dy += lagY * 0.6f * sway + abs(lagX) * 0.08f * sway
+        when (mode) {
+            IskraDeformMode.HAIR_TAIL_SWAY -> {
+                val invH = 1f / max(1f, rh - 12f)
+                val ry12 = ry + 12f
+                val absLag = abs(lagX) * 0.08f
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val t = ((y - ry12) * invH).coerceIn(0f, 1f)
+                    val sway = t * t
+                    val dx = lagX * 1.9f * sway + yaw * 8f * t
+                    val yy = y + (lagY * 0.6f + absLag) * sway
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw + dx
+                        out[idx++] = yy
                     }
-                    IskraDeformMode.HAIR_FRONT_25D -> {
-                        val hang = ((y - 235f) / 210f).coerceIn(0f, 1f)
-                        val hang2 = hang * hang
-                        val upper = 1f - hang
-                        dx += yaw * 10f * upper + lagX * 1.6f * hang2
-                        dy += pitch * 6f * upper + lagY * 0.5f * hang2
-                    }
-                    IskraDeformMode.HEAD_25D -> {
-                        // Chin/neck overlap stays anchored around y >= 245 while cheeks & crown shift in 2.5D
-                        val chinLock = ((256f - y) / 140f).coerceIn(0f, 1f)
-                        dx += yaw * 8f * uBell * vBell * chinLock
-                        dy += pitch * 5f * vBell * chinLock
-                    }
-                    IskraDeformMode.BODY_BREATH -> {
-                        val upper = ((950f - y) / 710f).coerceIn(0f, 1f)
-                        dx += yaw * 5f * upper - squash * nx * 6f * upper
-                        dy += squash * (0.5f - upper) * 5f
-                    }
-                    IskraDeformMode.ARM_SWAY_L -> {
-                        // Shoulder/torso join (top + right edge) stays pinned; forearm & wrist sway organically
-                        val down = ((y - (ry + 24f)) / max(1f, rh - 24f)).coerceIn(0f, 1f)
-                        val outer = ((1f - u) * 0.7f + 0.3f)
-                        val sway = down * down * outer
-                        dx += lagX * 1.3f * sway + squash * 4f * down
-                        dy += lagY * 0.55f * sway
-                    }
-                    IskraDeformMode.ARM_SWAY_R -> {
-                        val down = ((y - (ry + 24f)) / max(1f, rh - 24f)).coerceIn(0f, 1f)
-                        val outer = (u * 0.7f + 0.3f)
-                        val sway = down * down * outer
-                        dx += lagX * 1.3f * sway - squash * 4f * down
-                        dy += lagY * 0.55f * sway
-                    }
-                    IskraDeformMode.ACCESSORY_SWAY -> {
-                        val t = ((y - 290f) / 220f).coerceIn(0f, 1f)
-                        val sway = t * t
-                        dx += lagX * 1.6f * sway + yaw * 4f * (1f - t)
-                        dy += lagY * 0.5f * sway
-                    }
-                    IskraDeformMode.RIGID -> Unit
                 }
-
-                verts[idx++] = x + dx
-                verts[idx++] = y + dy
+            }
+            IskraDeformMode.HAIR_FRONT_25D -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val hang = ((y - 235f) / 210f).coerceIn(0f, 1f)
+                    val hang2 = hang * hang
+                    val upper = 1f - hang
+                    val dx = yaw * 10f * upper + lagX * 1.6f * hang2
+                    val yy = y + pitch * 6f * upper + lagY * 0.5f * hang2
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw + dx
+                        out[idx++] = yy
+                    }
+                }
+            }
+            IskraDeformMode.HEAD_25D -> {
+                val uBells = MeshDeformer.bellTable(cols)
+                val vBells = MeshDeformer.bellTable(rows)
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val chinLock = ((256f - y) / 140f).coerceIn(0f, 1f)
+                    val vBell = vBells[row]
+                    val yawK = yaw * 8f * vBell * chinLock
+                    val yy = y + pitch * 5f * vBell * chinLock
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw + yawK * uBells[col]
+                        out[idx++] = yy
+                    }
+                }
+            }
+            IskraDeformMode.BODY_BREATH -> {
+                val cx = rx + rw * 0.5f
+                val invHalfW = 1f / max(1f, rw * 0.5f)
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val upper = ((950f - y) / 710f).coerceIn(0f, 1f)
+                    val yawDx = yaw * 5f * upper
+                    val sqK = squash * 6f * upper
+                    val yy = y + squash * (0.5f - upper) * 5f
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        val nx = (x - cx) * invHalfW
+                        out[idx++] = x + yawDx - sqK * nx
+                        out[idx++] = yy
+                    }
+                }
+            }
+            IskraDeformMode.ARM_SWAY_L -> {
+                val invH = 1f / max(1f, rh - 24f)
+                val ry24 = ry + 24f
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val down = ((y - ry24) * invH).coerceIn(0f, 1f)
+                    val down2 = down * down
+                    val sqDx = squash * 4f * down
+                    val lxK = lagX * 1.3f * down2
+                    val lyK = lagY * 0.55f * down2
+                    for (col in 0..cols) {
+                        val u = col * invCols
+                        val outer = (1f - u) * 0.7f + 0.3f
+                        out[idx++] = rx + u * rw + lxK * outer + sqDx
+                        out[idx++] = y + lyK * outer
+                    }
+                }
+            }
+            IskraDeformMode.ARM_SWAY_R -> {
+                val invH = 1f / max(1f, rh - 24f)
+                val ry24 = ry + 24f
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val down = ((y - ry24) * invH).coerceIn(0f, 1f)
+                    val down2 = down * down
+                    val sqDx = -squash * 4f * down
+                    val lxK = lagX * 1.3f * down2
+                    val lyK = lagY * 0.55f * down2
+                    for (col in 0..cols) {
+                        val u = col * invCols
+                        val outer = u * 0.7f + 0.3f
+                        out[idx++] = rx + u * rw + lxK * outer + sqDx
+                        out[idx++] = y + lyK * outer
+                    }
+                }
+            }
+            IskraDeformMode.ACCESSORY_SWAY -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val t = ((y - 290f) / 220f).coerceIn(0f, 1f)
+                    val sway = t * t
+                    val dx = lagX * 1.6f * sway + yaw * 4f * (1f - t)
+                    val yy = y + lagY * 0.5f * sway
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw + dx
+                        out[idx++] = yy
+                    }
+                }
+            }
+            IskraDeformMode.RIGID -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw
+                        out[idx++] = y
+                    }
+                }
             }
         }
-        return verts
+        return out
     }
 
     fun draw(
@@ -323,17 +380,21 @@ class IskraMeshDeformer {
         lagX: Float,
         lagY: Float,
     ) {
-        if (part.deformMode == IskraDeformMode.RIGID || part.meshCols <= 1 || part.meshRows <= 1) {
+        if (part.deformMode == IskraDeformMode.RIGID || part.meshCols <= 1 || part.meshRows <= 1 ||
+            (abs(yaw) < 1e-4f && abs(pitch) < 1e-4f && abs(squash) < 1e-4f && abs(lagX) < 0.02f && abs(lagY) < 0.02f)
+        ) {
             MeshDeformer.drawBitmapRect(canvas, bmp, part.x, part.y, part.w, part.h, paint)
             return
         }
+        // Only HEAD_25D varies non-linearly across columns; affine-in-u modes are exact at cols = 1.
+        val cols = if (part.deformMode == IskraDeformMode.HEAD_25D) part.meshCols else 1
         val m = buildMesh(
             part.deformMode,
             part.x, part.y, part.w, part.h,
-            part.meshCols, part.meshRows,
+            cols, part.meshRows,
             yaw, pitch, squash, lagX, lagY,
         )
-        canvas.drawBitmapMesh(bmp, part.meshCols, part.meshRows, m, 0, null, 0, paint)
+        canvas.drawBitmapMesh(bmp, cols, part.meshRows, m, 0, null, 0, paint)
     }
 }
 
@@ -344,10 +405,12 @@ class IskraRig(
     private val res: Resources,
     val spec: IskraRigSpec = IskraRigSpec.load(res),
 ) {
-    private val bitmaps = HashMap<Int, Bitmap>()
     private val deformer = IskraMeshDeformer()
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val boneMatrix = Matrix()
+    private val mBody = Matrix()
+    private val mHead = Matrix()
+    private val cmds = ArrayList<DrawCmd>(14)
 
     private fun spring(key: String, defPeriod: Float, defDamp: Float, defGain: Float): MotionResponse {
         val c = spec.springs[key]
@@ -375,7 +438,7 @@ class IskraRig(
     var lagArmR = 0f; private set
     var lagOutfitSway = 0f; private set
 
-    private fun bitmap(resId: Int): Bitmap = bitmaps.getOrPut(resId) {
+    private fun bitmap(resId: Int): Bitmap = sharedBitmaps.getOrPut(resId) {
         BitmapFactory.decodeResource(res, resId)
     }
 
@@ -440,7 +503,7 @@ class IskraRig(
         drawCandleFlame: (Canvas, Float, Float, Boolean) -> Unit,
         drawPinGlow: (Canvas, Float, Float) -> Unit,
     ) {
-        val cmds = ArrayList<DrawCmd>(14)
+        cmds.clear()
         val hairItem = items.firstOrNull { it.slot == IskraSlot.HAIR }
         val outfitItem = items.firstOrNull { it.slot == IskraSlot.OUTFIT }
         val neckItem = items.firstOrNull { it.slot == IskraSlot.NECK }
@@ -498,18 +561,26 @@ class IskraRig(
 
         cmds.sortBy { it.zOrder }
 
-        for (cmd in cmds) {
+        computeBoneMatrix("body", p, mBody)
+        computeBoneMatrix("head", p, mHead)
+
+        for (ci in cmds.indices) {
+            val cmd = cmds[ci]
             when (cmd) {
                 is DrawCmd.Part -> {
-                    computeBoneMatrix(cmd.spec.parent, p, boneMatrix)
-                    if (cmd.spec.id == "acc_glasses") {
-                        boneMatrix.preTranslate(p.headYaw * 3.5f, p.headPitch * 2.0f)
-                    }
-                    if (cmd.offsetX != 0f || cmd.offsetY != 0f) {
-                        boneMatrix.preTranslate(cmd.offsetX, cmd.offsetY)
+                    val baseMat = if (cmd.spec.parent == "head") mHead else mBody
+                    val needsMod = cmd.spec.id == "acc_glasses" || cmd.offsetX != 0f || cmd.offsetY != 0f
+                    val mat = if (!needsMod) baseMat else boneMatrix.also {
+                        it.set(baseMat)
+                        if (cmd.spec.id == "acc_glasses") {
+                            it.preTranslate(p.headYaw * 3.5f, p.headPitch * 2.0f)
+                        }
+                        if (cmd.offsetX != 0f || cmd.offsetY != 0f) {
+                            it.preTranslate(cmd.offsetX, cmd.offsetY)
+                        }
                     }
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mat)
                     bmpPaint.alpha = 255
                     val lagX = when (cmd.spec.id) {
                         "hair_tail_l" -> lagHairTailL
@@ -528,27 +599,24 @@ class IskraRig(
                     canvas.restore()
                 }
                 is DrawCmd.FaceBaseOverlay -> {
-                    computeBoneMatrix("head", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mHead)
                     canvas.translate(spec.faceAnchorX + p.headYaw * 7f, spec.faceAnchorY + p.headPitch * 4.5f)
                     canvas.scale(spec.faceScale, spec.faceScale)
                     drawFaceBase(canvas)
                     canvas.restore()
                 }
                 is DrawCmd.FaceBrowsOverlay -> {
-                    computeBoneMatrix("head", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mHead)
                     canvas.translate(spec.faceAnchorX + p.headYaw * 7f, spec.faceAnchorY + p.headPitch * 4.5f)
                     canvas.scale(spec.faceScale, spec.faceScale)
                     drawBrows(canvas)
                     canvas.restore()
                 }
                 is DrawCmd.CandleFlameOverlay -> {
-                    computeBoneMatrix("body", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mBody)
                     val wx = (if (cmd.solo) spec.candleSoloWickX else spec.candleWickX) + cmd.soloOffsetX
                     val wy = (if (cmd.solo) spec.candleSoloWickY else spec.candleWickY) + cmd.soloOffsetY
                     drawCandleFlame(canvas, wx, wy, cmd.solo)
@@ -556,13 +624,16 @@ class IskraRig(
                 }
                 is DrawCmd.PinGlowOverlay -> {
                     val anchor = spec.pinAnchors[cmd.pinKey] ?: (571f to 133f)
-                    computeBoneMatrix("head", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mHead)
                     drawPinGlow(canvas, anchor.first + p.headYaw * 8f, anchor.second + p.headPitch * 4f)
                     canvas.restore()
                 }
             }
         }
+    }
+
+    companion object {
+        private val sharedBitmaps = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
     }
 }

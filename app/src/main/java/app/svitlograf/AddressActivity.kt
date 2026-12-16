@@ -248,11 +248,13 @@ class AddressActivity : AppCompatActivity() {
     private class SearchAdapter(ctx: Context, val all: List<String>, val prefix: Boolean = false) :
         ArrayAdapter<String>(ctx, android.R.layout.simple_dropdown_item_1line, ArrayList()) {
         private var query = ""
+        private val indexed: List<Dtek.SearchEntry>? = if (prefix) null else Dtek.indexNames(all)
 
         private val filter = object : Filter() {
             override fun performFiltering(q: CharSequence?): FilterResults {
                 val text = q?.toString().orEmpty().trim()
-                val r = if (prefix) all.filter { it.startsWith(text, true) }.take(80) else Dtek.search(all, text, 50)
+                val r = if (prefix) all.filter { it.startsWith(text, true) }.take(80)
+                else Dtek.searchIndexed(indexed!!, text, 50)
                 return FilterResults().apply { values = r; count = r.size }
             }
 

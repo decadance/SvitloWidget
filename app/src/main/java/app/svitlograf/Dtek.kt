@@ -131,13 +131,30 @@ object Dtek {
     private const val UA = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     private val dtekTime = DateTimeFormatter.ofPattern("HH:mm dd.MM.yyyy", Locale.US)
+    private val updateFactFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.US)
     private val csrfRe = Regex("""<meta\s+name="csrf-token"\s+content="([^"]+)"""")
 
     // --- parsing ---
 
     fun parseTime(s: String?): LocalDateTime? = s?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDateTime.parse(it, dtekTime) }.getOrNull() }
 
-    fun group(reason: String): String? = Regex("""GPV(\d+\.\d+)""").find(reason)?.groupValues?.get(1)
+    fun group(reason: String): String? {
+        val len = reason.length
+        var i = reason.indexOf("GPV")
+        while (i >= 0) {
+            var p = i + 3
+            val d1Start = p
+            while (p < len && reason[p] in '0'..'9') p++
+            if (p > d1Start && p < len && reason[p] == '.') {
+                p++
+                val d2Start = p
+                while (p < len && reason[p] in '0'..'9') p++
+                if (p > d2Start) return reason.substring(d1Start, p)
+            }
+            i = reason.indexOf("GPV", i + 3)
+        }
+        return null
+    }
 
     /** getHomeNum's "data": house number → its entry. */
     fun parseHouses(json: JSONObject): Map<String, House> {
@@ -169,58 +186,220 @@ object Dtek {
     }
 
     /** Lowercase, apostrophes dropped, ґ/ї folded, for matching what people type. */
-    fun norm(s: String): String = s.lowercase(Locale.ROOT)
-        .replace("'", "").replace("’", "").replace("ʼ", "").replace("`", "")
-        .replace('ґ', 'г').replace('ё', 'е').replace('ї', 'і').replace(".", " ")
-        .replace(Regex("\\s+"), " ").trim()
+    fun norm(s: String): String {
+        val len = s.length
+        val sb = StringBuilder(len)
+        var pendingSpace = false
+        for (i in 0 until len) {
+            val raw = s[i]
+            if (raw == '\'' || raw == '\u2019' || raw == '\u02BC' || raw == '`') continue
+            if (raw == '.' || raw.isWhitespace()) {
+                if (sb.isNotEmpty()) pendingSpace = true
+                continue
+            }
+            if (pendingSpace) { sb.append(' '); pendingSpace = false }
+            val c = raw.lowercaseChar()
+            sb.append(
+                when (c) {
+                    'ґ' -> 'г'
+                    'ё' -> 'е'
+                    'ї' -> 'і'
+                    else -> c
+                },
+            )
+        }
+        return sb.toString()
+    }
 
     private val streetTypes = setOf("вул", "просп", "пров", "пл", "бульв", "б-р", "туп", "узв", "шосе", "наб", "проїзд", "майд", "м", "с", "смт", "с-ще", "сщ", "мкр", "кв-л", "дор", "лінія", "алея", "в зд", "проспект", "вулиця", "провулок")
+
+    internal fun queryTokens(query: String): List<String> {
+        val n = norm(query)
+        if (n.isEmpty()) return emptyList()
+        val out = ArrayList<String>(4)
+        var i = 0
+        val len = n.length
+        while (i < len) {
+            val sp = n.indexOf(' ', i).let { if (it < 0) len else it }
+            if (sp > i) {
+                val tok = n.substring(i, sp)
+                if (tok !in streetTypes) out.add(tok)
+            }
+            i = sp + 1
+        }
+        return out
+    }
+
+    internal fun matchesNorm(normName: String, tokens: List<String>): Boolean {
+        if (tokens.isEmpty()) return true
+        val nLen = normName.length
+        for (ti in tokens.indices) {
+            val t = tokens[ti]
+            val tLen = t.length
+            var found = false
+            var i = 0
+            while (i <= nLen - tLen) {
+                if (normName.regionMatches(i, t, 0, tLen)) { found = true; break }
+                val sp = normName.indexOf(' ', i)
+                if (sp < 0) break
+                i = sp + 1
+            }
+            if (!found) return false
+        }
+        return true
+    }
+
+    internal fun coreWord(normName: String): String {
+        val len = normName.length
+        var i = 0
+        while (i < len) {
+            val sp = normName.indexOf(' ', i).let { if (it < 0) len else it }
+            if (sp > i) {
+                val w = normName.substring(i, sp)
+                if (w !in streetTypes) return w
+            }
+            i = sp + 1
+        }
+        return ""
+    }
 
     /**
      * Every typed word must start a word of the name; the street type ("вул.", "просп.") is optional.
      * "князя" finds "просп. Князя Володимира Великого"; "кн вол" too.
      */
     fun matches(name: String, query: String): Boolean {
-        val q = norm(query).split(' ').filter { it.isNotEmpty() && it !in streetTypes }
-        if (q.isEmpty()) return true
-        val words = norm(name).split(' ')
-        return q.all { t -> words.any { it.startsWith(t) } }
+        val q = queryTokens(query)
+        return q.isEmpty() || matchesNorm(norm(name), q)
+    }
+
+    internal class SearchEntry(val name: String, val norm: String, val core: String)
+
+    internal fun indexNames(names: List<String>): List<SearchEntry> = ArrayList<SearchEntry>(names.size).apply {
+        for (i in names.indices) {
+            val name = names[i]
+            val n = norm(name)
+            add(SearchEntry(name, n, coreWord(n)))
+        }
+    }
+
+    internal fun searchIndexed(entries: List<SearchEntry>, query: String, limit: Int = 50): List<String> {
+        val q = queryTokens(query)
+        val q0 = q.firstOrNull()
+        val primary = ArrayList<SearchEntry>()
+        val secondary = ArrayList<SearchEntry>()
+        for (i in entries.indices) {
+            val e = entries[i]
+            if (!matchesNorm(e.norm, q)) continue
+            if (q0 != null && e.core.startsWith(q0)) primary.add(e) else secondary.add(e)
+        }
+        val cmp = Comparator<SearchEntry> { a, b -> a.norm.compareTo(b.norm) }
+        primary.sortWith(cmp)
+        val out = ArrayList<String>(minOf(limit, primary.size + secondary.size))
+        for (i in 0 until minOf(limit, primary.size)) out.add(primary[i].name)
+        val rem = limit - out.size
+        if (rem > 0 && secondary.isNotEmpty()) {
+            secondary.sortWith(cmp)
+            for (i in 0 until minOf(rem, secondary.size)) out.add(secondary[i].name)
+        }
+        return out
     }
 
     /** Best matches first: names whose first meaningful word starts with the query, then the rest, alphabetically. */
     fun search(names: Collection<String>, query: String, limit: Int = 50): List<String> {
-        val q = norm(query).split(' ').filter { it.isNotEmpty() && it !in streetTypes }
-        val hits = names.filter { matches(it, query) }
-        fun core(n: String) = norm(n).split(' ').firstOrNull { it !in streetTypes }.orEmpty()
-        return hits.sortedWith(compareBy<String>({ if (q.isNotEmpty() && core(it).startsWith(q[0])) 0 else 1 }, { norm(it) })).take(limit)
+        val q = queryTokens(query)
+        val q0 = q.firstOrNull()
+        val primary = ArrayList<Pair<String, String>>()
+        val secondary = ArrayList<Pair<String, String>>()
+        for (name in names) {
+            val n = norm(name)
+            if (!matchesNorm(n, q)) continue
+            if (q0 != null && coreWord(n).startsWith(q0)) primary.add(name to n) else secondary.add(name to n)
+        }
+        val cmp = Comparator<Pair<String, String>> { a, b -> a.second.compareTo(b.second) }
+        primary.sortWith(cmp)
+        val out = ArrayList<String>(minOf(limit, primary.size + secondary.size))
+        for (i in 0 until minOf(limit, primary.size)) out.add(primary[i].first)
+        val rem = limit - out.size
+        if (rem > 0 && secondary.isNotEmpty()) {
+            secondary.sortWith(cmp)
+            for (i in 0 until minOf(rem, secondary.size)) out.add(secondary[i].first)
+        }
+        return out
+    }
+
+    private fun leadingHouseNum(s: String): Int {
+        val len = s.length
+        if (len == 0 || s[0] !in '0'..'9') return Int.MAX_VALUE
+        var v = 0L
+        var i = 0
+        while (i < len) {
+            val d = s[i] - '0'
+            if (d !in 0..9) break
+            v = v * 10L + d
+            if (v > Int.MAX_VALUE) return Int.MAX_VALUE
+            i++
+        }
+        return v.toInt()
     }
 
     /** House numbers in natural order: 2, 2/1, 2А, 10, 118. */
-    fun sortHouses(hs: Collection<String>): List<String> = hs.sortedWith(compareBy<String>({ Regex("^\\d+").find(it)?.value?.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+    fun sortHouses(hs: Collection<String>): List<String> {
+        val list = ArrayList<Pair<Int, String>>(hs.size)
+        for (h in hs) list.add(leadingHouseNum(h) to h)
+        list.sortWith { a, b ->
+            val c = a.first.compareTo(b.first)
+            if (c != 0) c else a.second.compareTo(b.second)
+        }
+        return ArrayList<String>(list.size).apply { for (p in list) add(p.second) }
+    }
 
     // --- storage ---
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
 
-    fun state(ctx: Context, placeId: Int): State? = State.fromJson(sp(ctx).getString("dtek_$placeId", null))
+    private val stateCache = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, State?>>()
 
-    private fun saveState(ctx: Context, placeId: Int, s: State) = sp(ctx).edit { putString("dtek_$placeId", s.toJson()) }
+    fun state(ctx: Context, placeId: Int): State? {
+        val raw = sp(ctx).getString("dtek_$placeId", null) ?: return null
+        val cached = stateCache[placeId]
+        if (cached != null && (cached.first === raw || cached.first == raw)) return cached.second
+        return State.fromJson(raw).also { stateCache[placeId] = raw to it }
+    }
+
+    private fun saveState(ctx: Context, placeId: Int, s: State) {
+        val json = s.toJson()
+        stateCache[placeId] = json to s
+        sp(ctx).edit { putString("dtek_$placeId", json) }
+    }
 
     /** Stores what the address picker just read, so the address shows its outage without another request. */
     fun save(ctx: Context, placeId: Int, house: House, street: Street?) =
         saveState(ctx, placeId, State(System.currentTimeMillis(), house, street?.updated, street?.via, street?.debug, null))
 
-    fun clear(ctx: Context, placeId: Int) = sp(ctx).edit { remove("dtek_$placeId") }
+    fun clear(ctx: Context, placeId: Int) {
+        stateCache.remove(placeId)
+        sp(ctx).edit { remove("dtek_$placeId") }
+    }
 
     private fun session(ctx: Context, site: Site) = Session.fromJson(sp(ctx).getString("dtek_s_${site.key}", null))
     private fun saveSession(ctx: Context, site: Site, s: Session?) = sp(ctx).edit { if (s == null) remove("dtek_s_${site.key}") else putString("dtek_s_${site.key}", s.toJson()) }
 
     private fun streetsFile(ctx: Context, site: Site) = File(ctx.filesDir, "dtek_streets_${site.key}.json")
 
+    private class StreetsCache(val stamp: Long, val data: Map<String, List<String>>)
+    private val streetsCache = java.util.concurrent.ConcurrentHashMap<Site, StreetsCache>()
+
+    private fun hasFreshStreets(ctx: Context, site: Site): Boolean {
+        val f = streetsFile(ctx, site)
+        return f.exists() && f.length() > 2 && System.currentTimeMillis() - f.lastModified() <= STREETS_MAX_AGE_MS
+    }
+
     fun cachedStreets(ctx: Context, site: Site): Map<String, List<String>>? = runCatching {
         val f = streetsFile(ctx, site)
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > STREETS_MAX_AGE_MS) null
-        else streetsFrom(JSONTokener(f.readText()).nextValue())
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > STREETS_MAX_AGE_MS) return@runCatching null
+        val stamp = f.lastModified() xor f.length()
+        streetsCache[site]?.takeIf { it.stamp == stamp }?.data
+            ?: streetsFrom(JSONTokener(f.readText()).nextValue())?.also { streetsCache[site] = StreetsCache(stamp, it) }
     }.getOrNull()
 
     private fun saveStreets(ctx: Context, site: Site, raw: String) = runCatching { streetsFile(ctx, site).writeText(raw) }
@@ -286,7 +465,7 @@ object Dtek {
         val fields = buildList {
             if (site.hasCity && city != null) add("city" to city)
             add("street" to street)
-            add("updateFact" to LocalDateTime.now(KYIV).format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.US)))
+            add("updateFact" to LocalDateTime.now(KYIV).format(updateFactFmt))
         }
         return "method=getHomeNum&" + fields.mapIndexed { i, (n, v) -> "data[$i][name]=${enc(n)}&data[$i][value]=${enc(v)}" }.joinToString("&")
     }
@@ -337,7 +516,7 @@ object Dtek {
         } catch (e: Exception) {
             log.append("http: ${e.message}; ")
         }
-        val w = web(ctx, site, city, street, needStreets = cachedStreets(ctx, site) == null)
+        val w = web(ctx, site, city, street, needStreets = !hasFreshStreets(ctx, site))
         w.streets?.let { saveStreets(ctx, site, it) }
         val json = w.json ?: throw IllegalStateException(log.append("webview: ${w.error}").toString())
         log.append("webview ${w.ms} ms; ")

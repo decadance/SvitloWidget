@@ -189,9 +189,12 @@ class RigSpec(
     data class SpringConfig(val periodSec: Float, val dampingRatio: Float, val gain: Float)
 
     companion object {
+        @Volatile private var cachedSpec: RigSpec? = null
+
         fun load(res: Resources): RigSpec {
+            cachedSpec?.let { return it }
             val raw = res.openRawResource(R.raw.mascot_rig).bufferedReader().use { it.readText() }
-            return parse(raw)
+            return parse(raw).also { cachedSpec = it }
         }
 
         fun parse(jsonText: String): RigSpec {
@@ -344,74 +347,121 @@ class MeshDeformer {
         cols: Int, rows: Int,
         yaw: Float, pitch: Float, squash: Float,
         lagX: Float, lagY: Float,
+        refCx: Float = rx + rw * 0.5f,
+        refCy: Float = ry + rh * 0.5f,
+        refInvHalfW: Float = 1f / max(1f, rw * 0.5f),
+        refInvHalfH: Float = 1f / max(1f, rh * 0.5f),
     ): FloatArray {
         val count = (cols + 1) * (rows + 1) * 2
         if (verts.size < count) verts = FloatArray(count)
+        val out = verts
         var idx = 0
-        val cx = rx + rw * 0.5f
-        val cy = ry + rh * 0.5f
+        val invCols = 1f / cols
+        val invRows = 1f / rows
 
-        for (row in 0..rows) {
-            val v = row.toFloat() / rows
-            val y = ry + v * rh
-            val ny = (y - cy) / max(1f, rh * 0.5f) // -1..+1
-            val vBell = sin(v * PI).toFloat()
-
-            for (col in 0..cols) {
-                val u = col.toFloat() / cols
-                val x = rx + u * rw
-                val nx = (x - cx) / max(1f, rw * 0.5f) // -1..+1
-                val uBell = sin(u * PI).toFloat()
-
-                var dx = 0f
-                var dy = 0f
-
-                when (mode) {
-                    DeformMode.GLASS_25D -> {
-                        // Perimeter stays tucked inside cap/base while inner glass bell turns richly in 2.5D
-                        val depthWeight = 0.08f + 0.92f * uBell * (0.4f + 0.6f * vBell)
-                        dx += yaw * 26f * depthWeight
-                        dy += pitch * 14f * (0.18f + 0.82f * vBell) * (0.25f + 0.75f * uBell)
-                        dx -= abs(yaw) * nx * 4f * uBell
-                        dx -= squash * nx * 16f * vBell
-                        dy += squash * ny * 10f * vBell
+        when (mode) {
+            DeformMode.GLASS_25D -> {
+                val uBells = bellTable(cols)
+                val vBells = bellTable(rows)
+                val absYaw4 = abs(yaw) * 4f
+                val yaw26 = yaw * 26f
+                val pitch14 = pitch * 14f
+                val sq16 = squash * 16f
+                val sq10 = squash * 10f
+                for (row in 0..rows) {
+                    val v = row * invRows
+                    val y = ry + v * rh
+                    val ny = (y - refCy) * refInvHalfH
+                    val vBell = vBells[row]
+                    val vDepth = 0.4f + 0.6f * vBell
+                    val pRow = pitch14 * (0.18f + 0.82f * vBell)
+                    val sqRowX = sq16 * vBell
+                    val sqRowY = sq10 * ny * vBell
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        val nx = (x - refCx) * refInvHalfW
+                        val uBell = uBells[col]
+                        val dx = yaw26 * (0.08f + 0.92f * uBell * vDepth) - absYaw4 * nx * uBell - sqRowX * nx
+                        val dy = pRow * (0.25f + 0.75f * uBell) + sqRowY
+                        out[idx++] = x + dx
+                        out[idx++] = y + dy
                     }
-                    DeformMode.CAP_25D -> {
-                        // Canonical cap height factor (0 at brim y=336, ~1 at cap knob y=156, >1 at hat pom-pom)
-                        val heightFactor = ((336f - y) / 180f).coerceIn(-0.1f, 1.35f)
-                        dx += yaw * (14f * heightFactor - 4f)
-                        dy += pitch * (12f * heightFactor - 3f) + yaw * nx * 5f * (1f - heightFactor.coerceIn(0f, 1f))
-                        dx += lagX * (0.4f + 0.6f * heightFactor.coerceAtLeast(0f))
-                        dy += lagY * (0.4f + 0.6f * heightFactor.coerceAtLeast(0f))
-                    }
-                    DeformMode.BASE_SQUASH -> {
-                        // Top collar follows glass/waist squash while bottom sits anchored
-                        val topFactor = 1f - v
-                        dx += yaw * 6f * topFactor - squash * nx * 12f * (0.3f + 0.7f * vBell)
-                        dy += squash * (0.5f - v) * 8f
-                    }
-                    DeformMode.SCARF_SWAY -> {
-                        // Collar stays pinned around y=550; hanging scarf/blanket ends sway with secondary lag
-                        val tHang = ((y - 550f) / 240f).coerceIn(0f, 1f)
-                        val hang = tHang * tHang
-                        dx += lagX * 1.6f * hang + yaw * 6f * (1f - tHang)
-                        dy += lagY * 0.9f * hang - squash * ny * 5f * tHang
-                    }
-                    DeformMode.HANDLE_SWAY -> {
-                        // Bottom lugs stay pinned inside cap (y>=248); upper arch swings smoothly
-                        val tArch = ((248f - y) / 180f).coerceIn(0f, 1f)
-                        val sway = tArch * tArch
-                        dx += lagX * 2.1f * sway + yaw * 6f * tArch
-                        dy += pitch * 10f * tArch + lagY * 0.4f * sway
-                    }
-                    DeformMode.RIGID -> Unit
                 }
-
-                verts[idx++] = x + dx
-                verts[idx++] = y + dy
+            }
+            DeformMode.CAP_25D -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val hf = ((336f - y) / 180f).coerceIn(-0.1f, 1.35f)
+                    val hfPos = if (hf > 0f) hf else 0f
+                    val lagW = 0.4f + 0.6f * hfPos
+                    val baseDx = yaw * (14f * hf - 4f) + lagX * lagW
+                    val baseDy = pitch * (12f * hf - 3f) + lagY * lagW
+                    val yawEdge = yaw * 5f * (1f - hf.coerceIn(0f, 1f))
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        val nx = (x - refCx) * refInvHalfW
+                        out[idx++] = x + baseDx
+                        out[idx++] = y + baseDy + yawEdge * nx
+                    }
+                }
+            }
+            DeformMode.BASE_SQUASH -> {
+                val vBells = bellTable(rows)
+                for (row in 0..rows) {
+                    val v = row * invRows
+                    val y = ry + v * rh
+                    val yawDx = yaw * 6f * (1f - v)
+                    val sqK = squash * 12f * (0.3f + 0.7f * vBells[row])
+                    val dy = squash * (0.5f - v) * 8f
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        val nx = (x - refCx) * refInvHalfW
+                        out[idx++] = x + yawDx - sqK * nx
+                        out[idx++] = y + dy
+                    }
+                }
+            }
+            DeformMode.SCARF_SWAY -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val ny = (y - refCy) * refInvHalfH
+                    val tHang = ((y - 550f) / 240f).coerceIn(0f, 1f)
+                    val hang = tHang * tHang
+                    val dx = lagX * 1.6f * hang + yaw * 6f * (1f - tHang)
+                    val dy = lagY * 0.9f * hang - squash * ny * 5f * tHang
+                    val yy = y + dy
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        out[idx++] = x + dx
+                        out[idx++] = yy
+                    }
+                }
+            }
+            DeformMode.HANDLE_SWAY -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    val tArch = ((248f - y) / 180f).coerceIn(0f, 1f)
+                    val sway = tArch * tArch
+                    val dx = lagX * 2.1f * sway + yaw * 6f * tArch
+                    val yy = y + pitch * 10f * tArch + lagY * 0.4f * sway
+                    for (col in 0..cols) {
+                        val x = rx + col * invCols * rw
+                        out[idx++] = x + dx
+                        out[idx++] = yy
+                    }
+                }
+            }
+            DeformMode.RIGID -> {
+                for (row in 0..rows) {
+                    val y = ry + row * invRows * rh
+                    for (col in 0..cols) {
+                        out[idx++] = rx + col * invCols * rw
+                        out[idx++] = y
+                    }
+                }
             }
         }
-        return verts
+        return out
     }
 
     fun draw(
@@ -425,22 +475,27 @@ class MeshDeformer {
         lagX: Float,
         lagY: Float,
     ) {
-        if (part.deformMode == DeformMode.RIGID || part.meshCols <= 1 || part.meshRows <= 1) {
+        if (part.deformMode == DeformMode.RIGID || part.meshCols <= 1 || part.meshRows <= 1 ||
+            (abs(yaw) < 1e-4f && abs(pitch) < 1e-4f && abs(squash) < 1e-4f && abs(lagX) < 0.02f && abs(lagY) < 0.02f)
+        ) {
             drawBitmapRect(canvas, bmp, part.x, part.y, part.w, part.h, paint)
             return
         }
+        val cols = if (part.deformMode == DeformMode.GLASS_25D) part.meshCols else 1
         val m = buildMesh(
             part.deformMode,
             part.x, part.y, part.w, part.h,
-            part.meshCols, part.meshRows,
+            cols, part.meshRows,
             yaw, pitch, squash, lagX, lagY,
         )
-        canvas.drawBitmapMesh(bmp, part.meshCols, part.meshRows, m, 0, null, 0, paint)
+        canvas.drawBitmapMesh(bmp, cols, part.meshRows, m, 0, null, 0, paint)
     }
 
-    fun drawOutfit(
+    internal class CroppedOutfit(val bmp: Bitmap, val x: Float, val y: Float, val w: Float, val h: Float)
+
+    internal fun drawCroppedOutfit(
         canvas: Canvas,
-        bmp: Bitmap,
+        cropped: CroppedOutfit,
         outfit: Outfit,
         canvasW: Float,
         canvasH: Float,
@@ -451,24 +506,37 @@ class MeshDeformer {
         lagX: Float,
         lagY: Float,
     ) {
-        if (outfit.deformMode == DeformMode.RIGID) {
-            drawBitmapRect(canvas, bmp, 0f, 0f, canvasW, canvasH, paint)
+        if (cropped.w <= 0f || cropped.h <= 0f) return
+        if (outfit.deformMode == DeformMode.RIGID ||
+            (abs(yaw) < 1e-4f && abs(pitch) < 1e-4f && abs(squash) < 1e-4f && abs(lagX) < 0.02f && abs(lagY) < 0.02f)
+        ) {
+            drawBitmapRect(canvas, cropped.bmp, cropped.x, cropped.y, cropped.w, cropped.h, paint)
             return
         }
-        val cols = 6
-        val rows = 8
+        val cols = if (outfit.deformMode == DeformMode.GLASS_25D) 4 else 1
+        val rows = 6
         val m = buildMesh(
             outfit.deformMode,
-            0f, 0f, canvasW, canvasH,
+            cropped.x, cropped.y, cropped.w, cropped.h,
             cols, rows,
             yaw, pitch, squash, lagX, lagY,
+            refCx = canvasW * 0.5f,
+            refCy = canvasH * 0.5f,
+            refInvHalfW = 1f / max(1f, canvasW * 0.5f),
+            refInvHalfH = 1f / max(1f, canvasH * 0.5f),
         )
-        canvas.drawBitmapMesh(bmp, cols, rows, m, 0, null, 0, paint)
+        canvas.drawBitmapMesh(cropped.bmp, cols, rows, m, 0, null, 0, paint)
     }
 
     companion object {
         private val tmpSrc = Rect()
         private val tmpDst = RectF()
+        private val bellTables = Array(16) { n ->
+            if (n <= 0) FloatArray(0) else FloatArray(n + 1) { i -> sin(i.toDouble() / n * PI).toFloat() }
+        }
+
+        internal fun bellTable(n: Int): FloatArray =
+            if (n < bellTables.size) bellTables[n] else FloatArray(n + 1) { i -> sin(i.toDouble() / n * PI).toFloat() }
 
         fun drawBitmapRect(canvas: Canvas, bmp: Bitmap, x: Float, y: Float, w: Float, h: Float, paint: Paint) {
             tmpSrc.set(0, 0, bmp.width, bmp.height)
@@ -485,10 +553,15 @@ class MascotRig(
     private val res: Resources,
     val spec: RigSpec = RigSpec.load(res),
 ) {
-    private val bitmaps = HashMap<Int, Bitmap>()
     private val deformer = MeshDeformer()
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val boneMatrix = Matrix()
+    private val mGround = Matrix()
+    private val mFeet = Matrix()
+    private val mBody = Matrix()
+    private val mHead = Matrix()
+    private val mCap = Matrix()
+    private val cmds = ArrayList<DrawCmd>(18)
 
     private fun spring(key: String, defPeriod: Float, defDamp: Float, defGain: Float): MotionResponse {
         val c = spec.springs[key]
@@ -517,8 +590,57 @@ class MascotRig(
     var lagOutfitX = 0f; private set
     var lagOutfitY = 0f; private set
 
-    private fun bitmap(resId: Int): Bitmap = bitmaps.getOrPut(resId) {
+    private fun bitmap(resId: Int): Bitmap = sharedBitmaps.getOrPut(resId) {
         BitmapFactory.decodeResource(res, resId)
+    }
+
+    private fun croppedOutfit(resId: Int): MeshDeformer.CroppedOutfit = sharedOutfits.getOrPut(resId) {
+        val src = BitmapFactory.decodeResource(res, resId)
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        var t = 0
+        top@ while (t < h) {
+            val row = t * w
+            for (x in 0 until w) if ((px[row + x] ushr 24) > 0) break@top
+            t++
+        }
+        if (t >= h) {
+            src.recycle()
+            return@getOrPut MeshDeformer.CroppedOutfit(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), 0f, 0f, 0f, 0f)
+        }
+        var b = h - 1
+        bot@ while (b > t) {
+            val row = b * w
+            for (x in 0 until w) if ((px[row + x] ushr 24) > 0) break@bot
+            b--
+        }
+        var l = w - 1
+        var r = 0
+        for (y in t..b) {
+            val row = y * w
+            var x = 0
+            while (x < l) {
+                if ((px[row + x] ushr 24) > 0) { l = x; break }
+                x++
+            }
+            x = w - 1
+            while (x > r) {
+                if ((px[row + x] ushr 24) > 0) { r = x; break }
+                x--
+            }
+        }
+        val pad = 2
+        val cl = (l - pad).coerceAtLeast(0)
+        val ct = (t - pad).coerceAtLeast(0)
+        val cr = (r + 1 + pad).coerceAtMost(w)
+        val cb = (b + 1 + pad).coerceAtMost(h)
+        val cropped = Bitmap.createBitmap(src, cl, ct, cr - cl, cb - ct)
+        src.recycle()
+        val kx = spec.canvasW / w
+        val ky = spec.canvasH / h
+        MeshDeformer.CroppedOutfit(cropped, cl * kx, ct * ky, (cr - cl) * kx, (cb - ct) * ky)
     }
 
     fun resetSprings(p: RigParams) {
@@ -606,7 +728,7 @@ class MascotRig(
         drawCandleFlame: (Canvas, Float, Boolean) -> Unit,
         drawOverBody: ((Canvas) -> Unit)? = null,
     ) {
-        val cmds = ArrayList<DrawCmd>(18)
+        cmds.clear()
         val hideHandle = outfits.any { it.hidesHandle }
         val blanketOn = Outfit.BLANKET in outfits
         val hasHeld = outfits.any { it.slot == OutfitSlot.HELD }
@@ -676,26 +798,44 @@ class MascotRig(
 
         cmds.sortBy { it.zOrder }
 
-        for (cmd in cmds) {
+        computeBoneMatrix("ground", p, mGround)
+        computeBoneMatrix("feet", p, mFeet)
+        computeBoneMatrix("body", p, mBody)
+        computeBoneMatrix("head", p, mHead)
+        computeBoneMatrix("cap", p, mCap)
+        fun boneFor(name: String): Matrix = when (name) {
+            "feet" -> mFeet
+            "body" -> mBody
+            "head" -> mHead
+            "cap" -> mCap
+            else -> mGround
+        }
+
+        for (ci in cmds.indices) {
+            val cmd = cmds[ci]
             when (cmd) {
                 is DrawCmd.Part -> {
-                    computeBoneMatrix(cmd.spec.parent, p, boneMatrix)
-                    if (cmd.spec.id == "handle") {
-                        // Follow CAP_25D lug offset at y=260 so wire ends stay seated inside cap
-                        val lugH = (336f - 260f) / 180f
-                        boneMatrix.preTranslate(
-                            p.headYaw * (14f * lugH - 4f) + lagCapX * (0.4f + 0.6f * lugH),
-                            p.headPitch * (12f * lugH - 3f) + lagCapY * (0.4f + 0.6f * lugH),
-                        )
-                    }
-                    if (cmd.extraRotDeg != 0f) {
-                        boneMatrix.preRotate(cmd.extraRotDeg, cmd.spec.pivotX, cmd.spec.pivotY)
-                    }
-                    if (cmd.offsetX != 0f || cmd.offsetY != 0f) {
-                        boneMatrix.preTranslate(cmd.offsetX, cmd.offsetY)
+                    val baseMat = boneFor(cmd.spec.parent)
+                    val needsMod = cmd.spec.id == "handle" || cmd.extraRotDeg != 0f || cmd.offsetX != 0f || cmd.offsetY != 0f
+                    val mat = if (!needsMod) baseMat else boneMatrix.also {
+                        it.set(baseMat)
+                        if (cmd.spec.id == "handle") {
+                            // Follow CAP_25D lug offset at y=260 so wire ends stay seated inside cap
+                            val lugH = (336f - 260f) / 180f
+                            it.preTranslate(
+                                p.headYaw * (14f * lugH - 4f) + lagCapX * (0.4f + 0.6f * lugH),
+                                p.headPitch * (12f * lugH - 3f) + lagCapY * (0.4f + 0.6f * lugH),
+                            )
+                        }
+                        if (cmd.extraRotDeg != 0f) {
+                            it.preRotate(cmd.extraRotDeg, cmd.spec.pivotX, cmd.spec.pivotY)
+                        }
+                        if (cmd.offsetX != 0f || cmd.offsetY != 0f) {
+                            it.preTranslate(cmd.offsetX, cmd.offsetY)
+                        }
                     }
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mat)
                     bmpPaint.alpha = (cmd.alpha.coerceIn(0f, 1f) * 255).toInt()
                     deformer.draw(
                         canvas,
@@ -709,16 +849,14 @@ class MascotRig(
                     canvas.restore()
                 }
                 is DrawCmd.InnerGlowOverlay -> {
-                    computeBoneMatrix("head", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mHead)
                     drawInnerGlow(canvas)
                     canvas.restore()
                 }
                 is DrawCmd.FaceOverlay -> {
-                    computeBoneMatrix("head", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mHead)
                     canvas.translate(
                         spec.faceAnchorX + p.headYaw * 24f,
                         spec.faceAnchorY + (if (blanketOn) -8f else 0f) + p.headPitch * 14f,
@@ -728,20 +866,19 @@ class MascotRig(
                     canvas.restore()
                 }
                 is DrawCmd.BodyOverlay -> {
-                    computeBoneMatrix("body", p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(mBody)
                     drawOverBody?.invoke(canvas)
                     canvas.restore()
                 }
                 is DrawCmd.CandleFlameOverlay -> {
                     if (cmd.onFloor) {
-                        computeBoneMatrix("ground", p, boneMatrix)
+                        boneMatrix.set(mGround)
                         if (cmd.offsetX != 0f || cmd.offsetY != 0f) {
                             boneMatrix.preTranslate(cmd.offsetX, cmd.offsetY)
                         }
                     } else {
-                        computeBoneMatrix("body", p, boneMatrix)
+                        boneMatrix.set(mBody)
                         val armRot = (lagArmCandle * 1.4f - p.bodyTilt * 0.5f).coerceIn(-9f, 9f)
                         val armPivot = spec.parts["arm_candle"]
                         if (armPivot != null && armRot != 0f) {
@@ -754,13 +891,12 @@ class MascotRig(
                     canvas.restore()
                 }
                 is DrawCmd.Item -> {
-                    computeBoneMatrix(cmd.outfit.parentBone, p, boneMatrix)
                     canvas.save()
-                    canvas.concat(boneMatrix)
+                    canvas.concat(boneFor(cmd.outfit.parentBone))
                     bmpPaint.alpha = 255
-                    deformer.drawOutfit(
+                    deformer.drawCroppedOutfit(
                         canvas,
-                        bitmap(cmd.outfit.drawableRes),
+                        croppedOutfit(cmd.outfit.drawableRes),
                         cmd.outfit,
                         spec.canvasW,
                         spec.canvasH,
@@ -777,5 +913,7 @@ class MascotRig(
     companion object {
         /** Above every outfit layer (max 72). */
         const val FACE_Z = 90
+        private val sharedBitmaps = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
+        private val sharedOutfits = java.util.concurrent.ConcurrentHashMap<Int, MeshDeformer.CroppedOutfit>()
     }
 }

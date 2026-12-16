@@ -18,8 +18,6 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -38,7 +36,36 @@ object V2Widgets {
         WidgetStatus::class.java.name to Kind.STATUS, WidgetDay::class.java.name to Kind.DAY,
         WidgetNext::class.java.name to Kind.NEXT, WidgetPlaces::class.java.name to Kind.PLACES,
     )
-    private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
+    private val dialHours4 = intArrayOf(0, 6, 12, 18)
+    private val dialLabels4 = arrayOf("00", "06", "12", "18")
+    private val dialHours2 = intArrayOf(0, 12)
+    private val dialLabels2 = arrayOf("00", "12")
+
+    private class DrawTools {
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+        val measure = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG)
+        val oval = RectF()
+        val path = Path()
+    }
+
+    private val drawTools = object : ThreadLocal<DrawTools>() {
+        override fun initialValue() = DrawTools()
+    }
+
+    private data class DialKey(val size: Int, val dBits: Int, val sig: String?, val nowMin: Int, val labels: Boolean, val sides: Boolean)
+    private data class WaveKey(val w: Int, val h: Int, val dBits: Int, val fracQ: Int)
+
+    private val bmpLock = Any()
+    private val dialCache = object : LinkedHashMap<DialKey, Array<Bitmap?>>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<DialKey, Array<Bitmap?>>?): Boolean = size > 10
+    }
+    private val waveCache = object : LinkedHashMap<WaveKey, Pair<Bitmap, Bitmap>>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WaveKey, Pair<Bitmap, Bitmap>>?): Boolean = size > 10
+    }
     /** Tap codes of the Places rows, apart from the widget ids the other widgets use. */
     private const val ROW_CODES = 1_000_000
 
@@ -127,7 +154,7 @@ object V2Widgets {
         })
         val midnight = next.toLocalDate() != s.now.toLocalDate() && next.hour == 0 && next.minute == 0
         val tomorrow = next.toLocalDate() != s.now.toLocalDate() && !midnight
-        val time = if (midnight) "24:00" else next.format(hm)
+        val time = if (midnight) "24:00" else formatHm(next.hour, next.minute)
         if (short) return ctx.getString(if (tomorrow) R.string.c_until_tomorrow else R.string.c_until, time)
         val on = s.state == Power.ON
         return ctx.getString(if (on) (if (tomorrow) R.string.next_off_at_tomorrow else R.string.next_off_at)
@@ -159,14 +186,18 @@ object V2Widgets {
         val fg = s.pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface)
         v.setInt(android.R.id.background, "setBackgroundResource", s.pick(R.drawable.v2w_bg_on, R.drawable.v2w_bg_off, R.drawable.v2w_bg_unknown))
         v.setImageViewResource(R.id.badge, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
-        listOf(R.id.status, R.id.sub, R.id.next, R.id.countdown, R.id.fact).forEach { color(v, ctx, it, "setTextColor", fg) }
+        color(v, ctx, R.id.status, "setTextColor", fg)
+        color(v, ctx, R.id.sub, "setTextColor", fg)
+        color(v, ctx, R.id.next, "setTextColor", fg)
+        color(v, ctx, R.id.countdown, "setTextColor", fg)
+        color(v, ctx, R.id.fact, "setTextColor", fg)
         v.setTextViewText(R.id.status, statusText(ctx, s))
         // Off schedule: the stretch is the fact's, not the schedule's.
         val start = if (!s.configured) null else if (s.actual.offSchedule) s.actual.since
             else V2.stretchStart(V2.withYesterday(ctx, s.region?.id, place?.group, s.days, now), now)
         val multi = prefs.places.size > 1
         val name = place?.displayName(ctx).takeIf { multi }
-        val since = start?.let { ctx.getString(R.string.v2_since, it.format(hm), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
+        val since = start?.let { ctx.getString(R.string.v2_since, formatHm(it.hour, it.minute), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
         v.setTextViewText(R.id.sub, listOfNotNull(name, since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
         v.setTextViewText(R.id.next, when {
             s.actual.offSchedule -> Facts.note(ctx, s.actual, s.snap.nextChange, now, Facts.formFor(w - 32))
@@ -206,24 +237,37 @@ object V2Widgets {
     }
 
     private fun wave(w: Int, h: Int, d: Float, frac: Float): Pair<Bitmap, Bitmap> {
+        val clamped = frac.coerceIn(0f, 1f)
+        val key = WaveKey(w, h, java.lang.Float.floatToRawIntBits(d), kotlin.math.round(clamped * 1000f).toInt())
+        synchronized(bmpLock) { waveCache[key] }?.let { return it }
+
         val done = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val track = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val stroke = 4.5f * d; val amp = 3f * d; val wl = 30 * d
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
+        val dt = drawTools.get()!!
+        val p = dt.wave.apply { strokeWidth = stroke; alpha = 255 }
         val left = stroke; val right = w - stroke; val cy = h / 2f
-        val end = left + (right - left) * frac.coerceIn(0f, 1f)
-        if (end < right - stroke * 2) Canvas(track).drawLine(minOf(end + stroke * 2, right), cy, right, cy, Paint(p).apply { alpha = 90 })
+        val end = left + (right - left) * clamped
+        if (end < right - stroke * 2) {
+            p.alpha = 90
+            Canvas(track).drawLine(minOf(end + stroke * 2, right), cy, right, cy, p)
+            p.alpha = 255
+        }
         if (end > left) {
-            val path = Path()
+            val path = dt.path.apply { reset() }
+            val k = (2.0 * PI / wl).toFloat()
+            val step = 2f * d
             var x = left
-            while (x <= end) {
-                val y = cy + amp * sin((x - left) / wl * 2 * PI.toFloat())
-                if (x == left) path.moveTo(x, y) else path.lineTo(x, y)
-                x += d
+            path.moveTo(x, cy)
+            x += step
+            while (x < end) {
+                path.lineTo(x, cy + amp * sin((x - left) * k))
+                x += step
             }
+            path.lineTo(end, cy + amp * sin((end - left) * k))
             Canvas(done).drawPath(path, p)
         }
-        return done to track
+        return (done to track).also { synchronized(bmpLock) { waveCache[key] = it } }
     }
 
     // --- Day: the dial ---
@@ -231,31 +275,37 @@ object V2Widgets {
     private fun day(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, feed: Feed?, widgetId: Int): RemoteViews {
         val s = S(ctx, place, feed, now)
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_day)
-        val size = px(ctx, minOf(w, h).toFloat())
+        val minDim = minOf(w, h)
+        val density = ctx.resources.displayMetrics.density
+        val size = (minDim * density).toInt().coerceAtLeast(8)
         // The text sits inside the ring: its side margins follow the dial, so small dials keep the countdown whole.
-        val inset = px(ctx, minOf(w, h) * 0.2f)
+        val inset = (minDim * 0.2f * density).toInt().coerceAtLeast(8)
         v.setViewPadding(R.id.center, inset, 0, inset, 0)
-        val l = dial(size, ctx.resources.displayMetrics.density, s.snap.today, if (s.snap.today != null) V2.nowHours(now) else null, size >= px(ctx, 150f), sides = s.next == null)
-        listOf(R.id.d_track to l[0], R.id.d_on to l[1], R.id.d_off to l[2], R.id.d_hand to l[3], R.id.d_text to l[4]).forEach { (id, b) ->
+        val l = dial(size, density, s.snap.today, if (s.snap.today != null) V2.nowHours(now) else null, size >= (150f * density).toInt().coerceAtLeast(8), sides = s.next == null)
+        fun bindLayer(id: Int, b: Bitmap?) {
             if (b != null) { v.setImageViewBitmap(id, b); v.setViewVisibility(id, View.VISIBLE) } else v.setViewVisibility(id, View.GONE)
         }
+        bindLayer(R.id.d_track, l[0]); bindLayer(R.id.d_on, l[1]); bindLayer(R.id.d_off, l[2]); bindLayer(R.id.d_hand, l[3]); bindLayer(R.id.d_text, l[4])
         countdown(v, R.id.countdown, now, s.next)
         // Inside the dial: one line that shrinks to fit (no-break spaces keep "не за графіком" whole).
         val until = (if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)).replace(' ', '\u00A0')
         v.setTextViewText(R.id.until, until)
         // Shrink the line to the space inside the ring (autosize needs a fixed height, which this layout doesn't have).
-        val room = minOf(w, h) - 12 - 2 * (minOf(w, h) * 0.2f)
-        val paint = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG)
-        var sp = 12f
+        val room = minDim - 12 - 2 * (minDim * 0.2f)
+        val scaledDensity = density * ctx.resources.configuration.fontScale
+        val paint = drawTools.get()!!.measure
+        paint.textSize = 12f * scaledDensity
+        val w12 = paint.measureText(until) / density
+        var sp = if (w12 <= room) 12f else (kotlin.math.floor(12.0 * room / w12 * 2.0) / 2.0).toFloat().coerceIn(8f, 12f)
         while (sp > 8f) {
-            paint.textSize = sp * ctx.resources.displayMetrics.scaledDensity
-            if (paint.measureText(until) / ctx.resources.displayMetrics.density <= room) break
+            paint.textSize = sp * scaledDensity
+            if (paint.measureText(until) / density <= room) break
             sp -= 0.5f
         }
         v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, sp)
         // Even the smallest size doesn't fit a tiny dial: the icon's colour carries the state alone.
-        paint.textSize = sp * ctx.resources.displayMetrics.scaledDensity
-        v.setViewVisibility(R.id.until, if (paint.measureText(until) / ctx.resources.displayMetrics.density <= room) View.VISIBLE else View.GONE)
+        paint.textSize = sp * scaledDensity
+        v.setViewVisibility(R.id.until, if (paint.measureText(until) / density <= room) View.VISIBLE else View.GONE)
         v.setImageViewResource(R.id.icon, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
         v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
         return v
@@ -263,40 +313,59 @@ object V2Widgets {
 
     /** Layers: track, on, off, hand, hour labels. Hours are drawn only when the dial is big enough. */
     /** [sides]: 06 and 18 too; left out when the countdown runs across the middle. */
-    private fun dial(size: Int, d: Float, day: DaySlots?, nowH: Float?, labels: Boolean, sides: Boolean): List<Bitmap?> {
-        val l = List(5) { Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8) }
-        val used = BooleanArray(5)
+    private fun dial(size: Int, d: Float, day: DaySlots?, nowH: Float?, labels: Boolean, sides: Boolean): Array<Bitmap?> {
+        val key = DialKey(size, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { kotlin.math.round(it * 60f).toInt() } ?: -1, labels, sides)
+        synchronized(bmpLock) { dialCache[key] }?.let { return it }
+
+        val bmps = arrayOfNulls<Bitmap>(5)
+        val canvases = arrayOfNulls<Canvas>(5)
+        fun cv(i: Int): Canvas = canvases[i] ?: Canvas(Bitmap.createBitmap(size, size, Bitmap.Config.ALPHA_8).also { bmps[i] = it }).also { canvases[i] = it }
+
+        val dt = drawTools.get()!!
         val c = size / 2f
         val stroke = size * 0.12f
         val r = c - stroke / 2 - 2 * d
-        val oval = RectF(c - r, c - r, c + r, c + r)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
-        Canvas(l[0]).drawOval(oval, p); used[0] = true
-        val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
-        day?.let { dd ->
-            V2.runs(dd).forEach { (a, b, off) ->
-                val i = if (off) 2 else 1
-                Canvas(l[i]).drawArc(oval, a / 24f * 360 - 90 + 0.8f, (b - a) / 24f * 360 - 1.6f, false,
-                    Paint(p).apply { alpha = if (nowH != null && b <= nowH) 120 else 255 })
-                used[i] = true
+        val oval = dt.oval.apply { set(c - r, c - r, c + r, c + r) }
+        val p = dt.stroke.apply { strokeWidth = stroke; alpha = 255 }
+        cv(0).drawOval(oval, p)
+        if (day != null) {
+            val offArr = day.off
+            val degPerSlot = 360f / SLOTS
+            var i = 0
+            while (i < SLOTS) {
+                val isOff = offArr[i]
+                var j = i + 1
+                while (j < SLOTS && offArr[j] == isOff) j++
+                val idx = if (isOff) 2 else 1
+                p.alpha = if (nowH != null && j * 0.5f <= nowH) 120 else 255
+                cv(idx).drawArc(oval, i * degPerSlot - 90f + 0.8f, (j - i) * degPerSlot - 1.6f, false, p)
+                i = j
             }
+            p.alpha = 255
         }
         if (labels) {
-            val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 0.06f; textAlign = Paint.Align.CENTER; typeface = V2.sans(600) }
-            (if (sides) listOf(0, 6, 12, 18) else listOf(0, 12)).forEach { hh ->
-                val ang = hh / 24.0 * 2 * PI - PI / 2
-                val rr = r - stroke / 2 - size * 0.055f
-                Canvas(l[4]).drawText("%02d".format(hh), c + (rr * cos(ang)).toFloat(), c + (rr * sin(ang)).toFloat() + t.textSize / 3, t)
+            val t = dt.text.apply { textSize = size * 0.06f; typeface = V2.sans(600) }
+            val hours = if (sides) dialHours4 else dialHours2
+            val texts = if (sides) dialLabels4 else dialLabels2
+            val rr = r - stroke / 2 - size * 0.055f
+            val yOff = t.textSize / 3
+            val c4 = cv(4)
+            for (k in hours.indices) {
+                val ang = hours[k] / 24.0 * 2 * PI - PI / 2
+                c4.drawText(texts[k], c + (rr * cos(ang)).toFloat(), c + (rr * sin(ang)).toFloat() + yOff, t)
             }
-            used[4] = true
         }
-        nowH?.let { hh ->
-            val ang = hh / 24.0 * 2 * PI - PI / 2
+        if (nowH != null) {
+            val ang = nowH / 24.0 * 2 * PI - PI / 2
             val x = c + (r * cos(ang)).toFloat(); val y = c + (r * sin(ang)).toFloat()
-            listOf(l[0], l[1], l[2]).forEach { Canvas(it).drawCircle(x, y, stroke * 0.75f, clear) }
-            Canvas(l[3]).drawCircle(x, y, stroke * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG)); used[3] = true
+            val holeR = stroke * 0.75f
+            canvases[0]?.drawCircle(x, y, holeR, clearPaint)
+            canvases[1]?.drawCircle(x, y, holeR, clearPaint)
+            canvases[2]?.drawCircle(x, y, holeR, clearPaint)
+            cv(3).drawCircle(x, y, stroke * 0.5f, dt.dot)
         }
-        return l.mapIndexed { i, b -> b.takeIf { used[i] } }
+        synchronized(bmpLock) { dialCache[key] = bmps }
+        return bmps
     }
 
     // --- Next: upcoming outages ---
@@ -315,7 +384,7 @@ object V2Widgets {
         if (offRow) {
             val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
             row.setTextViewText(R.id.time, ctx.getString(R.string.power_off))
-            row.setTextViewText(R.id.sub, listOfNotNull(ctx.getString(R.string.dev_short), s.actual.since?.takeIf { w >= 280 }?.let { ctx.getString(R.string.dev_since_short, it.format(hm)) }).joinToString(" · "))
+            row.setTextViewText(R.id.sub, listOfNotNull(ctx.getString(R.string.dev_short), s.actual.since?.takeIf { w >= 280 }?.let { ctx.getString(R.string.dev_since_short, formatHm(it.hour, it.minute)) }).joinToString(" · "))
             row.setTextViewText(R.id.len, "")
             v.addView(R.id.rows, row)
         }

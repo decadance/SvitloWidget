@@ -12,13 +12,12 @@ import java.time.LocalDateTime
 
 const val STALE_MS = 60 * 60_000L
 
-private val stampHm = java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.US)
 private val stampDayHm = java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm", java.util.Locale.US)
 
 /** "15:34" for today, "08.12 15:34" for an older day (Kyiv time). */
 fun kyivStamp(ms: Long): String {
     val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(ms), KYIV)
-    return t.format(if (t.toLocalDate() == LocalDate.now(KYIV)) stampHm else stampDayHm)
+    return if (t.toLocalDate() == LocalDate.now(KYIV)) formatHm(t.hour, t.minute) else t.format(stampDayHm)
 }
 
 const val SOURCE_URL =
@@ -34,12 +33,24 @@ class Prefs(private val ctx: Context) {
     // --- places ---
 
     val places: List<Place>
-        get() = Place.listFromJson(sp.getString("places", null)).ifEmpty {
+        get() {
+            val raw = sp.getString("places", null)
+            if (raw != null) {
+                val c = placesCache
+                if (c != null && (c.first === raw || c.first == raw)) return c.second
+                val parsed = Place.listFromJson(raw)
+                if (parsed.isNotEmpty()) {
+                    placesCache = raw to parsed
+                    return parsed
+                }
+            }
             // Unreadable or empty list: start over with one empty address rather than crash.
             val next = sp.getInt("next_place_id", 1)
-            listOf(Place(next, "", null, null)).also {
-                sp.edit { putString("places", Place.listToJson(it)); putInt("next_place_id", next + 1) }
-            }
+            val init = listOf(Place(next, "", null, null))
+            val json = Place.listToJson(init)
+            sp.edit { putString("places", json); putInt("next_place_id", next + 1) }
+            placesCache = json to init
+            return init
         }
 
     fun place(id: Int): Place? = places.firstOrNull { it.id == id }
@@ -252,34 +263,49 @@ class Prefs(private val ctx: Context) {
         }
     }
 
-    companion object { const val NAME = "svitlograf" }
+    companion object {
+        const val NAME = "svitlograf"
+        @Volatile private var placesCache: Pair<String, List<Place>>? = null
+    }
 }
 
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "feed.json")
     private fun stamp(f: File) = f.lastModified() xor f.length()
 
+    private class Merged(val main: Long, val volyn: Long, val backup: Long, val held: Long, val feed: Feed?)
+
     @Volatile private var cache: Pair<Long, Feed>? = null
-    @Volatile private var merged: Pair<List<Long>, Feed?>? = null
+    @Volatile private var merged: Merged? = null
 
     /**
      * The main feed plus the Volyn fallback when the feed has no Volyn, the backup ([Backup]) for regions
      * it lacks, plus whatever else the feed dropped ([Held]).
      */
     fun load(ctx: Context): Feed? {
-        val base = loadMain(ctx)
         val f = file(ctx)
-        val key = listOf(if (f.exists()) stamp(f) else 0L, Volyn.stamp(ctx), Backup.stamp(ctx), Held.stamp(ctx))
-        merged?.takeIf { it.first == key }?.let { return it.second }
-        val withVolyn = Volyn.merge(base, if (key[1] == 0L) null else Volyn.load(ctx))
+        val mainStamp = if (f.exists()) stamp(f) else 0L
+        val volynStamp = Volyn.stamp(ctx)
+        val backupStamp = Backup.stamp(ctx)
+        val heldStamp = Held.stamp(ctx)
+        val m = merged
+        if (m != null && m.main == mainStamp && m.volyn == volynStamp && m.backup == backupStamp && m.held == heldStamp) {
+            return m.feed
+        }
+        val base = if (mainStamp == 0L) null else loadMain(f, mainStamp)
+        val withVolyn = Volyn.merge(base, if (volynStamp == 0L) null else Volyn.load(ctx))
         val withBackup = Backup.merge(withVolyn, Backup.load(ctx), Backup.overrides(ctx))
-        return Held.merge(withBackup, Held.load(ctx)).also { merged = key to it }
+        return Held.merge(withBackup, Held.load(ctx)).also {
+            merged = Merged(mainStamp, volynStamp, backupStamp, heldStamp, it)
+        }
     }
 
-    private fun loadMain(ctx: Context): Feed? = runCatching {
+    private fun loadMain(ctx: Context): Feed? {
         val f = file(ctx)
-        if (!f.exists()) return null
-        val s = stamp(f)
+        return if (!f.exists()) null else loadMain(f, stamp(f))
+    }
+
+    private fun loadMain(f: File, s: Long): Feed? = runCatching {
         cache?.takeIf { it.first == s }?.second ?: Parser.parse(f.readText()).also { cache = s to it }
     }.getOrNull()
 
@@ -352,11 +378,16 @@ object Store {
 
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
-        val volyn = runCatching { Volyn.sync(ctx, loadMain(ctx)) }.getOrDefault(false)
-        val backup = runCatching { Backup.sync(ctx, loadMain(ctx), mainFrozen(ctx)) }.getOrDefault(false)
+        val main = loadMain(ctx)
+        val isFrozen = mainFrozen(ctx)
+        var volyn = false
+        val volynThread = Thread { volyn = runCatching { Volyn.sync(ctx, main) }.getOrDefault(false) }.apply { start() }
+        val backup = runCatching { Backup.sync(ctx, main, isFrozen) }.getOrDefault(false)
+        volynThread.join()
         if (res is Result.Updated || volyn || backup) load(ctx)?.let { announce(ctx, it) }
+        val dtekThread = Thread { runCatching { Dtek.syncAll(ctx) } }.apply { start() }
         Svitlobot.syncAll(ctx)
-        runCatching { Dtek.syncAll(ctx) }
+        dtekThread.join()
         Widget.updateAll(ctx)
         Live.refresh(ctx)
         Shortcuts.update(ctx)

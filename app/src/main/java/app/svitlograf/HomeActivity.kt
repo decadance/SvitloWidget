@@ -84,6 +84,8 @@ class HomeActivity : AppCompatActivity() {
     private var dialTomorrow = false
     private var schedTomorrow = false
     private val hm = DateTimeFormatter.ofPattern("HH:mm")
+    private var lastUpcomingSig = ""
+    private var factBg: GradientDrawable? = null
 
     private val place: Place get() = prefs.place(prefs.selectedPlace) ?: prefs.places.first().also { prefs.selectedPlace = it.id }
 
@@ -325,7 +327,7 @@ class HomeActivity : AppCompatActivity() {
         val now = LocalDateTime.now(KYIV)
         val d = Data(this, place, feed?.region(place.region), now)
         when (page) {
-            R.id.nav_now -> renderNow(d)
+            R.id.nav_now -> renderNow(d, feed)
             R.id.nav_schedule -> renderSchedule(d)
             R.id.nav_places -> renderPlaces(feed, now)
             R.id.nav_settings -> renderSettings()
@@ -337,7 +339,7 @@ class HomeActivity : AppCompatActivity() {
         else -> getString(R.string.place_not_set)
     }
 
-    private fun renderNow(d: Data) {
+    private fun renderNow(d: Data, feed: Feed?) {
         val ctx = this
         findViewById<TextView>(R.id.now_sub).text = where(d)
         findViewById<TextView>(R.id.now_title).text = d.place.displayName(this)
@@ -358,7 +360,6 @@ class HomeActivity : AppCompatActivity() {
                 })
             }
         }
-        val feed = Store.load(this)
         for (i in 0 until chips.childCount) {
             val c = chips.getChildAt(i) as Chip
             val p = places[i]
@@ -446,7 +447,9 @@ class HomeActivity : AppCompatActivity() {
             fact.text = if (d.actual.offSchedule) Facts.short(this, d.actual)
                 else getString(if (!fresh) R.string.v2_fact_unknown else if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
             fact.setTextColor(t.fg)
-            fact.background = GradientDrawable().apply { cornerRadius = 12 * resources.displayMetrics.density; setColor(ColorUtils.setAlphaComponent(t.fg, 30)) }
+            val bg = factBg ?: GradientDrawable().apply { cornerRadius = 12 * resources.displayMetrics.density }.also { factBg = it }
+            bg.setColor(ColorUtils.setAlphaComponent(t.fg, 30))
+            if (fact.background !== bg) fact.background = bg
             fact.visibility = View.VISIBLE
         }
         findViewById<View>(R.id.hero_actions).visibility = if (d.configured) View.VISIBLE else View.GONE
@@ -494,30 +497,40 @@ class HomeActivity : AppCompatActivity() {
 
         // Upcoming
         val list = findViewById<LinearLayout>(R.id.upcoming)
-        list.removeAllViews()
         val ahead = Logic.intervals(listOfNotNull(d.snap.today, d.snap.tomorrow)).filter { it.end.isAfter(d.now) }.take(4)
         val today = d.now.toLocalDate()
         val r = 20 * resources.displayMetrics.density; val r0 = 6 * resources.displayMetrics.density
+        val rowData = ArrayList<Triple<String, String, String>>(maxOf(1, ahead.size))
         if (ahead.isEmpty()) {
-            addRow(list, getString(if (d.configured) R.string.no_more_today else R.string.v2_setup), "", "", r, r)
+            rowData.add(Triple(getString(if (d.configured) R.string.no_more_today else R.string.v2_setup), "", ""))
+        } else {
+            ahead.forEachIndexed { i, iv ->
+                val day = iv.start.toLocalDate()
+                val overnight = iv.end.toLocalDate() != day && !(iv.end.hour == 0 && iv.end.minute == 0)
+                val dayLabel = when {
+                    overnight && day == today -> getString(R.string.v2_overnight)
+                    day == today -> getString(R.string.today)
+                    else -> getString(R.string.tomorrow)
+                }
+                val sub = when {
+                    !iv.start.isAfter(d.now) && iv.open -> getString(R.string.now_label)
+                    !iv.start.isAfter(d.now) -> getString(R.string.v2_going, Widget.duration(this, kyivMillisBetween(d.now, iv.end) / 60_000 * 60_000))
+                    i == 0 -> "$dayLabel · " + getString(R.string.v2_in, Widget.duration(this, kyivMillisBetween(d.now, iv.start) / 60_000 * 60_000))
+                    else -> dayLabel
+                }
+                val time = if (iv.open) getString(R.string.span_open, Logic.hm(iv.start, day)) else "${Logic.hm(iv.start, day)} – ${Logic.hm(iv.end, day)}"
+                val len = if (iv.open) "" else Widget.duration(this, kyivMillisBetween(iv.start, iv.end))
+                rowData.add(Triple(time, sub, len))
+            }
         }
-        ahead.forEachIndexed { i, iv ->
-            val day = iv.start.toLocalDate()
-            val overnight = iv.end.toLocalDate() != day && !(iv.end.hour == 0 && iv.end.minute == 0)
-            val dayLabel = when {
-                overnight && day == today -> getString(R.string.v2_overnight)
-                day == today -> getString(R.string.today)
-                else -> getString(R.string.tomorrow)
+        val sig = buildString { rowData.forEach { append(it.first).append('|').append(it.second).append('|').append(it.third).append(';') } }
+        if (sig != lastUpcomingSig || list.childCount != rowData.size) {
+            lastUpcomingSig = sig
+            list.removeAllViews()
+            for (i in rowData.indices) {
+                val (time, sub, len) = rowData[i]
+                addRow(list, time, sub, len, if (i == 0) r else r0, if (i == rowData.lastIndex) r else r0)
             }
-            val sub = when {
-                !iv.start.isAfter(d.now) && iv.open -> getString(R.string.now_label)
-                !iv.start.isAfter(d.now) -> getString(R.string.v2_going, Widget.duration(this, kyivMillisBetween(d.now, iv.end) / 60_000 * 60_000))
-                i == 0 -> "$dayLabel · " + getString(R.string.v2_in, Widget.duration(this, kyivMillisBetween(d.now, iv.start) / 60_000 * 60_000))
-                else -> dayLabel
-            }
-            addRow(list, if (iv.open) getString(R.string.span_open, Logic.hm(iv.start, day)) else "${Logic.hm(iv.start, day)} – ${Logic.hm(iv.end, day)}", sub,
-                if (iv.open) "" else Widget.duration(this, kyivMillisBetween(iv.start, iv.end)),
-                if (i == 0) r else r0, if (i == ahead.lastIndex) r else r0)
         }
 
         // Bars

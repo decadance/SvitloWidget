@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<MaterialButton>(R.id.btn_debug_clear).setOnClickListener { Live.clearDebug(this); refresh() }
         }
 
-        setupLooks()
+        if (mode == null || mode == MODE_WIDGETS) setupLooks()
 
         // Expressive loading indicator over the widget while a refresh runs; kept up briefly so it doesn't flash.
         val loading = findViewById<LoadingIndicator>(R.id.loading)
@@ -820,8 +820,8 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) findViewById<TextView>(R.id.debug_status).text = debugStatus()
         findViewById<View>(R.id.btn_delete).visibility = if (places.size > 1) View.VISIBLE else View.INVISIBLE
 
-        renderPreview(p, region)
-        refreshLookPreviews(p, region)
+        if (mode == null) renderPreview(p, region)
+        if (mode == null || mode == MODE_WIDGETS) refreshLookPreviews(p, region)
 
         // Permission card
         val needNotif = Build.VERSION.SDK_INT >= 33 &&

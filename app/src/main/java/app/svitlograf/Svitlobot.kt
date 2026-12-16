@@ -75,6 +75,7 @@ object Svitlobot {
     }
 
     private val nameRe = Regex("^[A-Za-z][A-Za-z0-9_]{3,31}$")
+    private val linkRe = Regex("""(?:https?://)?(?:t|telegram)\.me/(?:s/)?[A-Za-z0-9_]+""")
 
     /** "https://t.me/s/name", "t.me/name/123", "@name" or "name" → "name"; null if it isn't a channel link. */
     fun channelName(input: String): String? {
@@ -90,34 +91,101 @@ object Svitlobot {
 
     /** Finds a t.me link inside shared text ("Подивіться канал https://t.me/x"). */
     fun channelInText(text: String): String? =
-        Regex("""(?:https?://)?(?:t|telegram)\.me/(?:s/)?[A-Za-z0-9_]+""").find(text)?.value?.let(::channelName)
+        linkRe.find(text)?.value?.let(::channelName)
             ?: channelName(text)
 
     // --- parsing t.me/s/ HTML ---
 
-    private val postRe = Regex("""data-post="[^"/]+/(\d+)"""")
-    private val textRe = Regex("""<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
-    private val timeRe = Regex("""<time datetime="([^"]+)"""")
-    private val titleRe = Regex("""<meta property="og:title" content="([^"]*)"""")
+    private const val POST_MARKER = "data-post=\""
+    private const val TEXT_MARKER = "<div class=\"tgme_widget_message_text"
+    private const val TIME_MARKER = "<time datetime=\""
+    private const val TITLE_MARKER = "<meta property=\"og:title\" content=\""
 
     fun parsePosts(html: String): List<Post> {
-        val starts = postRe.findAll(html).toList()
-        return starts.mapIndexedNotNull { i, m ->
-            val end = starts.getOrNull(i + 1)?.range?.first ?: html.length
-            val chunk = html.substring(m.range.first, end)
-            val text = textRe.find(chunk)?.groupValues?.get(1) ?: return@mapIndexedNotNull null
-            val at = timeRe.find(chunk)?.groupValues?.get(1)
-                ?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() } ?: return@mapIndexedNotNull null
-            Post(m.groupValues[1].toInt(), at, plain(text))
+        val len = html.length
+        val out = ArrayList<Post>(24)
+        var pos = html.indexOf(POST_MARKER)
+        while (pos >= 0) {
+            val valStart = pos + POST_MARKER.length
+            val quote = html.indexOf('"', valStart)
+            if (quote < 0) break
+            val nextPos = html.indexOf(POST_MARKER, quote + 1)
+            val chunkEnd = if (nextPos >= 0) nextPos else len
+            val slash = html.indexOf('/', valStart)
+            val id = if (slash in (valStart + 1) until quote) parsePositiveInt(html, slash + 1, quote) else -1
+            if (id >= 0) {
+                val tDiv = html.indexOf(TEXT_MARKER, quote + 1)
+                if (tDiv in 0 until chunkEnd) {
+                    val tGt = html.indexOf('>', tDiv + TEXT_MARKER.length)
+                    val tEnd = if (tGt in 0 until chunkEnd) html.indexOf("</div>", tGt + 1) else -1
+                    if (tEnd in 0 until chunkEnd) {
+                        val timeIdx = html.indexOf(TIME_MARKER, quote + 1)
+                        if (timeIdx in 0 until chunkEnd) {
+                            val dtStart = timeIdx + TIME_MARKER.length
+                            val dtEnd = html.indexOf('"', dtStart)
+                            if (dtEnd in dtStart until chunkEnd) {
+                                val at = runCatching { OffsetDateTime.parse(html.substring(dtStart, dtEnd)).toInstant() }.getOrNull()
+                                if (at != null) {
+                                    out.add(Post(id, at, plain(html, tGt + 1, tEnd)))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            pos = nextPos
         }
+        return out
     }
 
-    fun plain(html: String): String = html
-        .replace(Regex("<br\\s*/?>"), "\n")
-        .replace(Regex("<[^>]+>"), "")
-        .replace("&#39;", "'").replace("&#039;", "'").replace("&apos;", "'")
-        .replace("&quot;", "\"").replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
-        .replace("&amp;", "&")
+    private fun parsePositiveInt(s: String, start: Int, end: Int): Int {
+        if (start >= end) return -1
+        var v = 0
+        for (i in start until end) {
+            val d = s[i] - '0'
+            if (d !in 0..9) return -1
+            v = v * 10 + d
+        }
+        return v
+    }
+
+    fun plain(html: String): String = plain(html, 0, html.length)
+
+    private fun plain(html: String, start: Int, end: Int): String {
+        val sb = StringBuilder(end - start)
+        var i = start
+        while (i < end) {
+            val c = html[i]
+            if (c == '<') {
+                val close = html.indexOf('>', i + 1)
+                if (close < 0 || close >= end) {
+                    sb.append(c); i++; continue
+                }
+                if (i + 2 < close && html[i + 1] == 'b' && html[i + 2] == 'r') {
+                    var k = i + 3
+                    while (k < close && html[k].isWhitespace()) k++
+                    if (k == close || (html[k] == '/' && k + 1 == close)) sb.append('\n')
+                }
+                i = close + 1
+            } else if (c == '&') {
+                when {
+                    html.regionMatches(i, "&#39;", 0, 5) -> { sb.append('\''); i += 5 }
+                    html.regionMatches(i, "&#039;", 0, 6) -> { sb.append('\''); i += 6 }
+                    html.regionMatches(i, "&apos;", 0, 6) -> { sb.append('\''); i += 6 }
+                    html.regionMatches(i, "&quot;", 0, 6) -> { sb.append('"'); i += 6 }
+                    html.regionMatches(i, "&nbsp;", 0, 6) -> { sb.append(' '); i += 6 }
+                    html.regionMatches(i, "&lt;", 0, 4) -> { sb.append('<'); i += 4 }
+                    html.regionMatches(i, "&gt;", 0, 4) -> { sb.append('>'); i += 4 }
+                    html.regionMatches(i, "&amp;", 0, 5) -> { sb.append('&'); i += 5 }
+                    else -> { sb.append(c); i++ }
+                }
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
+    }
 
     private val eventRe = Regex("""(\d{1,2}):(\d{2})\s+Світло\s+(зникло|з.явилося)""")
 
@@ -164,21 +232,64 @@ object Svitlobot {
 
     fun parseChannel(name: String, html: String): Channel {
         val posts = parsePosts(html)
-        val title = titleRe.find(html)?.groupValues?.get(1)?.let(::plain) ?: name
-        val sched = posts.sortedByDescending { it.id }.firstNotNullOfOrNull { p -> schedule(p.text).takeIf { it.isNotEmpty() } }.orEmpty()
-        return Channel(name, title, posts.mapNotNull(::event).sortedBy { it.postId }, sched)
+        val tIdx = html.indexOf(TITLE_MARKER)
+        val title = if (tIdx >= 0) {
+            val s = tIdx + TITLE_MARKER.length
+            val e = html.indexOf('"', s)
+            if (e >= s) plain(html, s, e) else name
+        } else name
+        var bestSchedId = Int.MIN_VALUE
+        var sched: List<DaySlots> = emptyList()
+        val events = ArrayList<Event>(posts.size)
+        for (i in posts.indices) {
+            val p = posts[i]
+            event(p)?.let { events.add(it) }
+            if (p.id > bestSchedId && p.text.contains("Розклад")) {
+                val parsed = schedule(p.text)
+                if (parsed.isNotEmpty()) { bestSchedId = p.id; sched = parsed }
+            }
+        }
+        events.sortBy { it.postId }
+        return Channel(name, title, events, sched)
     }
 
     /** Groups whose published schedule equals the channel's on every day both know (at least one). */
     fun matches(feed: Feed, schedule: List<DaySlots>): List<Match> {
-        if (schedule.isEmpty()) return emptyList()
-        val wanted = schedule.associate { it.date to it.signature }
-        return feed.regions.flatMap { r ->
-            r.sortedGroups.mapNotNull { g ->
-                val common = r.days(g).filter { it.date in wanted }
-                if (common.isNotEmpty() && common.all { wanted[it.date] == it.signature }) Match(r.id, g) else null
+        val wantedSize = schedule.size
+        if (wantedSize == 0) return emptyList()
+        val wDate0 = schedule[0].date
+        val wOff0 = schedule[0].off
+        val wDate1 = if (wantedSize >= 2) schedule[1].date else null
+        val wOff1 = if (wantedSize >= 2) schedule[1].off else null
+        val wantedMap = if (wantedSize > 2) HashMap<LocalDate, BooleanArray>(wantedSize * 2).apply {
+            for (d in schedule) put(d.date, d.off)
+        } else null
+        val out = ArrayList<Match>()
+        for (r in feed.regions) {
+            val startSize = out.size
+            for ((g, days) in r.groups) {
+                var common = 0
+                var ok = true
+                for (di in days.indices) {
+                    val d = days[di]
+                    val target = when {
+                        wantedMap != null -> wantedMap[d.date]
+                        d.date == wDate0 -> wOff0
+                        wDate1 != null && d.date == wDate1 -> wOff1
+                        else -> null
+                    }
+                    if (target != null) {
+                        common++
+                        if (!d.off.contentEquals(target)) { ok = false; break }
+                    }
+                }
+                if (ok && common > 0) out.add(Match(r.id, g))
+            }
+            if (out.size - startSize > 1) {
+                out.subList(startSize, out.size).sortWith { a, b -> GroupOrder.compare(a.group, b.group) }
             }
         }
+        return out
     }
 
     /** The channel's group: the place's own if it is among the matches, else the only match. */
@@ -229,14 +340,32 @@ object Svitlobot {
         return state
     }
 
-    fun state(ctx: Context, name: String?): State? =
-        if (name == null) null else State.fromJson(ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).getString("sb_$name", null))
+    private val stateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, State?>>()
+
+    fun state(ctx: Context, name: String?): State? {
+        if (name == null) return null
+        val raw = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).getString("sb_$name", null) ?: return null
+        val cached = stateCache[name]
+        if (cached != null && (cached.first === raw || cached.first == raw)) return cached.second
+        return State.fromJson(raw).also { stateCache[name] = raw to it }
+    }
 
     /** Called from the periodic sync: one request per distinct channel. */
     fun syncAll(ctx: Context) {
         val places = Prefs(ctx).places
-        places.mapNotNull { it.channel }.distinct().forEach { name ->
-            check(ctx, name, places.firstOrNull { it.channel == name })
+        val channels = places.mapNotNull { it.channel }.distinct()
+        if (channels.size <= 1) {
+            channels.forEach { name -> check(ctx, name, places.firstOrNull { it.channel == name }) }
+            return
+        }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, channels.size))
+        try {
+            channels.map { name ->
+                val place = places.firstOrNull { it.channel == name }
+                pool.submit { check(ctx, name, place) }
+            }.forEach { runCatching { it.get() } }
+        } finally {
+            pool.shutdown()
         }
     }
 

@@ -173,7 +173,6 @@ class WidgetConfigActivity : AppCompatActivity() {
                     setOnClickListener {
                         picked[b] = i
                         markStyles()
-                        refreshPreviews()
                     }
                 }
                 row.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })

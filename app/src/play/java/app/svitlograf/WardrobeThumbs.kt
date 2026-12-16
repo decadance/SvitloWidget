@@ -61,20 +61,29 @@ object WardrobeThumbs {
         val h = src.height
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
-        var l = w; var t = h; var r = -1; var b = -1
-        for (y in 0 until h) {
-            val row = y * w
-            for (x in 0 until w) {
-                if ((px[row + x] ushr 24) > 20) {
-                    if (x < l) l = x
-                    if (x > r) r = x
-                    if (y < t) t = y
-                    if (y > b) b = y
-                }
-            }
+        var t = 0
+        top@ while (t < h) {
+            val row = t * w
+            for (x in 0 until w) if ((px[row + x] ushr 24) > 20) break@top
+            t++
         }
         val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        if (r >= l && b >= t) {
+        if (t < h) {
+            var b = h - 1
+            bot@ while (b > t) {
+                val row = b * w
+                for (x in 0 until w) if ((px[row + x] ushr 24) > 20) break@bot
+                b--
+            }
+            var l = w - 1
+            var r = 0
+            for (y in t..b) {
+                val row = y * w
+                var x = 0
+                while (x < l) { if ((px[row + x] ushr 24) > 20) { l = x; break }; x++ }
+                x = w - 1
+                while (x > r) { if ((px[row + x] ushr 24) > 20) { r = x; break }; x-- }
+            }
             val bw = r - l + 1
             val bh = b - t + 1
             val avail = SIZE * 0.84f

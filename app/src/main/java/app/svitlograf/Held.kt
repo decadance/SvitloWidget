@@ -32,15 +32,7 @@ object Held {
         return runCatching { parse(file(ctx).readText()) }.getOrNull()?.also { cache = s to it }
     }
 
-    fun parse(text: String): Map<String, Entry> {
-        val arr = JSONObject(text).getJSONArray("regions")
-        val regions = Parser.parse(text).regions
-        return arr.objects().zip(regions).associate { (o, r) ->
-            val ga = o.optJSONObject("groups_at")
-            val groupsAt = ga?.keys()?.asSequence()?.associateWith { ga.optLong(it) }.orEmpty()
-            r.id to Entry(r, o.optLong("held_at"), o.optBoolean("partial"), groupsAt)
-        }
-    }
+    fun parse(text: String): Map<String, Entry> = Parser.parseHeld(text)
 
     fun load(ctx: Context): List<Entry> = read(ctx)?.values?.toList().orEmpty()
 
@@ -80,16 +72,19 @@ object Held {
         val oldById = if (oldAt > 0) old?.optJSONArray("regions").objects()
             .associateBy { it.optString("cpu") }.filterKeys { it.isNotEmpty() && it != Volyn.ID } else emptyMap()
         val res = JSONArray()
+        if (heldById.isEmpty() && oldById.isEmpty()) return res
+        val dates = HashMap<String, LocalDate?>(8)
         for (id in (heldById.keys + oldById.keys).distinct()) {
             val h = heldById[id]
             val o = oldById[id]
             val n = present[id]
             if (n == null) {
                 // Whole region missing: the previous feed's copy (with days held from it) or what was held before.
-                val r = JSONObject((o ?: h)!!.toString())
+                val src = (o ?: h)!!
+                val r = shallowCopyRegion(src)
                 if (o != null) {
                     r.put("held_at", oldAt)
-                    if (h != null) carry(h.optJSONObject("schedule"), r.optJSONObject("schedule"), today).first
+                    if (h != null) carry(h.optJSONObject("schedule"), r.optJSONObject("schedule"), null, today, dates).first
                         .let { s -> s.keys().forEach { g -> addDays(r, g, s.getJSONObject(g)) } }
                 }
                 r.remove("partial"); r.remove("groups_at")
@@ -97,18 +92,17 @@ object Held {
                 continue
             }
             // Listed region: hold the days it lacks. The previous feed's copy is newer than an earlier hold.
-            val have = n.optJSONObject("schedule") ?: JSONObject()
+            val have = n.optJSONObject("schedule")
             val sched = JSONObject()
-            val at = mutableMapOf<String, Long>()
-            if (o != null) carry(o.optJSONObject("schedule"), have, today).let { (s, gs) ->
+            val at = HashMap<String, Long>()
+            if (o != null) carry(o.optJSONObject("schedule"), have, null, today, dates).let { (s, gs) ->
                 s.keys().forEach { g -> sched.put(g, s.getJSONObject(g)) }
                 gs.forEach { at[it] = oldAt }
             }
             if (h != null) {
                 val ga = h.optJSONObject("groups_at")
                 val base = h.optLong("held_at")
-                val known = JSONObject(have.toString()).also { k -> sched.keys().forEach { g -> mergeInto(k, g, sched.getJSONObject(g)) } }
-                carry(h.optJSONObject("schedule"), known, today).let { (s, gs) ->
+                carry(h.optJSONObject("schedule"), have, sched, today, dates).let { (s, gs) ->
                     s.keys().forEach { g -> mergeInto(sched, g, s.getJSONObject(g)) }
                     gs.forEach { g -> val t = ga?.optLong(g, base) ?: base; at[g] = minOf(at[g] ?: t, t) }
                 }
@@ -120,25 +114,66 @@ object Held {
                 .put("name_en", n.optString("name_en", id))
                 .put("partial", true)
                 .put("held_at", at.values.min())
-                .put("groups_at", JSONObject(at.toMap()))
+                .put("groups_at", JSONObject(at as Map<*, *>))
                 .put("schedule", sched))
         }
         return res
     }
 
-    /** Days from [today] on in [from] that [have] lacks, and the groups they belong to. */
-    private fun carry(from: JSONObject?, have: JSONObject?, today: LocalDate): Pair<JSONObject, Set<String>> {
+    /** Copies region + schedule/group maps without mutating [src] or serializing/reparsing all slot objects. */
+    private fun shallowCopyRegion(src: JSONObject): JSONObject {
+        val copy = JSONObject()
+        val keys = src.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k == "schedule") {
+                val sched = src.optJSONObject(k)
+                if (sched != null) {
+                    val sCopy = JSONObject()
+                    val gKeys = sched.keys()
+                    while (gKeys.hasNext()) {
+                        val g = gKeys.next()
+                        val days = sched.optJSONObject(g)
+                        if (days != null) {
+                            val dCopy = JSONObject()
+                            val dKeys = days.keys()
+                            while (dKeys.hasNext()) { val d = dKeys.next(); dCopy.put(d, days.get(d)) }
+                            sCopy.put(g, dCopy)
+                        }
+                    }
+                    copy.put(k, sCopy)
+                }
+            } else {
+                copy.put(k, src.get(k))
+            }
+        }
+        return copy
+    }
+
+    /** Days from [today] on in [from] that neither [have] nor [extraHave] contains, and the groups they belong to. */
+    private fun carry(
+        from: JSONObject?, have: JSONObject?, extraHave: JSONObject?, today: LocalDate,
+        dates: MutableMap<String, LocalDate?>,
+    ): Pair<JSONObject, Set<String>> {
         val out = JSONObject()
-        val groups = mutableSetOf<String>()
-        for (g in from?.keys()?.asSequence().orEmpty()) {
-            val days = from!!.optJSONObject(g) ?: continue
+        val groups = HashSet<String>()
+        if (from == null) return out to groups
+        val gKeys = from.keys()
+        while (gKeys.hasNext()) {
+            val g = gKeys.next()
+            val days = from.optJSONObject(g) ?: continue
             val own = have?.optJSONObject(g)
-            for (d in days.keys()) {
-                val date = runCatching { LocalDate.parse(d) }.getOrNull() ?: continue
-                if (date < today || own?.has(d) == true) continue
+            val extra = extraHave?.optJSONObject(g)
+            var outGroup: JSONObject? = null
+            val dKeys = days.keys()
+            while (dKeys.hasNext()) {
+                val d = dKeys.next()
+                if (own?.has(d) == true || extra?.has(d) == true) continue
+                val date = Parser.parseDateCached(d, dates) ?: continue
+                if (date < today) continue
                 val slots = days.optJSONObject(d) ?: continue
-                (out.optJSONObject(g) ?: JSONObject().also { out.put(g, it) }).put(d, slots)
-                groups += g
+                (outGroup ?: JSONObject().also { outGroup = it; out.put(g, it) }).put(d, slots)
+                groups.add(g)
             }
         }
         return out to groups
@@ -157,6 +192,7 @@ object Held {
     /** Called with the previous feed text before it is replaced by [newBody]. */
     fun update(ctx: Context, oldBody: String?, oldAt: Long, newBody: String, today: LocalDate = LocalDate.now(KYIV)) {
         val f = file(ctx)
+        if (oldBody == null && !f.exists()) return
         runCatching {
             val old = oldBody?.let { runCatching { JSONObject(it) }.getOrNull() }
             val held = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() else null
