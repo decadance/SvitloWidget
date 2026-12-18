@@ -1,0 +1,4 @@
+{
+  "uk": "Світлограф швидше обробляє графіки й шукає вулиці. Віджети точніше оновлюються в момент відключення, а якщо дані пошкоджено, застосунок зберігає останній коректний графік.",
+  "en": "Svitlograf processes schedules and finds streets faster. Widgets refresh more reliably when an outage starts, and the app keeps the last valid schedule if new data is corrupt."
+}
