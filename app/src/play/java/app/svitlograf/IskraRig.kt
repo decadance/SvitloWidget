@@ -634,6 +634,6 @@ class IskraRig(
     }
 
     companion object {
-        private val sharedBitmaps = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
+        private val sharedBitmaps = BitmapCache<Int, Bitmap>(6 * MIB, 24) { it.allocationByteCount }
     }
 }

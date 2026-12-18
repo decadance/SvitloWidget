@@ -58,9 +58,9 @@ object Timeline {
         val lToday: String, val lTomorrow: String, val lNoSched: String, val barBits: Int,
     )
 
-    private val cacheLock = Any()
-    private val cache = object : LinkedHashMap<CacheKey, TimelineLayers>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CacheKey, TimelineLayers>?): Boolean = size > 12
+    private val cache = BitmapCache<CacheKey, TimelineLayers>(4 * MIB, 12) {
+        (it.track?.allocationByteCount ?: 0) + (it.on?.allocationByteCount ?: 0) +
+            (it.off?.allocationByteCount ?: 0) + (it.marker?.allocationByteCount ?: 0) + (it.text?.allocationByteCount ?: 0)
     }
 
     /** Bitmap height in dp; WidgetFit uses it to plan the layout. */
@@ -102,7 +102,7 @@ object Timeline {
             if (today == null || (showTomorrow && tomorrow == null)) labels.noSchedule else "",
             java.lang.Float.floatToRawIntBits(barDp),
         )
-        synchronized(cacheLock) { cache[key] }?.let { return it }
+        cache[key]?.let { return it }
 
         val lTrack = Layer(w, h); val lOn = Layer(w, h); val lOff = Layer(w, h)
         val lText = Layer(w, h); val lMarker = Layer(w, h)
@@ -198,7 +198,7 @@ object Timeline {
             }
         }
         val result = TimelineLayers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lText.bitmap, lMarker.bitmap)
-        synchronized(cacheLock) { cache[key] = result }
+        cache[key] = result
         return result
     }
 }

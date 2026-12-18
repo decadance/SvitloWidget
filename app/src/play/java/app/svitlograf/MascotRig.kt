@@ -637,7 +637,7 @@ class MascotRig(
         val cr = (r + 1 + pad).coerceAtMost(w)
         val cb = (b + 1 + pad).coerceAtMost(h)
         val cropped = Bitmap.createBitmap(src, cl, ct, cr - cl, cb - ct)
-        src.recycle()
+        if (cropped !== src) src.recycle()
         val kx = spec.canvasW / w
         val ky = spec.canvasH / h
         MeshDeformer.CroppedOutfit(cropped, cl * kx, ct * ky, (cr - cl) * kx, (cb - ct) * ky)
@@ -913,7 +913,7 @@ class MascotRig(
     companion object {
         /** Above every outfit layer (max 72). */
         const val FACE_Z = 90
-        private val sharedBitmaps = java.util.concurrent.ConcurrentHashMap<Int, Bitmap>()
-        private val sharedOutfits = java.util.concurrent.ConcurrentHashMap<Int, MeshDeformer.CroppedOutfit>()
+        private val sharedBitmaps = BitmapCache<Int, Bitmap>(3 * MIB, 24) { it.allocationByteCount }
+        private val sharedOutfits = BitmapCache<Int, MeshDeformer.CroppedOutfit>(4 * MIB, 16) { it.bmp.allocationByteCount }
     }
 }

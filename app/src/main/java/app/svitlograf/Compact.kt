@@ -264,14 +264,14 @@ object Masks {
 
     private data class MaskKey(val kind: Int, val w: Int, val h: Int, val dBits: Int, val sig: String?, val arg: Int, val flag: Boolean)
 
-    private val cacheLock = Any()
-    private val cache = object : LinkedHashMap<MaskKey, Layers>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MaskKey, Layers>?): Boolean = size > 20
+    private val cache = BitmapCache<MaskKey, Layers>(4 * MIB, 20) {
+        (it.track?.allocationByteCount ?: 0) + (it.on?.allocationByteCount ?: 0) +
+            (it.off?.allocationByteCount ?: 0) + (it.marker?.allocationByteCount ?: 0)
     }
 
     fun bar(wPx: Int, hPx: Int, d: Float, day: DaySlots?, nowH: Float?, vertical: Boolean): Layers {
-        val key = MaskKey(0, wPx, hPx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { kotlin.math.round(it * 60f).toInt() } ?: -1, vertical)
-        synchronized(cacheLock) { cache[key] }?.let { return it }
+        val key = MaskKey(0, wPx, hPx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { (it * 60f).toInt() } ?: -1, vertical)
+        cache[key]?.let { return it }
 
         val lTrack = Layer(wPx, hPx); val lOn = Layer(wPx, hPx); val lOff = Layer(wPx, hPx); val lMarker = Layer(wPx, hPx)
         val len = (if (vertical) hPx else wPx).toFloat()
@@ -289,7 +289,7 @@ object Masks {
         if (day == null) {
             setRect(0f, len)
             lTrack.canvas().drawRoundRect(rect, rad, rad, fullPaint)
-            return Layers(lTrack.bitmap, null, null, null).also { synchronized(cacheLock) { cache[key] = it } }
+            return Layers(lTrack.bitmap, null, null, null).also { cache[key] = it }
         }
         val pastPaint = ps.past
         val nowPos = nowH?.let { it / 24f * len }
@@ -339,12 +339,12 @@ object Masks {
             else rect.set(nowPos - mw / 2, 0f, nowPos + mw / 2, cross)
             lMarker.canvas().drawRoundRect(rect, mw / 2, mw / 2, fullPaint)
         }
-        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { synchronized(cacheLock) { cache[key] = it } }
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { cache[key] = it }
     }
 
     fun ring(sizePx: Int, d: Float, day: DaySlots?, nowH: Float?): Layers {
-        val key = MaskKey(1, sizePx, sizePx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { kotlin.math.round(it * 60f).toInt() } ?: -1, false)
-        synchronized(cacheLock) { cache[key] }?.let { return it }
+        val key = MaskKey(1, sizePx, sizePx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { (it * 60f).toInt() } ?: -1, false)
+        cache[key]?.let { return it }
 
         val lTrack = Layer(sizePx, sizePx); val lOn = Layer(sizePx, sizePx); val lOff = Layer(sizePx, sizePx); val lMarker = Layer(sizePx, sizePx)
         val stroke = sizePx * 0.075f
@@ -356,7 +356,7 @@ object Masks {
         if (day == null) {
             line.strokeCap = Paint.Cap.BUTT
             lTrack.canvas().drawOval(oval, line)
-            return Layers(lTrack.bitmap, null, null, null).also { synchronized(cacheLock) { cache[key] = it } }
+            return Layers(lTrack.bitmap, null, null, null).also { cache[key] = it }
         }
         val pastLine = ps.pastLine.apply { strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
         val capDeg = Math.toDegrees(((stroke / 2 + d) / r).toDouble()).toFloat()
@@ -406,12 +406,12 @@ object Masks {
             lOff.canvasIfCreated()?.drawCircle(x, y, holeR, clear)
             lMarker.canvas().drawCircle(x, y, stroke * 0.7f, ps.full)
         }
-        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { synchronized(cacheLock) { cache[key] = it } }
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { cache[key] = it }
     }
 
     fun progress(sizePx: Int, d: Float, frac: Float, off: Boolean): Layers {
         val key = MaskKey(2, sizePx, sizePx, java.lang.Float.floatToRawIntBits(d), null, kotlin.math.round(frac * 1000f).toInt(), off)
-        synchronized(cacheLock) { cache[key] }?.let { return it }
+        cache[key]?.let { return it }
 
         val lTrack = Layer(sizePx, sizePx); val lOn = Layer(sizePx, sizePx); val lOff = Layer(sizePx, sizePx)
         val stroke = sizePx * 0.07f
@@ -425,6 +425,6 @@ object Masks {
             line.strokeCap = Paint.Cap.ROUND
             (if (off) lOff else lOn).canvas().drawArc(oval, -90f, frac * 360f, false, line)
         }
-        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, null).also { synchronized(cacheLock) { cache[key] = it } }
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, null).also { cache[key] = it }
     }
 }

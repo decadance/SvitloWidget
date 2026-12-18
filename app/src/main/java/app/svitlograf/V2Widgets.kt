@@ -59,13 +59,13 @@ object V2Widgets {
     private data class DialKey(val size: Int, val dBits: Int, val sig: String?, val nowMin: Int, val labels: Boolean, val sides: Boolean)
     private data class WaveKey(val w: Int, val h: Int, val dBits: Int, val fracQ: Int)
 
-    private val bmpLock = Any()
-    private val dialCache = object : LinkedHashMap<DialKey, Array<Bitmap?>>(12, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<DialKey, Array<Bitmap?>>?): Boolean = size > 10
+    private val dialCache = BitmapCache<DialKey, Array<Bitmap?>>(3 * MIB, 10) { layers ->
+        layers.sumOf { it?.allocationByteCount ?: 0 }
     }
-    private val waveCache = object : LinkedHashMap<WaveKey, Pair<Bitmap, Bitmap>>(12, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<WaveKey, Pair<Bitmap, Bitmap>>?): Boolean = size > 10
+    private val waveCache = BitmapCache<WaveKey, Pair<Bitmap, Bitmap>>(MIB, 10) {
+        it.first.allocationByteCount + it.second.allocationByteCount
     }
+
     /** Tap codes of the Places rows, apart from the widget ids the other widgets use. */
     private const val ROW_CODES = 1_000_000
 
@@ -239,7 +239,7 @@ object V2Widgets {
     private fun wave(w: Int, h: Int, d: Float, frac: Float): Pair<Bitmap, Bitmap> {
         val clamped = frac.coerceIn(0f, 1f)
         val key = WaveKey(w, h, java.lang.Float.floatToRawIntBits(d), kotlin.math.round(clamped * 1000f).toInt())
-        synchronized(bmpLock) { waveCache[key] }?.let { return it }
+        waveCache[key]?.let { return it }
 
         val done = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val track = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
@@ -267,7 +267,7 @@ object V2Widgets {
             path.lineTo(end, cy + amp * sin((end - left) * k))
             Canvas(done).drawPath(path, p)
         }
-        return (done to track).also { synchronized(bmpLock) { waveCache[key] = it } }
+        return (done to track).also { waveCache[key] = it }
     }
 
     // --- Day: the dial ---
@@ -313,9 +313,9 @@ object V2Widgets {
 
     /** Layers: track, on, off, hand, hour labels. Hours are drawn only when the dial is big enough. */
     /** [sides]: 06 and 18 too; left out when the countdown runs across the middle. */
-    private fun dial(size: Int, d: Float, day: DaySlots?, nowH: Float?, labels: Boolean, sides: Boolean): Array<Bitmap?> {
-        val key = DialKey(size, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { kotlin.math.round(it * 60f).toInt() } ?: -1, labels, sides)
-        synchronized(bmpLock) { dialCache[key] }?.let { return it }
+    internal fun dial(size: Int, d: Float, day: DaySlots?, nowH: Float?, labels: Boolean, sides: Boolean): Array<Bitmap?> {
+        val key = DialKey(size, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { (it * 60f).toInt() } ?: -1, labels, sides)
+        dialCache[key]?.let { return it }
 
         val bmps = arrayOfNulls<Bitmap>(5)
         val canvases = arrayOfNulls<Canvas>(5)
@@ -364,7 +364,7 @@ object V2Widgets {
             canvases[2]?.drawCircle(x, y, holeR, clearPaint)
             cv(3).drawCircle(x, y, stroke * 0.5f, dt.dot)
         }
-        synchronized(bmpLock) { dialCache[key] = bmps }
+        dialCache[key] = bmps
         return bmps
     }
 

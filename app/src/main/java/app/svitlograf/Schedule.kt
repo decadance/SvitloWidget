@@ -180,6 +180,12 @@ object Parser {
         private val dates = HashMap<String, LocalDate?>(8)
         private val strBuf = StringBuilder(64)
 
+        private fun finishDocument() {
+            expect('}')
+            skipWs()
+            if (pos != len) throw JSONException("Trailing content at $pos")
+        }
+
         fun parseFeed(): Feed {
             skipWs()
             expect('{')
@@ -204,7 +210,7 @@ object Parser {
                     }
                 }
             }
-            expect('}')
+            finishDocument()
             return Feed(regions ?: throw JSONException("No value for regions"))
         }
 
@@ -222,7 +228,7 @@ object Parser {
                     if (consume(',')) skipWs() else break
                 }
             }
-            expect('}')
+            finishDocument()
             return out ?: throw JSONException("No value for regions")
         }
 
@@ -294,7 +300,7 @@ object Parser {
                     if (consume(',')) skipWs() else break
                 }
             }
-            expect('}')
+            finishDocument()
             return out ?: throw JSONException("No value for regions")
         }
 
@@ -482,6 +488,7 @@ object Parser {
         private fun readSlots(): BooleanArray {
             pos++ // '{'
             val off = BooleanArray(SLOTS)
+            var seen = 0L
             skipWs()
             if (peek() != '}') {
                 while (true) {
@@ -489,8 +496,14 @@ object Parser {
                     skipWs()
                     expect(':')
                     skipWs()
-                    val isOff = readSlotIsOff()
-                    if (idx >= 0 && isOff) off[idx] = true
+                    if (idx < 0) {
+                        skipValue()
+                    } else {
+                        val bit = 1L shl idx
+                        if (seen and bit != 0L) throw JSONException("Duplicate slot at $pos")
+                        seen = seen or bit
+                        off[idx] = readSlotIsOff()
+                    }
                     skipWs()
                     if (consume(',')) skipWs() else break
                 }
@@ -529,24 +542,22 @@ object Parser {
             return -1
         }
 
-        /** Matches `slots.optInt(key, 1) != 1`. */
         private fun readSlotIsOff(): Boolean {
             val c = peek()
-            if (c in '0'..'9' || c == '-') {
-                // Fast path for single-digit integers 1 or 2 followed by delimiter.
-                if (c == '1' && pos + 1 < len && isDelim(s[pos + 1])) { pos++; return false }
-                if (c == '2' && pos + 1 < len && isDelim(s[pos + 1])) { pos++; return true }
+            if (c in '0'..'9' && pos + 1 < len && isDelim(s[pos + 1])) {
+                pos++
+                return c != '1'
+            }
+            val raw = if (c == '"') readString() else {
                 val start = pos
                 skipNumber()
-                val v = s.substring(start, pos).toDoubleOrNull()?.toInt() ?: 1
-                return v != 1
+                s.substring(start, pos)
             }
-            if (c == '"') {
-                val v = readString().toDoubleOrNull()?.toInt() ?: 1
-                return v != 1
+            val value = raw.toDoubleOrNull()
+            if (value == null || !value.isFinite() || value % 1 != 0.0) {
+                throw JSONException("Invalid slot at $pos")
             }
-            skipValue()
-            return false
+            return value != 1.0
         }
 
         private fun isDelim(c: Char) = c == ',' || c == '}' || c == ' ' || c == '\n' || c == '\r' || c == '\t'
@@ -579,6 +590,7 @@ object Parser {
                     pos++
                     return res
                 }
+                if (c < ' ') throw JSONException("Control character at $pos")
                 if (c == '\\') break
                 pos++
             }
@@ -607,9 +619,10 @@ object Parser {
                             }
                             strBuf.append(code.toChar())
                         }
-                        else -> strBuf.append(e)
+                        else -> throw JSONException("Invalid escape at $pos")
                     }
                 } else {
+                    if (c < ' ') throw JSONException("Control character at $pos")
                     strBuf.append(c)
                 }
             }
@@ -623,7 +636,8 @@ object Parser {
             else -> -1
         }
 
-        private fun skipValue() {
+        private fun skipValue(depth: Int = 0) {
+            if (depth > 48) throw JSONException("JSON nesting too deep")
             skipWs()
             when (val c = peek()) {
                 '"' -> skipString()
@@ -631,7 +645,7 @@ object Parser {
                     pos++; skipWs()
                     if (peek() != '}') {
                         while (true) {
-                            skipString(); skipWs(); expect(':'); skipValue(); skipWs()
+                            skipString(); skipWs(); expect(':'); skipValue(depth + 1); skipWs()
                             if (consume(',')) skipWs() else break
                         }
                     }
@@ -641,7 +655,7 @@ object Parser {
                     pos++; skipWs()
                     if (peek() != ']') {
                         while (true) {
-                            skipValue(); skipWs()
+                            skipValue(depth + 1); skipWs()
                             if (consume(',')) skipWs() else break
                         }
                     }
@@ -656,21 +670,23 @@ object Parser {
         }
 
         private fun skipString() {
-            expect('"')
-            while (pos < len) {
-                val c = s[pos++]
-                if (c == '"') return
-                if (c == '\\') pos++
-            }
-            throw JSONException("Unterminated string")
+            readString()
         }
 
         private fun skipNumber() {
-            if (pos < len && s[pos] == '-') pos++
-            while (pos < len) {
-                val c = s[pos]
-                if (c in '0'..'9' || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') pos++ else break
+            consume('-')
+            if (!consume('0')) digits()
+            if (consume('.')) digits()
+            if (consume('e') || consume('E')) {
+                if (!consume('+')) consume('-')
+                digits()
             }
+        }
+
+        private fun digits() {
+            val start = pos
+            while (pos < len && s[pos] in '0'..'9') pos++
+            if (pos == start) throw JSONException("Expected digit at $pos")
         }
 
         private fun skipLiteral(lit: String) {
