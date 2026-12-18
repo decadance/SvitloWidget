@@ -228,6 +228,7 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     private var fadeMaskH = -1f
     private val current = RigParams()
     private val target = RigParams()
+    private val poseBuf = RigParams()
     private var paramsInitialized = false
 
     private var prevBody: Body? = null
@@ -361,7 +362,7 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         }
 
         // Compose idle breathing, mood hop, tap squash-and-stretch, and 2.5D gaze turn
-        val pose = RigParams().apply { copyFrom(current) }
+        val pose = poseBuf.apply { copyFrom(current) }
         var hopHeight = 0f
         val isIskra = character == Character.ISKRA
         if (live) {
@@ -421,7 +422,7 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     ) {
         if (width <= 0 || height <= 0) return
         val s = 1f
-        val pose = RigParams()
+        val pose = poseBuf
         fillMoodTarget(mood, pose)
         pose.headYaw = (pose.headYaw + yaw).coerceIn(-1f, 1f)
         pose.headPitch = (pose.headPitch + pitch).coerceIn(-1f, 1f)
@@ -609,17 +610,31 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val h = b.height
         val px = IntArray(w * h)
         b.getPixels(px, 0, w, 0, 0, w, h)
-        var l = w; var t = h; var r = -1; var btm = -1
-        for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 > 24) {
-            if (x < l) l = x
-            if (x > r) r = x
-            if (y < t) t = y
-            if (y > btm) btm = y
-        }
         b.recycle()
+        var t = 0
+        top@ while (t < h) {
+            val row = t * w
+            for (x in 0 until w) if (px[row + x] ushr 24 > 24) break@top
+            t++
+        }
+        if (t >= h) return@getOrPut RectF()
+        var btm = h - 1
+        bot@ while (btm > t) {
+            val row = btm * w
+            for (x in 0 until w) if (px[row + x] ushr 24 > 24) break@bot
+            btm--
+        }
+        var l = w - 1; var r = 0
+        for (y in t..btm) {
+            val row = y * w
+            var x = 0
+            while (x < l) { if (px[row + x] ushr 24 > 24) { l = x; break }; x++ }
+            x = w - 1
+            while (x > r) { if (px[row + x] ushr 24 > 24) { r = x; break }; x-- }
+        }
         val kx = rig.spec.canvasW / w
         val ky = rig.spec.canvasH / h
-        if (r < 0) RectF() else RectF(l * kx, t * ky, (r + 1) * kx, (btm + 1) * ky)
+        RectF(l * kx, t * ky, (r + 1) * kx, (btm + 1) * ky)
     }
 
     private val gFill = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -18,8 +18,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** The home-screen widget. Subclasses are presets in the widget picker: the same widget with a default size and look. */
 open class Widget : AppWidgetProvider() {
@@ -87,14 +86,38 @@ open class Widget : AppWidgetProvider() {
         const val EXTRA_PLACE = "place"
         const val EXTRA_BUCKET = "look_bucket"
         const val EXTRA_LOOK = "look"
-        private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+        private data class SlackKey(
+            val lang: String, val density: Float, val fontScale: Float, val heroStyle: Boolean,
+            val w: Int, val h: Int, val configured: Boolean, val emergency: Boolean,
+            val hasFact: Boolean, val hasNext: Boolean, val alertLines: Int,
+            val lineCount0: Int, val lineCount1: Int, val rowCount: Int,
+        )
+
+        private val slackCache = ConcurrentHashMap<SlackKey, Int>()
+        @Volatile private var measureCtx: Pair<Context, android.view.ContextThemeWrapper>? = null
+
+        private fun themedMeasureContext(context: Context): android.view.ContextThemeWrapper {
+            val app = context.applicationContext
+            measureCtx?.takeIf { it.first === app }?.let { return it.second }
+            return android.view.ContextThemeWrapper(app, android.R.style.Theme_DeviceDefault).also {
+                measureCtx = app to it
+            }
+        }
 
         fun update(ctx: Context, mgr: AppWidgetManager, widgetId: Int, prefs: Prefs = Prefs(ctx), feed: Feed? = Store.load(ctx)) {
             V2Widgets.kindOf(mgr, widgetId)?.let { V2Widgets.update(ctx.localized(), mgr, widgetId, it, prefs, feed); return }
+            updateClassic(ctx, mgr, widgetId, presetFor(mgr, widgetId), prefs, feed)
+        }
+
+        private fun updateClassic(
+            ctx: Context, mgr: AppWidgetManager, widgetId: Int,
+            preset: Pair<Compact.Bucket, Int>?, prefs: Prefs, feed: Feed?,
+        ) {
             val place = prefs.placeForWidget(widgetId)
             val region = feed?.region(place?.region)
             val options = mgr.getAppWidgetOptions(widgetId)
-            val style = lookFor(mgr, widgetId, prefs)
+            val style = lookForPreset(preset, widgetId, prefs)
             val sizes = exactSizes(options)
             val views = if (Build.VERSION.SDK_INT < 31 || sizes.isEmpty()) {
                 build(ctx, place, options, region = region, clickCode = widgetId, prefs = prefs, style = style)
@@ -160,8 +183,11 @@ open class Widget : AppWidgetProvider() {
          * A widget's look per size: its own choice, else the app setting. A widget added from a preset gets the preset's look
          * as its own choice for that size the first time it is drawn, so "Same as in app" in its settings can still undo it.
          */
-        fun lookFor(mgr: AppWidgetManager, widgetId: Int, prefs: Prefs): (Compact.Bucket) -> Int {
-            presetFor(mgr, widgetId)?.let { (b, look) ->
+        fun lookFor(mgr: AppWidgetManager, widgetId: Int, prefs: Prefs): (Compact.Bucket) -> Int =
+            lookForPreset(presetFor(mgr, widgetId), widgetId, prefs)
+
+        private fun lookForPreset(preset: Pair<Compact.Bucket, Int>?, widgetId: Int, prefs: Prefs): (Compact.Bucket) -> Int {
+            preset?.let { (b, look) ->
                 if (!prefs.presetSeeded(widgetId)) {
                     if (prefs.widgetOverride(widgetId, b) == null) prefs.setWidgetOverride(widgetId, b, look)
                     prefs.setPresetSeeded(widgetId)
@@ -172,12 +198,129 @@ open class Widget : AppWidgetProvider() {
 
         fun updateAll(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
-            val ids = allIds(ctx, mgr)
-            if (ids.isEmpty()) return
-            val localized = ctx.localized()
-            val prefs = Prefs(localized)
-            val feed = Store.load(localized)
-            ids.forEach { update(localized, mgr, it, prefs, feed) }
+            var localized: Context? = null
+            var prefs: Prefs? = null
+            var feed: Feed? = null
+            for (cls in providers) {
+                val ids = mgr.getAppWidgetIds(ComponentName(ctx, cls))
+                if (ids.isEmpty()) continue
+                val loc = localized ?: ctx.localized().also { localized = it }
+                val pr = prefs ?: Prefs(loc).also { prefs = it }
+                val fd = feed ?: Store.load(loc).also { feed = it }
+                val v2Kind = V2Widgets.kindOfClass(cls)
+                val preset = presetOf(cls)
+                for (id in ids) {
+                    if (v2Kind != null) V2Widgets.update(loc, mgr, id, v2Kind, pr, fd)
+                    else updateClassic(loc, mgr, id, preset, pr, fd)
+                }
+            }
+        }
+
+        private class Prepared(
+            val ctx: Context,
+            val place: Place?,
+            val region: RegionData?,
+            val group: String?,
+            val configured: Boolean,
+            val snap: Snapshot,
+            val actual: Actual,
+            val heroStyle: Boolean,
+            val density: Float,
+            val fontScale: Float,
+            val widthDp: Int,
+            val fullHeightDp: Int,
+            val lines: List<String>,
+            val lineCounts: List<Int>,
+            val rows: List<Row>,
+            val alertLines: Int,
+            val subtitle: String,
+            val fresh: Boolean,
+            val fact: Svitlobot.State?,
+            val next: LocalDateTime?,
+            val idle: Int,
+            val openPi: PendingIntent,
+            val refreshPi: PendingIntent,
+            val slackKey: SlackKey,
+        )
+
+        private fun prepare(
+            context: Context,
+            place: Place?,
+            options: Bundle?,
+            now: LocalDateTime,
+            region: RegionData?,
+            clickCode: Int,
+            prefs: Prefs,
+            style: (Compact.Bucket) -> Int,
+        ): Prepared {
+            val ctx = context.localized()
+            val group = place?.group
+            val configured = region != null && group != null
+            val snap = Snapshot.build(region, group, now)
+            // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
+            val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
+            // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
+            val heroStyle = style(Compact.Bucket.S43) == 0
+            val density = ctx.resources.displayMetrics.density
+            val (widthDp, fullHeightDp) = sizeDp(options)
+
+            fun dayLine(res: Int, day: DaySlots): String {
+                val base = ctx.getString(res, Notifier.describe(ctx, day))
+                return if (day.off.any { it }) ctx.getString(R.string.with_power_total, base, powerTotal(ctx, day)) else base
+            }
+            val lines = ArrayList<String>(2)
+            snap.today?.let { lines.add(dayLine(R.string.intervals_today, it)) }
+            snap.tomorrow?.let { lines.add(dayLine(R.string.intervals_tomorrow, it)) }
+            val rows = if (configured) upcomingRows(ctx, snap, now) else emptyList()
+            // Narrow widgets wrap the interval text and the emergency banner; count the lines they really take.
+            val fontScale = ctx.resources.configuration.fontScale
+            val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { textSize = 12.5f * density * fontScale }
+            val textWidth = ((widthDp - 32) * density).toInt().coerceAtLeast(1)
+            val fastLimit = textWidth * 0.92f
+            fun screenLines(text: String): Int {
+                if (text.indexOf('\n') < 0 && paint.measureText(text) <= fastLimit) return 1
+                return StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth).build().lineCount
+            }
+            val lineCounts = ArrayList<Int>(lines.size)
+            for (i in lines.indices) lineCounts.add(screenLines(lines[i]))
+            val alertLines = if (snap.emergency && configured) screenLines(ctx.getString(R.string.emergency_banner)) else 0
+
+            val multi = prefs.places.size > 1
+            val title = when {
+                place != null && multi && group != null -> ctx.getString(R.string.place_group_fmt, place.displayName(ctx), group)
+                place != null && multi -> place.displayName(ctx)
+                group != null -> ctx.getString(R.string.group_fmt, group)
+                else -> ctx.getString(R.string.app_name)
+            }
+            val fetched = prefs.fetchedAt(region?.id, group)
+            val stale = prefs.isStale(region?.id, group)
+            val fresh = region != null && !stale
+            val subtitle = if (fetched == 0L) title else
+                ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched))
+            val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+            val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
+            val idle = when {
+                !configured -> R.string.setup_hint
+                snap.power == Power.UNKNOWN && fresh -> R.string.not_published
+                snap.power == Power.UNKNOWN -> R.string.tap_refresh
+                snap.tomorrow == null -> R.string.until_eod
+                else -> R.string.no_change
+            }
+            val open = Intent(ctx, HomeActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
+            val openPi = PendingIntent.getActivity(ctx, clickCode, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val refreshPi = PendingIntent.getBroadcast(ctx, 1, Intent(ctx, Widget::class.java).setAction(ACTION_REFRESH), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val key = SlackKey(
+                ctx.lang(), density, fontScale, heroStyle, widthDp, fullHeightDp, configured, snap.emergency,
+                fact != null, next != null, alertLines,
+                lineCounts.getOrElse(0) { 0 }, lineCounts.getOrElse(1) { 0 }, rows.size,
+            )
+            return Prepared(
+                ctx, place, region, group, configured, snap, actual, heroStyle, density, fontScale,
+                widthDp, fullHeightDp, lines, lineCounts, rows, alertLines, subtitle, fresh, fact,
+                next, idle, openPi, refreshPi, key,
+            )
         }
 
         fun build(
@@ -196,14 +339,22 @@ open class Widget : AppWidgetProvider() {
             // font (Google Sans on Pixel) runs taller: ~8dp over on a 344dp widget. Lay the result out with the device's
             // fonts under the device default theme and, if it overflows, choose again for that much less height.
             Compact.build(context, place, options, now, region, elapsedNow, clickCode, prefs, style)?.let { return it }
+            val prep = prepare(context, place, options, now, region, clickCode, prefs, style)
+            slackCache[prep.slackKey]?.let { return render(prep, now, elapsedNow, it) }
             var slack = 0
             repeat(3) {
-                val v = render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack, style)
-                val over = overflowDp(context, v, options) ?: return v
-                if (over <= 0.5f) return v
+                val v = render(prep, now, elapsedNow, slack)
+                val over = overflowDp(context, v, prep.widthDp, prep.fullHeightDp) ?: return v
+                if (over <= 0.5f) {
+                    if (slackCache.size > 256) slackCache.clear()
+                    slackCache[prep.slackKey] = slack
+                    return v
+                }
                 slack += kotlin.math.ceil(over).toInt() + 1
             }
-            return render(context, place, options, now, region, elapsedNow, clickCode, prefs, slack, style)
+            if (slackCache.size > 256) slackCache.clear()
+            slackCache[prep.slackKey] = slack
+            return render(prep, now, elapsedNow, slack)
         }
 
         private fun sizeDp(options: Bundle?): Pair<Int, Int> {
@@ -213,10 +364,9 @@ open class Widget : AppWidgetProvider() {
         }
 
         /** How many dp the laid-out widget is taller than its size, or null if it can't be measured here. */
-        private fun overflowDp(context: Context, v: RemoteViews, options: Bundle?): Float? = runCatching {
+        private fun overflowDp(context: Context, v: RemoteViews, w: Int, h: Int): Float? = runCatching {
             // Themed like a launcher, not like the app: views without their own font then get the system default one.
-            val ctx = android.view.ContextThemeWrapper(context.applicationContext, android.R.style.Theme_DeviceDefault)
-            val (w, h) = sizeDp(options)
+            val ctx = themedMeasureContext(context)
             val d = ctx.resources.displayMetrics.density
             val root = v.apply(ctx, FrameLayout(ctx))
             root.measure(
@@ -226,65 +376,19 @@ open class Widget : AppWidgetProvider() {
             root.measuredHeight / d - h
         }.getOrNull()
 
-        private fun render(
-            context: Context,
-            place: Place?,
-            options: Bundle?,
-            now: LocalDateTime,
-            region: RegionData?,
-            elapsedNow: Long,
-            clickCode: Int,
-            prefs: Prefs,
-            slackDp: Int,
-            style: (Compact.Bucket) -> Int,
-        ): RemoteViews {
-            val ctx = context.localized()
-            val group = place?.group
-            val configured = region != null && group != null
-            val snap = Snapshot.build(region, group, now)
-            // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
-            val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
-            // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
-            val heroStyle = style(Compact.Bucket.S43) == 0
+        private fun render(prep: Prepared, now: LocalDateTime, elapsedNow: Long, slackDp: Int): RemoteViews {
+            val ctx = prep.ctx
+            val configured = prep.configured
+            val snap = prep.snap
+            val actual = prep.actual
+            val heroStyle = prep.heroStyle
+            val density = prep.density
+            val widthDp = prep.widthDp
+            val heightDp = prep.fullHeightDp - slackDp
             val v = RemoteViews(ctx.packageName, if (heroStyle) R.layout.widget_hero else R.layout.widget)
-            val density = ctx.resources.displayMetrics.density
-
-            val (widthDp, fullHeightDp) = sizeDp(options)
-            val heightDp = fullHeightDp - slackDp
-
-            fun dayLine(res: Int, day: DaySlots): String {
-                val base = ctx.getString(res, Notifier.describe(ctx, day))
-                return if (day.off.any { it }) ctx.getString(R.string.with_power_total, base, powerTotal(ctx, day)) else base
-            }
-            val lines = buildList {
-                snap.today?.let { add(dayLine(R.string.intervals_today, it)) }
-                snap.tomorrow?.let { add(dayLine(R.string.intervals_tomorrow, it)) }
-            }
-            val rows = if (configured) upcomingRows(ctx, snap, now) else emptyList()
-            // Narrow widgets wrap the interval text and the emergency banner; count the lines they really take.
-            val fontScale = ctx.resources.configuration.fontScale
-            val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { textSize = 12.5f * density * fontScale }
-            val textWidth = ((widthDp - 32) * density).toInt().coerceAtLeast(1)
-            fun screenLines(text: String) =
-                StaticLayout.Builder.obtain(text, 0, text.length, paint, textWidth).build().lineCount
-            val alertLines = if (snap.emergency && configured) screenLines(ctx.getString(R.string.emergency_banner)) else 0
             val fit = WidgetFit.choose(
-                heightDp, widthDp, fontScale, lines.map(::screenLines), alertLines, rows.size, heroStyle,
+                heightDp, widthDp, prep.fontScale, prep.lineCounts, prep.alertLines, prep.rows.size, heroStyle,
             )
-
-            // Header: with several addresses the widget says which one it shows.
-            val multi = prefs.places.size > 1
-            val title = when {
-                place != null && multi && group != null -> ctx.getString(R.string.place_group_fmt, place.displayName(ctx), group)
-                place != null && multi -> place.displayName(ctx)
-                group != null -> ctx.getString(R.string.group_fmt, group)
-                else -> ctx.getString(R.string.app_name)
-            }
-            val fetched = prefs.fetchedAt(region?.id, group)
-            val stale = prefs.isStale(region?.id, group)
-            val fresh = region != null && !stale
-            val subtitle = if (fetched == 0L) title else
-                ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched))
 
             when {
                 !configured -> {
@@ -306,7 +410,7 @@ open class Widget : AppWidgetProvider() {
             }
 
             // Actual state from the address's SvitloBot channel, next to the scheduled one.
-            val fact = if (configured) Svitlobot.state(ctx, place?.channel) else null
+            val fact = prep.fact
             if (fact == null) {
                 v.setViewVisibility(R.id.fact, View.GONE)
             } else {
@@ -324,18 +428,11 @@ open class Widget : AppWidgetProvider() {
             }
 
             // Next change: a pill with a live countdown, or a plain line under the status when there's no room.
-            val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
-            val idle = when {
-                !configured -> R.string.setup_hint
-                snap.power == Power.UNKNOWN && fresh -> R.string.not_published
-                snap.power == Power.UNKNOWN -> R.string.tap_refresh
-                snap.tomorrow == null -> R.string.until_eod
-                else -> R.string.no_change
-            }
+            val next = prep.next
             if (next != null) {
                 val midnight = next.toLocalDate() != now.toLocalDate() && next.hour == 0 && next.minute == 0
                 val tomorrow = next.toLocalDate() != now.toLocalDate() && !midnight
-                val time = if (midnight) "24:00" else next.format(hm)
+                val time = if (midnight) "24:00" else formatHm(next.hour, next.minute)
                 val on = snap.power == Power.ON
                 val label = when {
                     heroStyle && on && !tomorrow -> R.string.next_off_at
@@ -359,14 +456,14 @@ open class Widget : AppWidgetProvider() {
                     !tomorrow -> R.string.next_on_at
                     else -> R.string.next_on_at_tomorrow
                 }
-                v.setTextViewText(R.id.subtitle, if (fit.pill) subtitle else ctx.getString(plain, time))
+                v.setTextViewText(R.id.subtitle, if (fit.pill) prep.subtitle else ctx.getString(plain, time))
             } else {
                 v.setViewVisibility(R.id.countdown, View.GONE)
                 // Off schedule: "should be off until 18:00" instead of a countdown.
                 val form = if (fit.short && !heroStyle) Facts.Form.SHORT else Facts.formFor(widthDp - 40)
-                val pillText = Facts.note(ctx, actual, snap.nextChange, now, form) ?: ctx.getString(idle)
+                val pillText = Facts.note(ctx, actual, snap.nextChange, now, form) ?: ctx.getString(prep.idle)
                 v.setTextViewText(R.id.next_label, pillText)
-                v.setTextViewText(R.id.subtitle, if (fit.pill || !configured) subtitle else Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(widthDp - 120)) ?: ctx.getString(idle))
+                v.setTextViewText(R.id.subtitle, if (fit.pill || !configured) prep.subtitle else Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(widthDp - 120)) ?: ctx.getString(prep.idle))
             }
             v.setViewVisibility(R.id.pill, if (fit.pill) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.refresh, if (fit.refresh) View.VISIBLE else View.GONE)
@@ -404,12 +501,18 @@ open class Widget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.timeline, View.GONE)
             }
 
-            v.setTextViewText(R.id.intervals, lines.take(fit.lines).joinToString("\n"))
+            v.setTextViewText(R.id.intervals, when (fit.lines) {
+                0 -> ""
+                1 -> prep.lines.firstOrNull().orEmpty()
+                else -> prep.lines.take(fit.lines).joinToString("\n")
+            })
             v.setViewVisibility(R.id.intervals, if (fit.lines == 0 || !configured) View.GONE else View.VISIBLE)
 
             // Tall widgets: the upcoming outages as a list instead of empty space.
             v.removeAllViews(R.id.upcoming)
-            rows.take(fit.list).forEach { r ->
+            val listCount = minOf(fit.list, prep.rows.size)
+            for (ri in 0 until listCount) {
+                val r = prep.rows[ri]
                 val row = RemoteViews(ctx.packageName, R.layout.widget_row)
                 if (fit.rowExtra > 0) {
                     val pad = ((6 + fit.rowExtra / 2) * density).toInt()
@@ -428,18 +531,9 @@ open class Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.upcoming, if (showList) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.spacer, if (showList) View.VISIBLE else View.GONE)
 
-            val open = Intent(ctx, HomeActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .apply { place?.let { putExtra(MainActivity.EXTRA_PLACE, it.id) } }
             // android.R.id.background lets Android 12+ animate the app opening out of the widget.
-            v.setOnClickPendingIntent(
-                android.R.id.background,
-                PendingIntent.getActivity(ctx, clickCode, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-            )
-            v.setOnClickPendingIntent(
-                R.id.refresh,
-                PendingIntent.getBroadcast(ctx, 1, Intent(ctx, Widget::class.java).setAction(ACTION_REFRESH), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
-            )
+            v.setOnClickPendingIntent(android.R.id.background, prep.openPi)
+            v.setOnClickPendingIntent(R.id.refresh, prep.refreshPi)
             return v
         }
 
@@ -465,7 +559,7 @@ open class Widget : AppWidgetProvider() {
             }
             when {
                 snap.tomorrow == null && snap.today != null -> rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_schedule_yet), "", false)
-                snap.tomorrow != null && Logic.intervals(listOf(snap.tomorrow)).isEmpty() ->
+                snap.tomorrow != null && snap.tomorrow.off.none { it } ->
                     rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_outages), "", false)
             }
             return rows

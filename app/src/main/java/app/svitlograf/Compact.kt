@@ -16,8 +16,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** A layout per widget size, picked by the user per size (in the app, or per widget). Null means "use the classic widget". */
 object Compact {
@@ -49,8 +47,6 @@ object Compact {
             else -> Bucket.S43
         }
     }
-
-    private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     fun build(
         context: Context, place: Place?, options: Bundle?, now: LocalDateTime, region: RegionData?,
@@ -88,14 +84,15 @@ object Compact {
             val labelW = if (layout == R.layout.widget_c42b) w - h - 30 else w - 100
             v.setTextViewText(R.id.label, Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(labelW)).orEmpty())
             if (layout == R.layout.widget_c21a && w < 200) v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
-            listOf(R.id.verb2, R.id.until).forEach { v.setTextViewText(it, short) }
+            v.setTextViewText(R.id.verb2, short)
+            v.setTextViewText(R.id.until, short)
             v.setTextViewText(R.id.verb, "")
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         } else if (next != null) {
             val midnight = next.toLocalDate() != now.toLocalDate() && next.hour == 0 && next.minute == 0
             val tomorrow = next.toLocalDate() != now.toLocalDate() && !midnight
-            val time = if (midnight) "24:00" else next.format(hm)
+            val time = if (midnight) "24:00" else formatHm(next.hour, next.minute)
             val on = snap.power == Power.ON
             fun s(onToday: Int, onTomorrow: Int, offToday: Int, offTomorrow: Int) =
                 ctx.getString(if (on) (if (tomorrow) onTomorrow else onToday) else (if (tomorrow) offTomorrow else offToday), time)
@@ -123,7 +120,9 @@ object Compact {
                 snap.tomorrow == null -> R.string.v2_until_eod_short
                 else -> R.string.no_change
             })
-            listOf(R.id.label, R.id.verb, R.id.verb2, R.id.until).forEach { v.setTextViewText(it, idle) }
+            v.setTextViewText(R.id.label, idle)
+            v.setTextViewText(R.id.verb2, idle)
+            v.setTextViewText(R.id.until, idle)
             v.setTextViewText(R.id.verb, "")
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
@@ -217,13 +216,14 @@ object Compact {
     }
 
     private fun set(v: RemoteViews, prefix: String, l: Masks.Layers) {
-        val ids = when (prefix) {
-            "m" -> listOf(R.id.m_track, R.id.m_on, R.id.m_off, R.id.m_marker)
-            else -> listOf(R.id.n_track, R.id.n_on, R.id.n_off, R.id.n_marker)
-        }
-        listOf(l.track, l.on, l.off, l.marker).zip(ids).forEach { (bmp, id) ->
+        fun bind(id: Int, bmp: Bitmap?) {
             if (bmp != null) { v.setImageViewBitmap(id, bmp); v.setViewVisibility(id, View.VISIBLE) }
             else v.setViewVisibility(id, View.GONE)
+        }
+        if (prefix == "m") {
+            bind(R.id.m_track, l.track); bind(R.id.m_on, l.on); bind(R.id.m_off, l.off); bind(R.id.m_marker, l.marker)
+        } else {
+            bind(R.id.n_track, l.track); bind(R.id.n_on, l.on); bind(R.id.n_off, l.off); bind(R.id.n_marker, l.marker)
         }
     }
 }
@@ -234,122 +234,197 @@ object Masks {
 
     private const val PAST_ALPHA = 100
 
-    private class Set(w: Int, h: Int) {
-        val track = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val on = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val off = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        val marker = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-        var usedTrack = false; var usedOn = false; var usedOff = false; var usedMarker = false
-        fun layers() = Layers(track.takeIf { usedTrack }, on.takeIf { usedOn }, off.takeIf { usedOff }, marker.takeIf { usedMarker })
-    }
-
-    /** Runs of equal slots as (startHour, endHour, off). */
-    private fun runs(day: DaySlots): List<Triple<Float, Float, Boolean>> {
-        val out = mutableListOf<Triple<Float, Float, Boolean>>()
-        var start = 0
-        for (i in 1..day.off.size) {
-            if (i == day.off.size || day.off[i] != day.off[start]) {
-                out += Triple(start / 2f, i / 2f, day.off[start]); start = i
-            }
+    private class Layer(private val w: Int, private val h: Int) {
+        var bitmap: Bitmap? = null
+        private var c: Canvas? = null
+        fun canvas(): Canvas {
+            c?.let { return it }
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+            bitmap = b
+            return Canvas(b).also { c = it }
         }
-        return out
+        fun canvasIfCreated(): Canvas? = c
     }
 
-    private fun paint(alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.alpha = alpha }
     private val clear = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }
 
+    private class Paints {
+        val full = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = 255 }
+        val past = Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = PAST_ALPHA }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; alpha = 255 }
+        val pastLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; alpha = PAST_ALPHA }
+        val rect = RectF()
+        val oval = RectF()
+        val wedge = Path()
+    }
+
+    private val localPaints = object : ThreadLocal<Paints>() {
+        override fun initialValue() = Paints()
+    }
+
+    private data class MaskKey(val kind: Int, val w: Int, val h: Int, val dBits: Int, val sig: String?, val arg: Int, val flag: Boolean)
+
+    private val cache = BitmapCache<MaskKey, Layers>(4 * MIB, 20) {
+        (it.track?.allocationByteCount ?: 0) + (it.on?.allocationByteCount ?: 0) +
+            (it.off?.allocationByteCount ?: 0) + (it.marker?.allocationByteCount ?: 0)
+    }
+
     fun bar(wPx: Int, hPx: Int, d: Float, day: DaySlots?, nowH: Float?, vertical: Boolean): Layers {
-        val s = Set(wPx, hPx)
+        val key = MaskKey(0, wPx, hPx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { (it * 60f).toInt() } ?: -1, vertical)
+        cache[key]?.let { return it }
+
+        val lTrack = Layer(wPx, hPx); val lOn = Layer(wPx, hPx); val lOff = Layer(wPx, hPx); val lMarker = Layer(wPx, hPx)
         val len = (if (vertical) hPx else wPx).toFloat()
         val cross = (if (vertical) wPx else hPx).toFloat()
         val thick = (cross - 6 * d).coerceAtLeast(4 * d)
         val c0 = (cross - thick) / 2
-        val gap = 2 * d
-        fun rect(a: Float, b: Float) = if (vertical) RectF(c0, a, c0 + thick, b) else RectF(a, c0, b, c0 + thick)
-        fun pos(hh: Float) = hh / 24f * len
-        if (day == null) {
-            Canvas(s.track).drawRoundRect(rect(0f, len), thick / 2, thick / 2, paint()); s.usedTrack = true
-            return s.layers()
+        val rad = thick / 2
+        val halfGap = d
+        val ps = localPaints.get()!!
+        val rect = ps.rect
+        val fullPaint = ps.full
+        fun setRect(a: Float, b: Float) {
+            if (vertical) rect.set(c0, a, c0 + thick, b) else rect.set(a, c0, b, c0 + thick)
         }
-        val nowPos = nowH?.let(::pos)
-        runs(day).forEach { (a, b, off) ->
-            val bmp = if (off) s.off else s.on
-            if (off) s.usedOff = true else s.usedOn = true
-            val r = rect(pos(a) + if (a > 0) gap / 2 else 0f, pos(b) - if (b < 24) gap / 2 else 0f)
-            val c = Canvas(bmp)
-            if (nowPos == null) { c.drawRoundRect(r, thick / 2, thick / 2, paint()); return@forEach }
-            // Skip a past or future part shorter than the bar is thick: it would be a stub next to the marker.
-            val a0 = if (vertical) r.top else r.left
-            val b0 = if (vertical) r.bottom else r.right
-            val past = (nowPos - a0).coerceIn(0f, b0 - a0)
-            if (past >= thick) {
-                c.save(); if (vertical) c.clipRect(0f, 0f, cross, nowPos) else c.clipRect(0f, 0f, nowPos, cross)
-                c.drawRoundRect(r, thick / 2, thick / 2, paint(PAST_ALPHA)); c.restore()
+        if (day == null) {
+            setRect(0f, len)
+            lTrack.canvas().drawRoundRect(rect, rad, rad, fullPaint)
+            return Layers(lTrack.bitmap, null, null, null).also { cache[key] = it }
+        }
+        val pastPaint = ps.past
+        val nowPos = nowH?.let { it / 24f * len }
+        val offArr = day.off
+        val slotStep = len / SLOTS
+        var i = 0
+        while (i < SLOTS) {
+            val isOff = offArr[i]
+            var j = i + 1
+            while (j < SLOTS && offArr[j] == isOff) j++
+            val a0 = i * slotStep + if (i > 0) halfGap else 0f
+            val b0 = j * slotStep - if (j < SLOTS) halfGap else 0f
+            setRect(a0, b0)
+            val c = if (isOff) lOff.canvas() else lOn.canvas()
+            if (nowPos == null) {
+                c.drawRoundRect(rect, rad, rad, fullPaint)
+            } else if (b0 <= nowPos) {
+                if (b0 - a0 >= thick) c.drawRoundRect(rect, rad, rad, pastPaint)
+            } else if (a0 >= nowPos) {
+                if (b0 - a0 >= thick) c.drawRoundRect(rect, rad, rad, fullPaint)
+            } else {
+                // Skip a past or future part shorter than the bar is thick: it would be a stub next to the marker.
+                val past = nowPos - a0
+                if (past >= thick) {
+                    c.save()
+                    if (vertical) c.clipRect(0f, 0f, cross, nowPos) else c.clipRect(0f, 0f, nowPos, cross)
+                    c.drawRoundRect(rect, rad, rad, pastPaint)
+                    c.restore()
+                }
+                if (b0 - nowPos >= thick) {
+                    c.save()
+                    if (vertical) c.clipRect(0f, nowPos, cross, len) else c.clipRect(nowPos, 0f, len, cross)
+                    c.drawRoundRect(rect, rad, rad, fullPaint)
+                    c.restore()
+                }
             }
-            if (b0 - a0 - past >= thick) {
-                c.save(); if (vertical) c.clipRect(0f, nowPos, cross, len) else c.clipRect(nowPos, 0f, len, cross)
-                c.drawRoundRect(r, thick / 2, thick / 2, paint()); c.restore()
-            }
+            i = j
         }
         if (nowPos != null) {
             val mw = 3 * d
-            val m = if (vertical) RectF(0f, nowPos - mw / 2, cross, nowPos + mw / 2) else RectF(nowPos - mw / 2, 0f, nowPos + mw / 2, cross)
-            val hole = if (vertical) RectF(0f, nowPos - mw / 2 - 2 * d, cross, nowPos + mw / 2 + 2 * d)
-                else RectF(nowPos - mw / 2 - 2 * d, 0f, nowPos + mw / 2 + 2 * d, cross)
-            listOf(s.on, s.off).forEach { Canvas(it).drawRect(hole, clear) }
-            Canvas(s.marker).drawRoundRect(m, mw / 2, mw / 2, paint()); s.usedMarker = true
+            val holeHalf = mw / 2 + 2 * d
+            if (vertical) rect.set(0f, nowPos - holeHalf, cross, nowPos + holeHalf)
+            else rect.set(nowPos - holeHalf, 0f, nowPos + holeHalf, cross)
+            lOn.canvasIfCreated()?.drawRect(rect, clear)
+            lOff.canvasIfCreated()?.drawRect(rect, clear)
+            if (vertical) rect.set(0f, nowPos - mw / 2, cross, nowPos + mw / 2)
+            else rect.set(nowPos - mw / 2, 0f, nowPos + mw / 2, cross)
+            lMarker.canvas().drawRoundRect(rect, mw / 2, mw / 2, fullPaint)
         }
-        return s.layers()
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { cache[key] = it }
     }
 
     fun ring(sizePx: Int, d: Float, day: DaySlots?, nowH: Float?): Layers {
-        val s = Set(sizePx, sizePx)
+        val key = MaskKey(1, sizePx, sizePx, java.lang.Float.floatToRawIntBits(d), day?.signature, nowH?.let { (it * 60f).toInt() } ?: -1, false)
+        cache[key]?.let { return it }
+
+        val lTrack = Layer(sizePx, sizePx); val lOn = Layer(sizePx, sizePx); val lOff = Layer(sizePx, sizePx); val lMarker = Layer(sizePx, sizePx)
         val stroke = sizePx * 0.075f
         val r = sizePx / 2f - stroke * 1.1f
         val c = sizePx / 2f
-        val oval = RectF(c - r, c - r, c + r, c + r)
-        fun line(alpha: Int = 255) = paint(alpha).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
+        val ps = localPaints.get()!!
+        val oval = ps.oval.apply { set(c - r, c - r, c + r, c + r) }
+        val line = ps.line.apply { strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
         if (day == null) {
-            Canvas(s.track).drawOval(oval, line().apply { strokeCap = Paint.Cap.BUTT }); s.usedTrack = true
-            return s.layers()
+            line.strokeCap = Paint.Cap.BUTT
+            lTrack.canvas().drawOval(oval, line)
+            return Layers(lTrack.bitmap, null, null, null).also { cache[key] = it }
         }
+        val pastLine = ps.pastLine.apply { strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
         val capDeg = Math.toDegrees(((stroke / 2 + d) / r).toDouble()).toFloat()
         // A past or future part shorter than this would show as a stub next to the "now" dot.
         val minDeg = Math.toDegrees((1.5f * stroke / r).toDouble()).toFloat()
         val nowDeg = nowH?.let { it / 24f * 360f - 90f }
-        val wedge = nowDeg?.let { Path().apply { moveTo(c, c); arcTo(RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat()), -90f, it + 90f); close() } }
-        runs(day).forEach { (a, b, off) ->
-            val start = a / 24f * 360f - 90f + capDeg
-            val sweep = (b - a) / 24f * 360f - 2 * capDeg
-            if (sweep <= 0) return@forEach
-            val cv = Canvas(if (off) s.off else s.on)
-            if (off) s.usedOff = true else s.usedOn = true
-            if (wedge == null) { cv.drawArc(oval, start, sweep, false, line()); return@forEach }
-            val past = (nowDeg - start).coerceIn(0f, sweep)
-            if (past >= minDeg) { cv.save(); cv.clipPath(wedge); cv.drawArc(oval, start, sweep, false, line(PAST_ALPHA)); cv.restore() }
-            if (sweep - past >= minDeg) { cv.save(); cv.clipOutPath(wedge); cv.drawArc(oval, start, sweep, false, line()); cv.restore() }
+        var wedgeBuilt = false
+        val wedge = ps.wedge
+        val offArr = day.off
+        val degPerSlot = 360f / SLOTS
+        var i = 0
+        while (i < SLOTS) {
+            val isOff = offArr[i]
+            var j = i + 1
+            while (j < SLOTS && offArr[j] == isOff) j++
+            val start = i * degPerSlot - 90f + capDeg
+            val sweep = (j - i) * degPerSlot - 2 * capDeg
+            if (sweep > 0f) {
+                val cv = if (isOff) lOff.canvas() else lOn.canvas()
+                if (nowDeg == null) {
+                    cv.drawArc(oval, start, sweep, false, line)
+                } else if (j * degPerSlot - 90f <= nowDeg) {
+                    if (sweep >= minDeg) cv.drawArc(oval, start, sweep, false, pastLine)
+                } else if (i * degPerSlot - 90f >= nowDeg) {
+                    if (sweep >= minDeg) cv.drawArc(oval, start, sweep, false, line)
+                } else {
+                    if (!wedgeBuilt) {
+                        wedge.reset()
+                        wedge.moveTo(c, c)
+                        ps.rect.set(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+                        wedge.arcTo(ps.rect, -90f, nowDeg + 90f)
+                        wedge.close()
+                        wedgeBuilt = true
+                    }
+                    val past = (nowDeg - start).coerceIn(0f, sweep)
+                    if (past >= minDeg) { cv.save(); cv.clipPath(wedge); cv.drawArc(oval, start, sweep, false, pastLine); cv.restore() }
+                    if (sweep - past >= minDeg) { cv.save(); cv.clipOutPath(wedge); cv.drawArc(oval, start, sweep, false, line); cv.restore() }
+                }
+            }
+            i = j
         }
         if (nowDeg != null) {
             val rad = Math.toRadians(nowDeg.toDouble())
             val x = c + r * Math.cos(rad).toFloat(); val y = c + r * Math.sin(rad).toFloat()
-            listOf(s.on, s.off).forEach { Canvas(it).drawCircle(x, y, stroke * 1.05f, clear) }
-            Canvas(s.marker).drawCircle(x, y, stroke * 0.7f, paint()); s.usedMarker = true
+            val holeR = stroke * 1.05f
+            lOn.canvasIfCreated()?.drawCircle(x, y, holeR, clear)
+            lOff.canvasIfCreated()?.drawCircle(x, y, holeR, clear)
+            lMarker.canvas().drawCircle(x, y, stroke * 0.7f, ps.full)
         }
-        return s.layers()
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, lMarker.bitmap).also { cache[key] = it }
     }
 
     fun progress(sizePx: Int, d: Float, frac: Float, off: Boolean): Layers {
-        val s = Set(sizePx, sizePx)
+        val key = MaskKey(2, sizePx, sizePx, java.lang.Float.floatToRawIntBits(d), null, kotlin.math.round(frac * 1000f).toInt(), off)
+        cache[key]?.let { return it }
+
+        val lTrack = Layer(sizePx, sizePx); val lOn = Layer(sizePx, sizePx); val lOff = Layer(sizePx, sizePx)
         val stroke = sizePx * 0.07f
         val r = sizePx / 2f - stroke / 2 - d
         val c = sizePx / 2f
-        val oval = RectF(c - r, c - r, c + r, c + r)
-        val line = paint().apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
-        Canvas(s.track).drawOval(oval, Paint(line).apply { strokeCap = Paint.Cap.BUTT }); s.usedTrack = true
+        val ps = localPaints.get()!!
+        val oval = ps.oval.apply { set(c - r, c - r, c + r, c + r) }
+        val line = ps.line.apply { strokeWidth = stroke; strokeCap = Paint.Cap.BUTT }
+        lTrack.canvas().drawOval(oval, line)
         if (frac > 0f) {
-            Canvas(if (off) s.off else s.on).drawArc(oval, -90f, frac * 360f, false, line)
-            if (off) s.usedOff = true else s.usedOn = true
+            line.strokeCap = Paint.Cap.ROUND
+            (if (off) lOff else lOn).canvas().drawArc(oval, -90f, frac * 360f, false, line)
         }
-        return s.layers()
+        return Layers(lTrack.bitmap, lOn.bitmap, lOff.bitmap, null).also { cache[key] = it }
     }
 }

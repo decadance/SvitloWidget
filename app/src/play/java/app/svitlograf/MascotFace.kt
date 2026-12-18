@@ -2,6 +2,7 @@ package app.svitlograf
 
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -38,6 +39,26 @@ class MascotFace {
     private val oval = RectF()
     private val path = Path()
     private val clipPath = Path()
+    private val shaderMatrix = Matrix()
+    private val shadowShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(Color.argb(255, 20, 26, 44), Color.argb(85, 20, 26, 44), Color.TRANSPARENT),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val blushShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(Color.argb(255, 255, 122, 102), Color.argb(85, 255, 134, 114), Color.TRANSPARENT),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val irisShader = RadialGradient(
+        0f, 0f, 8.9f,
+        intArrayOf(IRIS_DARK, IRIS_MID, IRIS_WARM),
+        floatArrayOf(0.25f, 0.7f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val screenShaders = HashMap<Int, RadialGradient>(4)
 
     fun drawGroundShadow(c: Canvas, bodyX: Float, hopHeight: Float, squash: Float) {
         val hNorm = (hopHeight / 34f).coerceIn(0f, 1.4f)
@@ -46,25 +67,25 @@ class MascotFace {
         val alpha = ((0.22f - hNorm * 0.11f).coerceIn(0.05f, 0.25f) * 255).toInt()
         val cx = 415f + bodyX * 0.7f
         val cy = 762f
-        fill.shader = RadialGradient(
-            cx, cy, rx,
-            intArrayOf(Color.argb(alpha, 20, 26, 44), Color.argb(alpha / 3, 20, 26, 44), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        shaderMatrix.setScale(rx, rx)
+        shadowShader.setLocalMatrix(shaderMatrix)
+        fill.color = Color.WHITE
+        fill.alpha = alpha
+        fill.shader = shadowShader
         c.save()
         c.translate(cx, cy)
         c.scale(1f, ry / rx)
         c.drawCircle(0f, 0f, rx, fill)
         c.restore()
         fill.shader = null
+        fill.alpha = 255
     }
 
     fun drawRadiantRays(c: Canvas, t: Float, amount: Float) {
         if (amount <= 0.02f) return
         val cx = 415f
         val cy = 466f
-        val angles = floatArrayOf(-34f, -15f, 6f, 26f, 146f, 168f, 189f, 212f)
+        val angles = RAY_ANGLES
         stroke.color = 0xFFFFE594.toInt()
         for (i in angles.indices) {
             val pulse = 0.72f + 0.28f * sin(t * 2.4f + i * 1.15f)
@@ -73,13 +94,8 @@ class MascotFace {
             val r1 = r0 + (24f + (i % 3) * 10f) * pulse
             stroke.strokeWidth = 4.5f + (i % 2) * 1.2f
             stroke.alpha = (amount * pulse * 195).toInt().coerceIn(0, 255)
-            c.drawLine(
-                cx + cos(rad) * r0,
-                cy + sin(rad) * r0,
-                cx + cos(rad) * r1,
-                cy + sin(rad) * r1,
-                stroke,
-            )
+            val cs = cos(rad); val sn = sin(rad)
+            c.drawLine(cx + cs * r0, cy + sn * r0, cx + cs * r1, cy + sn * r1, stroke)
         }
         stroke.alpha = 255
     }
@@ -140,9 +156,6 @@ class MascotFace {
         if (amount <= 0.02f) return
         val baseX = 562f
         val baseY = 264f
-        val sizes = floatArrayOf(24f, 34f, 46f)
-        val offsetsX = floatArrayOf(0f, 32f, 70f)
-        val offsetsY = floatArrayOf(0f, -32f, -70f)
         textPaint.color = 0xFF394D73.toInt()
 
         for (i in 0..2) {
@@ -150,10 +163,10 @@ class MascotFace {
             val driftY = -phase * 22f
             val driftX = sin(t * 1.6f + i * 1.4f) * 4f
             val fade = sin(phase * PI).toFloat().coerceIn(0.25f, 1f)
-            textPaint.textSize = sizes[i]
+            textPaint.textSize = ZZZ_SIZES[i]
             textPaint.alpha = (amount * fade * 235).toInt().coerceIn(0, 255)
             c.save()
-            c.translate(baseX + offsetsX[i] + driftX, baseY + offsetsY[i] + driftY)
+            c.translate(baseX + ZZZ_OFFSETS_X[i] + driftX, baseY + ZZZ_OFFSETS_Y[i] + driftY)
             c.rotate(-8f + i * 3f)
             c.drawText("Z", 0f, 0f, textPaint)
             c.restore()
@@ -167,24 +180,24 @@ class MascotFace {
 
         // Soft airbrushed radial cheek blush
         if (p.blush > 0.01f) {
-            for (side in floatArrayOf(-1f, 1f)) {
+            val r = 13.5f
+            val a0 = (p.blush * 130).toInt().coerceIn(0, 255)
+            shaderMatrix.setScale(r, r)
+            blushShader.setLocalMatrix(shaderMatrix)
+            fill.color = Color.WHITE
+            fill.alpha = a0
+            fill.shader = blushShader
+            for (sIdx in 0..1) {
+                val side = if (sIdx == 0) -1f else 1f
                 val bx = side * 29.5f + yaw * 2.5f
-                val by = 9.5f
-                val r = 13.5f
-                val a0 = (p.blush * 130).toInt().coerceIn(0, 255)
-                fill.shader = RadialGradient(
-                    bx, by, r,
-                    intArrayOf(Color.argb(a0, 255, 122, 102), Color.argb(a0 / 3, 255, 134, 114), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.55f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
                 c.save()
-                c.translate(bx, by)
+                c.translate(bx, 9.5f)
                 c.scale(1.15f, 0.72f)
                 c.drawCircle(0f, 0f, r, fill)
                 c.restore()
             }
             fill.shader = null
+            fill.alpha = 255
         }
 
         if (shades) {
@@ -286,12 +299,9 @@ class MascotFace {
         val iy = p.eyeY * 2.2f
         val irisR = 8.9f
         fill.color = Color.WHITE
-        fill.shader = RadialGradient(
-            ix, iy + 2.4f, irisR,
-            intArrayOf(IRIS_DARK, IRIS_MID, IRIS_WARM),
-            floatArrayOf(0.25f, 0.7f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        shaderMatrix.setTranslate(ix, iy + 2.4f)
+        irisShader.setLocalMatrix(shaderMatrix)
+        fill.shader = irisShader
         c.drawCircle(ix, iy, irisR, fill)
         fill.shader = null
 
@@ -423,18 +433,32 @@ class MascotFace {
     }
 
     private fun radialScreen(c: Canvas, x: Float, y: Float, r: Float, color: Int, a0: Float, @Suppress("UNUSED_PARAMETER") a1: Float = 0f) {
-        fun col(v: Float) = Color.argb((v.coerceIn(0f, 1f) * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
-        glowPaint.shader = RadialGradient(
-            x, y, r,
-            intArrayOf(col(a0), col(a0 * 0.36f), col(a0 * 0.08f), col(0f)),
-            floatArrayOf(0f, 0.28f, 0.60f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        val alpha = (a0.coerceIn(0f, 1f) * 255).toInt()
+        if (alpha <= 0) return
+        val shader = screenShaders.getOrPut(color) {
+            val cr = Color.red(color); val cg = Color.green(color); val cb = Color.blue(color)
+            RadialGradient(
+                0f, 0f, 1f,
+                intArrayOf(Color.argb(255, cr, cg, cb), Color.argb(92, cr, cg, cb), Color.argb(20, cr, cg, cb), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.28f, 0.60f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        shaderMatrix.setScale(r, r)
+        shaderMatrix.postTranslate(x, y)
+        shader.setLocalMatrix(shaderMatrix)
+        glowPaint.alpha = alpha
+        glowPaint.shader = shader
         c.drawCircle(x, y, r, glowPaint)
         glowPaint.shader = null
+        glowPaint.alpha = 255
     }
 
     companion object {
+        private val RAY_ANGLES = floatArrayOf(-34f, -15f, 6f, 26f, 146f, 168f, 189f, 212f)
+        private val ZZZ_SIZES = floatArrayOf(24f, 34f, 46f)
+        private val ZZZ_OFFSETS_X = floatArrayOf(0f, 32f, 70f)
+        private val ZZZ_OFFSETS_Y = floatArrayOf(0f, -32f, -70f)
         private const val SHADES_COLOR = 0xFF14161F.toInt()
         private const val SCLERA = 0xFFFFFBF4.toInt()
         private const val IRIS_DARK = 0xFF1F1212.toInt()

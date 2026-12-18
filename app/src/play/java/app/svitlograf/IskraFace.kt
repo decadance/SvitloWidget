@@ -3,6 +3,7 @@ package app.svitlograf
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
@@ -39,6 +40,32 @@ class IskraFace {
     private val oval = RectF()
     private val path = Path()
     private val clipPath = Path()
+    private val shaderMatrix = Matrix()
+    private val shadowShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(Color.argb(255, 20, 26, 44), Color.argb(85, 20, 26, 44), Color.TRANSPARENT),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val blushShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(Color.argb(255, 244, 146, 128), Color.argb(85, 246, 156, 138), Color.TRANSPARENT),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP,
+    )
+    private val irisBrightShader = LinearGradient(
+        0f, -16f, 0f, 16f,
+        intArrayOf(IRIS_DARK_TOP, IRIS_MID_CHESTNUT, IRIS_AMBER, IRIS_GOLD),
+        floatArrayOf(0.0f, 0.44f, 0.74f, 1.0f),
+        Shader.TileMode.CLAMP,
+    )
+    private val irisDimShader = LinearGradient(
+        0f, -16f, 0f, 16f,
+        intArrayOf(IRIS_DARK_TOP, IRIS_MID_CHESTNUT, 0xFF9C5E22.toInt(), IRIS_DIM_LOW),
+        floatArrayOf(0.0f, 0.44f, 0.74f, 1.0f),
+        Shader.TileMode.CLAMP,
+    )
+    private val screenShaders = HashMap<Int, RadialGradient>(4)
 
     fun drawGroundShadow(c: Canvas, bodyX: Float, hopHeight: Float, squash: Float) {
         val hNorm = (hopHeight / 34f).coerceIn(0f, 1.4f)
@@ -47,19 +74,18 @@ class IskraFace {
         val alpha = ((0.22f - hNorm * 0.11f).coerceIn(0.05f, 0.25f) * 255).toInt()
         val cx = 512f + bodyX * 0.7f
         val cy = 984f
+        shaderMatrix.setScale(rx, rx)
+        shadowShader.setLocalMatrix(shaderMatrix)
         fill.color = Color.WHITE
-        fill.shader = RadialGradient(
-            cx, cy, rx,
-            intArrayOf(Color.argb(alpha, 20, 26, 44), Color.argb(alpha / 3, 20, 26, 44), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        fill.alpha = alpha
+        fill.shader = shadowShader
         c.save()
         c.translate(cx, cy)
         c.scale(1f, ry / rx)
         c.drawCircle(0f, 0f, rx, fill)
         c.restore()
         fill.shader = null
+        fill.alpha = 255
     }
 
     fun drawPinGlow(c: Canvas, pinX: Float, pinY: Float, glow: Float, t: Float, live: Boolean) {
@@ -75,15 +101,8 @@ class IskraFace {
 
     fun drawRadiantRays(c: Canvas, t: Float, amount: Float) {
         if (amount <= 0.02f) return
-        val pts = arrayOf(
-            floatArrayOf(355f, 128f, 11f, 0f),
-            floatArrayOf(652f, 118f, 13f, 1.3f),
-            floatArrayOf(336f, 254f, 8.5f, 2.4f),
-            floatArrayOf(670f, 236f, 9.5f, 3.6f),
-            floatArrayOf(388f, 76f, 7.5f, 4.7f),
-        )
         fill.shader = null
-        for (p in pts) {
+        for (p in RAY_PTS) {
             val pulse = 0.55f + 0.45f * sin(t * 2.8f + p[3])
             val dy = sin(t * 1.4f + p[3]) * 5f
             val a = (amount * pulse * 225).toInt().coerceIn(0, 255)
@@ -137,9 +156,6 @@ class IskraFace {
         if (amount <= 0.02f) return
         val baseX = 602f
         val baseY = 148f
-        val sizes = floatArrayOf(18f, 24f, 30f)
-        val offsetsX = floatArrayOf(0f, 20f, 42f)
-        val offsetsY = floatArrayOf(0f, -22f, -46f)
         textPaint.color = 0xFF9CB4E8.toInt()
 
         for (i in 0..2) {
@@ -147,10 +163,10 @@ class IskraFace {
             val driftY = -phase * 20f
             val driftX = sin(t * 1.6f + i * 1.4f) * 3.5f
             val fade = sin(phase * PI).toFloat().coerceIn(0.25f, 1f)
-            textPaint.textSize = sizes[i]
+            textPaint.textSize = ZZZ_SIZES[i]
             textPaint.alpha = (amount * fade * 235).toInt().coerceIn(0, 255)
             c.save()
-            c.translate(baseX + offsetsX[i] + driftX, baseY + offsetsY[i] + driftY)
+            c.translate(baseX + ZZZ_OFFSETS_X[i] + driftX, baseY + ZZZ_OFFSETS_Y[i] + driftY)
             c.rotate(-8f + i * 3f)
             c.drawText("Z", 0f, 0f, textPaint)
             c.restore()
@@ -171,28 +187,27 @@ class IskraFace {
 
         // Soft peach cheek glow + 4 fine diagonal anime hatch ticks
         if (p.blush > 0.05f) {
-            for (side in floatArrayOf(-1f, 1f)) {
-                val bx = (if (side < 0f) -35f else 36f) + yaw * 3f
+            val r = 14f
+            val a0 = (p.blush * 92).toInt().coerceIn(0, 255)
+            shaderMatrix.setScale(r, r)
+            blushShader.setLocalMatrix(shaderMatrix)
+            stroke.color = BLUSH_LINE
+            stroke.strokeWidth = 1.25f
+            stroke.alpha = (p.blush * 155).toInt().coerceIn(0, 255)
+            for (sIdx in 0..1) {
+                val bx = (if (sIdx == 0) -35f else 36f) + yaw * 3f
                 val by = 16.5f
-                val r = 14f
-                val a0 = (p.blush * 92).toInt().coerceIn(0, 255)
                 fill.color = Color.WHITE
-                fill.shader = RadialGradient(
-                    bx, by, r,
-                    intArrayOf(Color.argb(a0, 244, 146, 128), Color.argb(a0 / 3, 246, 156, 138), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.55f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
+                fill.alpha = a0
+                fill.shader = blushShader
                 c.save()
                 c.translate(bx, by)
                 c.scale(1.3f, 0.62f)
                 c.drawCircle(0f, 0f, r, fill)
                 c.restore()
                 fill.shader = null
+                fill.alpha = 255
 
-                stroke.color = BLUSH_LINE
-                stroke.strokeWidth = 1.25f
-                stroke.alpha = (p.blush * 155).toInt().coerceIn(0, 255)
                 for (k in -1..2) {
                     val hx = bx - 2.2f + k * 4.2f
                     c.drawLine(hx - 2.0f, by + 3.0f, hx + 2.2f, by - 3.0f, stroke)
@@ -324,17 +339,10 @@ class IskraFace {
 
         // Rich multi-stop chestnut -> amber -> glowing golden lower crescent
         fill.color = Color.WHITE
-        fill.shader = LinearGradient(
-            ix, iy - irisRy, ix, iy + irisRy,
-            intArrayOf(
-                IRIS_DARK_TOP,
-                IRIS_MID_CHESTNUT,
-                if (dimMood) 0xFF9C5E22.toInt() else IRIS_AMBER,
-                if (dimMood) IRIS_DIM_LOW else IRIS_GOLD,
-            ),
-            floatArrayOf(0.0f, 0.44f, 0.74f, 1.0f),
-            Shader.TileMode.CLAMP,
-        )
+        val irisShader = if (dimMood) irisDimShader else irisBrightShader
+        shaderMatrix.setTranslate(ix, iy)
+        irisShader.setLocalMatrix(shaderMatrix)
+        fill.shader = irisShader
         oval.set(ix - (irisRx - 1.7f), iy - (irisRy - 1.7f), ix + (irisRx - 1.7f), iy + (irisRy - 1.7f))
         c.drawOval(oval, fill)
         fill.shader = null
@@ -513,18 +521,38 @@ class IskraFace {
     }
 
     private fun radialScreen(c: Canvas, x: Float, y: Float, r: Float, color: Int, a0: Float, @Suppress("UNUSED_PARAMETER") a1: Float = 0f) {
-        fun col(v: Float) = Color.argb((v.coerceIn(0f, 1f) * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
-        glowPaint.shader = RadialGradient(
-            x, y, r,
-            intArrayOf(col(a0), col(a0 * 0.36f), col(a0 * 0.08f), col(0f)),
-            floatArrayOf(0f, 0.28f, 0.60f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        val alpha = (a0.coerceIn(0f, 1f) * 255).toInt()
+        if (alpha <= 0) return
+        val shader = screenShaders.getOrPut(color) {
+            val cr = Color.red(color); val cg = Color.green(color); val cb = Color.blue(color)
+            RadialGradient(
+                0f, 0f, 1f,
+                intArrayOf(Color.argb(255, cr, cg, cb), Color.argb(92, cr, cg, cb), Color.argb(20, cr, cg, cb), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.28f, 0.60f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        shaderMatrix.setScale(r, r)
+        shaderMatrix.postTranslate(x, y)
+        shader.setLocalMatrix(shaderMatrix)
+        glowPaint.alpha = alpha
+        glowPaint.shader = shader
         c.drawCircle(x, y, r, glowPaint)
         glowPaint.shader = null
+        glowPaint.alpha = 255
     }
 
     companion object {
+        private val RAY_PTS = arrayOf(
+            floatArrayOf(355f, 128f, 11f, 0f),
+            floatArrayOf(652f, 118f, 13f, 1.3f),
+            floatArrayOf(336f, 254f, 8.5f, 2.4f),
+            floatArrayOf(670f, 236f, 9.5f, 3.6f),
+            floatArrayOf(388f, 76f, 7.5f, 4.7f),
+        )
+        private val ZZZ_SIZES = floatArrayOf(18f, 24f, 30f)
+        private val ZZZ_OFFSETS_X = floatArrayOf(0f, 20f, 42f)
+        private val ZZZ_OFFSETS_Y = floatArrayOf(0f, -22f, -46f)
         private const val SCLERA = 0xFFFFFDF8.toInt()
         private const val IRIS_RIM = 0xFF452416.toInt()
         private const val IRIS_DARK_TOP = 0xFF3E1F14.toInt()
