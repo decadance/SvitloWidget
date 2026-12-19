@@ -232,7 +232,10 @@ class OnboardingActivity : AppCompatActivity() {
         return v
     }
 
-    private fun contentDp() = resources.configuration.screenWidthDp - 48
+    private fun contentDp(): Int {
+        val wDp = if (stage.width > 0) (stage.width / d).toInt() else minOf(resources.configuration.screenWidthDp, 560)
+        return (wDp.coerceAtMost(560) - 48).coerceAtLeast(240)
+    }
 
     // --- pieces ---
 
@@ -291,7 +294,7 @@ class OnboardingActivity : AppCompatActivity() {
      * its content, measured, so nothing is clipped at any font scale. Taps stay on the page.
      */
     private fun preview(kind: V2Widgets.Kind, wDp: Int, hDp: Int, boxDp: Int = contentDp()): View {
-        val scale = boxDp.toFloat() / wDp
+        val scale = (boxDp.toFloat() / wDp).coerceAtMost(1.55f)
         val outer = FrameLayout(this)
         val inner = FrameLayout(this)
         var h = dp(hDp)
@@ -304,7 +307,13 @@ class OnboardingActivity : AppCompatActivity() {
         }
         inner.pivotX = 0f; inner.pivotY = 0f; inner.scaleX = scale; inner.scaleY = scale
         outer.addView(inner, FrameLayout.LayoutParams(dp(wDp), h))
-        outer.layoutParams = LinearLayout.LayoutParams((dp(wDp) * scale).toInt(), (h * scale).toInt())
+        val pw = (dp(wDp) * scale).toInt()
+        val ph = (h * scale).toInt()
+        outer.layoutParams = if (boxDp < contentDp()) {
+            LinearLayout.LayoutParams(pw, ph)
+        } else {
+            FrameLayout.LayoutParams(pw, ph, Gravity.CENTER_HORIZONTAL)
+        }
         outer.addView(View(this).apply { isClickable = true }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return outer
     }
@@ -419,15 +428,21 @@ class OnboardingActivity : AppCompatActivity() {
             setTextColor(attr(com.google.android.material.R.attr.colorOnSurface))
         })
         val minutes = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val minuteIds = mutableMapOf<Int, Int>()
         listOf(5, 10, 15, 30, 60).forEach { m ->
-            minutes.addView((layoutInflater.inflate(R.layout.item_toggle, minutes, false) as MaterialButton).apply { id = m; text = getString(R.string.minutes_fmt, m) })
+            val vid = View.generateViewId()
+            minuteIds[m] = vid
+            minutes.addView((layoutInflater.inflate(R.layout.item_toggle, minutes, false) as MaterialButton).apply { id = vid; tag = m; text = getString(R.string.minutes_fmt, m) })
         }
-        minutes.check(if (prefs.minutesBefore in listOf(5, 10, 15, 30, 60)) prefs.minutesBefore else 15)
-        minutes.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked || id == prefs.minutesBefore) return@addOnButtonCheckedListener
-            prefs.minutesBefore = id
+        val curMin = if (prefs.minutesBefore in minuteIds) prefs.minutesBefore else 15
+        minuteIds[curMin]?.let { minutes.check(it) }
+        minutes.addOnButtonCheckedListener { g, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val m = g.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
+            if (m == prefs.minutesBefore) return@addOnButtonCheckedListener
+            prefs.minutesBefore = m
             Alarms.reschedule(this)
-            (stage.getChildAt(0)?.findViewById<TextView>(R.id.onb_body))?.text = getString(R.string.onb_rem_body, id)
+            (stage.getChildAt(0)?.findViewById<TextView>(R.id.onb_body))?.text = getString(R.string.onb_rem_body, m)
         }
         extra.addView(minutes, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
@@ -456,9 +471,17 @@ class OnboardingActivity : AppCompatActivity() {
 
     private fun toggles(labels: List<Int>, checked: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
         val g = MaterialButtonToggleGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
-        labels.forEachIndexed { i, l -> g.addView((layoutInflater.inflate(R.layout.item_toggle, g, false) as MaterialButton).apply { id = 300 + i; setText(l) }) }
-        g.check(300 + checked)
-        g.addOnButtonCheckedListener { _, id, on -> if (on && id - 300 != checked) onPick(id - 300) }
+        val ids = labels.mapIndexed { i, l ->
+            View.generateViewId().also { vid ->
+                g.addView((layoutInflater.inflate(R.layout.item_toggle, g, false) as MaterialButton).apply { id = vid; tag = i; setText(l) })
+            }
+        }
+        ids.getOrNull(checked)?.let { g.check(it) }
+        g.addOnButtonCheckedListener { grp, id, on ->
+            if (!on) return@addOnButtonCheckedListener
+            val idx = grp.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
+            if (idx != checked) onPick(idx)
+        }
         return g
     }
 

@@ -7,6 +7,7 @@ import com.google.android.material.color.DynamicColors
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppLog.install(this)
         DynamicColors.applyToActivitiesIfAvailable(this)
         // 2.0: light / dark / system theme chosen in Settings.
         AppCompatDelegate.setDefaultNightMode(

@@ -488,4 +488,7 @@
     <string name="onb_dtek_title">Breakdowns at your building</string>
     <string name="onb_dtek_sub">Schedules don\'t know about breakdowns. Add your building and Svitlograf will check DTEK\'s website and show when power is expected back. The address stays on your phone.</string>
     <string name="onb_dtek_button">Add exact address</string>
+    <string name="v2_log_send">Send log</string>
+    <string name="v2_log_sub">Share technical log to report a bug</string>
+    <string name="v2_log_crash_sub">Crash detected — tap to send log</string>
 </resources>

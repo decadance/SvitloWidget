@@ -101,21 +101,36 @@ class HomeActivity : AppCompatActivity() {
         selectFromIntent(intent)
         savedInstanceState?.let { page = it.getInt("page", page); dialTomorrow = it.getBoolean("dial"); schedTomorrow = it.getBoolean("sched"); pendingNew = it.getInt("new", -1) }
 
+        val isRail = findViewById<LinearLayout>(R.id.nav_tabs).orientation == LinearLayout.VERTICAL
+        val nav = findViewById<View>(R.id.nav)
+        // Root and navigation change view types at 600dp. The selected page is saved separately.
+        findViewById<View>(R.id.root).isSaveEnabled = false
+        nav.isSaveFromParentEnabled = false
         val pages = findViewById<View>(R.id.pages)
-        ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.updatePadding(left = bars.left, top = bars.top, right = bars.right)
-            insets
+        if (isRail) {
+            ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                nav.updatePadding(left = bars.left, top = bars.top + (16 * resources.displayMetrics.density).toInt(), bottom = bars.bottom + (16 * resources.displayMetrics.density).toInt())
+                pages.updatePadding(top = bars.top, right = bars.right, bottom = bars.bottom)
+                insets
+            }
+        } else {
+            ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                v.updatePadding(left = bars.left, top = bars.top, right = bars.right)
+                insets
+            }
         }
 
-        val nav = findViewById<View>(R.id.nav)
         setupNav()
         setupSettings()
         show(page)
 
         findViewById<MaterialButton>(R.id.btn_refresh).setOnClickListener {
             Sync.now(this)
-            Snackbar.make(findViewById(R.id.pages), R.string.refreshing, Snackbar.LENGTH_SHORT).setAnchorView(nav).show()
+            Snackbar.make(findViewById(R.id.pages), R.string.refreshing, Snackbar.LENGTH_SHORT).apply {
+                if (!isRail) setAnchorView(nav)
+            }.show()
         }
         findViewById<MaterialButton>(R.id.btn_all).setOnClickListener { selectTab(R.id.nav_schedule) }
         findViewById<MaterialButton>(R.id.hero_share).setOnClickListener { share() }
@@ -204,13 +219,50 @@ class HomeActivity : AppCompatActivity() {
     )
     /** Icons only: at large font sizes, or when the labelled pill would not fit the screen. */
     private var iconOnly = false
+    private val isRail: Boolean get() = findViewById<LinearLayout>(R.id.nav_tabs).orientation == LinearLayout.VERTICAL
 
     @Suppress("UNCHECKED_CAST")
-    private val navBehavior get() = (findViewById<View>(R.id.nav).layoutParams as CoordinatorLayout.LayoutParams).behavior as? HideBottomViewOnScrollBehavior<View>
+    private val navBehavior get() = (findViewById<View>(R.id.nav).layoutParams as? CoordinatorLayout.LayoutParams)?.behavior as? HideBottomViewOnScrollBehavior<View>
 
     private fun setupNav() {
         val d = resources.displayMetrics.density
         val box = findViewById<LinearLayout>(R.id.nav_tabs)
+        if (isRail) {
+            tabs.forEach { (id, icon, label) ->
+                val item = LinearLayout(this).apply {
+                    this.id = id
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = getString(label)
+                    TooltipCompat.setTooltipText(this, getString(label))
+                    setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+                    setOnClickListener { if (page != id) selectTab(id) }
+                    val pill = FrameLayout(this@HomeActivity).apply {
+                        tag = "pill"
+                        addView(android.widget.ImageView(this@HomeActivity).apply {
+                            tag = "icon"
+                            setImageResource(icon)
+                        }, FrameLayout.LayoutParams((24 * d).toInt(), (24 * d).toInt(), android.view.Gravity.CENTER))
+                    }
+                    addView(pill, LinearLayout.LayoutParams((56 * d).toInt(), (32 * d).toInt()))
+                    addView(TextView(this@HomeActivity).apply {
+                        tag = "label"
+                        text = getString(label)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        gravity = android.view.Gravity.CENTER
+                        setTextAppearance(R.style.Type_LabelSmall)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * d).toInt() })
+                }
+                box.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = (8 * d).toInt()
+                })
+            }
+            styleTabs(false)
+            return
+        }
         iconOnly = resources.configuration.fontScale >= 1.3f
         tabs.forEach { (id, icon, label) ->
             box.addView(MaterialButton(this).apply {
@@ -250,7 +302,7 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    /** Active tab: icon and label on a filled pill. The rest: icons only. */
+    /** Active tab: icon and label on a filled pill. The rest: icons only (phone) or muted rail items (tablet). */
     private fun styleTabs(animate: Boolean) {
         val d = resources.displayMetrics.density
         val box = findViewById<LinearLayout>(R.id.nav_tabs)
@@ -258,7 +310,24 @@ class HomeActivity : AppCompatActivity() {
             ChangeBounds().apply { duration = 250; interpolator = PathInterpolator(0.2f, 0f, 0f, 1f) })
         val on = attr(com.google.android.material.R.attr.colorSecondaryContainer)
         val onFg = attr(com.google.android.material.R.attr.colorOnSecondaryContainer)
+        val onText = attr(com.google.android.material.R.attr.colorOnSurface)
         val offFg = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
+        if (isRail) {
+            tabs.forEach { (id, _, _) ->
+                val item = box.findViewById<View>(id) ?: return@forEach
+                val active = id == page
+                item.isSelected = active
+                item.findViewWithTag<View>("pill")?.background = if (active) GradientDrawable().apply {
+                    cornerRadius = 16 * d; setColor(on)
+                } else null
+                item.findViewWithTag<android.widget.ImageView>("icon")?.imageTintList = ColorStateList.valueOf(if (active) onFg else offFg)
+                item.findViewWithTag<TextView>("label")?.apply {
+                    setTextColor(if (active) onText else offFg)
+                    typeface = android.graphics.Typeface.create(typeface, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                }
+            }
+            return
+        }
         tabs.forEach { (id, _, label) ->
             box.findViewById<MaterialButton>(id).apply {
                 val active = id == page
@@ -644,7 +713,8 @@ class HomeActivity : AppCompatActivity() {
     private fun renderPlaces(feed: Feed?, now: LocalDateTime) {
         val list = findViewById<LinearLayout>(R.id.places_list)
         list.removeAllViews()
-        prefs.places.forEach { p ->
+        val places = prefs.places
+        val cards = places.map { p ->
             val d = Data(this, p, feed?.region(p.region), now)
             val t = tone(d.state)
             val card = LayoutInflater.from(this).inflate(R.layout.item_v2_place, list, false) as MaterialCardView
@@ -688,7 +758,37 @@ class HomeActivity : AppCompatActivity() {
                 prefs.selectedPlace = p.id
                 selectTab(R.id.nav_now)
             }
-            list.addView(card)
+            card
+        }
+        if (resources.getBoolean(R.bool.tablet_wide) && cards.size >= 2) {
+            val gap = (12 * resources.displayMetrics.density).toInt()
+            var i = 0
+            while (i < cards.size) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    isBaselineAligned = false
+                }
+                val left = cards[i]
+                row.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = gap / 2
+                    bottomMargin = gap
+                })
+                if (i + 1 < cards.size) {
+                    val right = cards[i + 1]
+                    row.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = gap / 2
+                        bottomMargin = gap
+                    })
+                } else {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply {
+                        marginStart = gap / 2
+                    })
+                }
+                list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                i += 2
+            }
+        } else {
+            cards.forEach { list.addView(it) }
         }
         findViewById<View>(R.id.fab_add).visibility = if (prefs.places.size < Place.MAX) View.VISIBLE else View.GONE
     }
@@ -735,8 +835,8 @@ class HomeActivity : AppCompatActivity() {
     private fun openMode(mode: String) = startActivity(
         Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id).putExtra(MainActivity.EXTRA_MODE, mode))
 
-    private fun toggle(group: MaterialButtonToggleGroup, label: String, id: Int) =
-        group.addView((layoutInflater.inflate(R.layout.item_toggle, group, false) as MaterialButton).apply { this.id = id; text = label })
+    private fun toggle(group: MaterialButtonToggleGroup, label: String, id: Int, tag: Any? = null) =
+        group.addView((layoutInflater.inflate(R.layout.item_toggle, group, false) as MaterialButton).apply { this.id = id; this.tag = tag; text = label })
 
     private val minuteOptions = listOf(5, 10, 15, 30, 60)
 
@@ -747,12 +847,14 @@ class HomeActivity : AppCompatActivity() {
             AppCompatDelegate.MODE_NIGHT_NO to R.string.v2_theme_light,
             AppCompatDelegate.MODE_NIGHT_YES to R.string.v2_theme_dark,
         )
-        themes.forEachIndexed { i, (_, label) -> toggle(theme, getString(label), 200 + i) }
+        val themeIds = themes.map { (mode, label) ->
+            View.generateViewId().also { vid -> toggle(theme, getString(label), vid, mode) }
+        }
         val curTheme = sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        theme.check(200 + themes.indexOfFirst { it.first == curTheme }.coerceAtLeast(0))
-        theme.addOnButtonCheckedListener { _, id, checked ->
+        theme.check(themeIds[themes.indexOfFirst { it.first == curTheme }.coerceAtLeast(0)])
+        theme.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
-            val m = themes[id - 200].first
+            val m = g.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
             if (m == sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)) return@addOnButtonCheckedListener
             sp.edit().putInt(App.THEME_KEY, m).apply()
             AppCompatDelegate.setDefaultNightMode(m)
@@ -760,21 +862,28 @@ class HomeActivity : AppCompatActivity() {
 
         val language = findViewById<MaterialButtonToggleGroup>(R.id.set_language)
         val langs = listOf("" to R.string.lang_system, "uk" to R.string.lang_uk, "en" to R.string.lang_en)
-        langs.forEachIndexed { i, (_, label) -> toggle(language, getString(label), 100 + i) }
+        val langIds = langs.map { (code, label) ->
+            View.generateViewId().also { vid -> toggle(language, getString(label), vid, code) }
+        }
         val current = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
-        language.check(100 + langs.indexOfFirst { it.first == current }.coerceAtLeast(0))
-        language.addOnButtonCheckedListener { _, id, checked ->
+        language.check(langIds[langs.indexOfFirst { it.first == current }.coerceAtLeast(0)])
+        language.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
-            val tag = langs[id - 100].first
+            val tag = g.findViewById<View>(id)?.tag as? String ?: return@addOnButtonCheckedListener
             if (tag != current) AppLanguage.set(this, tag)
         }
 
         val minutes = findViewById<MaterialButtonToggleGroup>(R.id.set_minutes)
-        minuteOptions.forEach { m -> toggle(minutes, getString(R.string.minutes_fmt, m), m) }
-        minutes.check(if (prefs.minutesBefore in minuteOptions) prefs.minutesBefore else 15)
-        minutes.addOnButtonCheckedListener { _, id, checked ->
-            if (!checked || id == prefs.minutesBefore) return@addOnButtonCheckedListener
-            prefs.minutesBefore = id
+        val minuteIds = minuteOptions.associateWith { m ->
+            View.generateViewId().also { vid -> toggle(minutes, getString(R.string.minutes_fmt, m), vid, m) }
+        }
+        val curMin = if (prefs.minutesBefore in minuteIds) prefs.minutesBefore else 15
+        minuteIds[curMin]?.let { minutes.check(it) }
+        minutes.addOnButtonCheckedListener { g, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val m = g.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
+            if (m == prefs.minutesBefore) return@addOnButtonCheckedListener
+            prefs.minutesBefore = m
             Alarms.reschedule(this)
         }
 
@@ -805,6 +914,10 @@ class HomeActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.set_widgets).setOnClickListener { openMode(MainActivity.MODE_WIDGETS) }
         findViewById<View>(R.id.set_about).setOnClickListener { openMode(MainActivity.MODE_ABOUT) }
+        findViewById<View>(R.id.set_log).setOnClickListener {
+            AppLog.share(this)
+            renderSettings()
+        }
         findViewById<View>(R.id.set_notif).setOnClickListener {
             runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         }
@@ -840,6 +953,9 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.set_perm_text).text =
             getString(if (needNotif || needExact || restricted) R.string.permissions_sub else R.string.v2_perm_ok)
         findViewById<TextView>(R.id.set_about_sub).text = getString(R.string.v2_about_sub, BuildConfig.VERSION_NAME)
+        findViewById<TextView>(R.id.set_log_sub).setText(
+            if (AppLog.hasCrash(this)) R.string.v2_log_crash_sub else R.string.v2_log_sub,
+        )
     }
 
     private fun share() {
