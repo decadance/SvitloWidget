@@ -40,6 +40,15 @@ class AddressActivity : AppCompatActivity() {
     private var street: String? = null
     private var house: String? = null
     private var job = 0
+    @Volatile private var allowed = false
+    private var original: Dtek.Address? = null
+
+    private fun canQuery() = allowed && !isFinishing && prefs.place(placeId)?.let { it.address == original } == true
+
+    override fun onDestroy() {
+        allowed = false
+        super.onDestroy()
+    }
 
     private val cityView by lazy { findViewById<MaterialAutoCompleteTextView>(R.id.addr_city) }
     private val streetView by lazy { findViewById<MaterialAutoCompleteTextView>(R.id.addr_street) }
@@ -66,6 +75,50 @@ class AddressActivity : AppCompatActivity() {
             setNavigationOnClickListener { finish() }
         }
 
+        original = place.address
+        val saved = original
+        fun stop(remove: Boolean) {
+            allowed = false
+            val current = prefs.place(placeId) ?: return finish()
+            if (current.address == original) {
+                prefs.updatePlace(current.copy(address = if (remove) null else current.address?.copy(consented = false)))
+                Dtek.clear(this, placeId)
+                Widget.updateAll(this)
+                Live.refresh(this)
+            }
+            finish()
+        }
+        findViewById<View>(R.id.addr_remove).apply {
+            if (saved != null) visibility = View.VISIBLE
+            setOnClickListener { stop(remove = true) }
+        }
+        findViewById<View>(R.id.addr_revoke).apply {
+            if (saved?.consented == true) visibility = View.VISIBLE
+            setOnClickListener { stop(remove = false) }
+        }
+        findViewById<View>(R.id.addr_decline).setOnClickListener { finish() }
+        findViewById<View>(R.id.addr_allow).setOnClickListener {
+            val current = prefs.place(placeId) ?: return@setOnClickListener finish()
+            if (current.address != saved || allowed) return@setOnClickListener
+            if (saved != null) {
+                original = saved.copy(consented = true)
+                prefs.updatePlace(current.copy(address = original))
+                findViewById<View>(R.id.addr_revoke).visibility = View.VISIBLE
+            }
+            showPicker(current)
+        }
+        if (saved?.consented == true) showPicker(place)
+        else if (saved != null) findViewById<TextView>(R.id.addr_saved).apply {
+            text = saved.label()
+            visibility = View.VISIBLE
+        }
+    }
+
+    private fun showPicker(place: Place) {
+        allowed = true
+        val saved = original
+        findViewById<View>(R.id.addr_consent).visibility = View.GONE
+        findViewById<View>(R.id.addr_form).visibility = View.VISIBLE
         val sites = findViewById<MaterialButtonToggleGroup>(R.id.addr_sites)
         Dtek.Site.entries.forEachIndexed { i, s ->
             sites.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -74,7 +127,6 @@ class AddressActivity : AppCompatActivity() {
                 isCheckable = true
             }, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
-        val saved = place.address
         val start = Dtek.Site.byKey(saved?.site) ?: Dtek.Site.of(place.region) ?: Dtek.Site.OEM
         sites.check(3000 + start.ordinal)
         sites.addOnButtonCheckedListener { _, id, checked -> if (checked) pickSite(Dtek.Site.entries[id - 3000], null) }
@@ -85,15 +137,6 @@ class AddressActivity : AppCompatActivity() {
         listOf(cityView, streetView, houseView).forEach { v -> v.setOnClickListener { if (v.adapter != null && v.text.isEmpty()) v.showDropDown() } }
 
         findViewById<MaterialButton>(R.id.addr_save).setOnClickListener { save() }
-        findViewById<MaterialButton>(R.id.addr_remove).apply {
-            visibility = if (saved != null) View.VISIBLE else View.GONE
-            setOnClickListener {
-                prefs.updatePlace(prefs.place(placeId)!!.copy(address = null))
-                Dtek.clear(this@AddressActivity, placeId)
-                Widget.updateAll(this@AddressActivity)
-                finish()
-            }
-        }
         pickSite(start, saved)
         showDebug()
     }
@@ -135,7 +178,7 @@ class AddressActivity : AppCompatActivity() {
         listOf(cityView, streetView, houseView).forEach { it.setText("", false); it.setAdapter(null) }
         setEnabled(street = false, house = false)
         showResult()
-        background(R.string.dtek_loading_streets, { Dtek.streets(applicationContext, s) }) { r ->
+        background(R.string.dtek_loading_streets, { Dtek.streets(applicationContext, s, ::canQuery) }) { r ->
             r.onFailure { findViewById<TextView>(R.id.addr_loading).apply { visibility = View.VISIBLE; text = getString(R.string.dtek_failed, it.message) } }
             r.onSuccess { m ->
                 streets = m
@@ -172,7 +215,7 @@ class AddressActivity : AppCompatActivity() {
         showResult()
         val s = site ?: return
         val c = city
-        background(R.string.dtek_loading_houses, { Dtek.street(applicationContext, s, c, st) }) { r ->
+        background(R.string.dtek_loading_houses, { Dtek.street(applicationContext, s, c, st, ::canQuery) }) { r ->
             r.onFailure { findViewById<TextView>(R.id.addr_loading).apply { visibility = View.VISIBLE; text = getString(R.string.dtek_failed, it.message) } }
             r.onSuccess { res ->
                 lastStreet = res
@@ -215,6 +258,7 @@ class AddressActivity : AppCompatActivity() {
     private fun fmt(t: LocalDateTime, now: LocalDateTime) = t.format(if (t.toLocalDate() == now.toLocalDate()) hm else dm)
 
     private fun save() {
+        if (!canQuery()) return
         val s = site ?: return
         val st = street ?: return
         val h = house ?: return
@@ -225,7 +269,7 @@ class AddressActivity : AppCompatActivity() {
         val region = p.region ?: s.regions.firstOrNull { feed?.region(it) != null }
         val groups = region?.let { feed?.region(it)?.groups?.keys }.orEmpty()
         val group = p.group ?: info.groups.firstOrNull { it in groups }
-        p = p.copy(address = Dtek.Address(s.key, city, st, h), region = region, group = group)
+        p = p.copy(address = Dtek.Address(s.key, city, st, h, consented = true), region = region, group = group)
         prefs.updatePlace(p)
         Dtek.save(this, placeId, info, lastStreet)
         Store.reseed(this, p)

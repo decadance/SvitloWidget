@@ -21,8 +21,8 @@ android {
         applicationId = "app.svitlograf"
         minSdk = 26
         targetSdk = 37
-        versionCode = 22
-        versionName = "2.1.1"
+        versionCode = 23
+        versionName = "2.2.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

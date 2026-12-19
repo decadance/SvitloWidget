@@ -332,6 +332,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun describeDtek(p: Place): CharSequence {
         val a = p.address ?: return getString(R.string.dtek_card_hint)
+        if (!a.consented) return a.label() + "\n" + getString(R.string.dtek_paused)
         val st = Dtek.state(this, p.id)
         val h = st?.house
         val line = when {

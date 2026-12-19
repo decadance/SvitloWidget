@@ -457,7 +457,11 @@
     <string name="dtek_full_emergency">Аварійне відключення</string>
     <string name="dtek_full_other">Відключення ДТЕК</string>
     <string name="dtek_addr_title">Точна адреса</string>
-    <string name="dtek_addr_intro">Графік не знає про аварії. За точною адресою Світлограф сам перевірятиме на сайті ДТЕК, чи немає у вашому будинку аварійного відключення, і покаже, коли обіцяють світло.</string>
+    <string name="dtek_addr_intro">Щоб перевірити аварії, Світлограф надсилає ДТЕК назву вулиці та, за потреби, населений пункт, щойно ви виберете вулицю. Номер будинку залишається на пристрої. Для збереженої адреси перевірки повторюються під час відкриття застосунку та у фоновому режимі кожні 15–30 хвилин.</string>
+    <string name="dtek_allow">Дозволити передачу даних і фонові перевірки</string>
+    <string name="dtek_decline">Не зараз</string>
+    <string name="dtek_revoke">Відкликати згоду</string>
+    <string name="dtek_paused">Перевірки ДТЕК призупинено. Натисніть, щоб переглянути умови.</string>
     <string name="dtek_city">Населений пункт</string>
     <string name="dtek_city_hint">Почніть вводити, напр. Одеса</string>
     <string name="dtek_street">Вулиця</string>
@@ -465,7 +469,7 @@
     <string name="dtek_house">Будинок</string>
     <string name="dtek_save">Зберегти адресу</string>
     <string name="dtek_remove">Прибрати адресу</string>
-    <string name="dtek_privacy">Адреса зберігається лише на телефоні й надсилається тільки на сайт ДТЕК. Жодних наших серверів.</string>
+    <string name="dtek_privacy">Ви можете відкликати згоду тут у будь-який час. Графік за чергою працює і без перевірок адреси в ДТЕК.</string>
     <string name="dtek_loading_streets">Завантажуємо вулиці з сайту ДТЕК…</string>
     <string name="dtek_loading_houses">Завантажуємо будинки…</string>
     <string name="dtek_failed">Сайт ДТЕК не відповів: %1$s</string>
@@ -484,7 +488,7 @@
     <string name="onb_w4">Аварійні відключення</string>
     <string name="onb_w4_sub">За точною адресою перевіряємо сайт ДТЕК і показуємо аварію, якої немає в графіку</string>
     <string name="onb_dtek_title">Аварії за точною адресою</string>
-    <string name="onb_dtek_sub">Графік не знає про аварії. Вкажіть будинок, і Світлограф сам перевірятиме сайт ДТЕК та покаже, коли обіцяють світло. Адреса лишається на телефоні.</string>
+    <string name="onb_dtek_sub">Додайте будинок, щоб бачити очікуваний час відновлення світла. Для перевірок Світлограф надсилає ДТЕК вулицю та, за потреби, населений пункт.</string>
     <string name="onb_dtek_button">Вказати точну адресу</string>
     <string name="v2_log_send">Надіслати лог</string>
     <string name="v2_log_sub">Поділитися технічним логом для звіту про помилку</string>

@@ -4,10 +4,10 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **2.1.1** (versionCode **22**), `main` @ `ea0f3c8` (PR #37 perf, squash `ae97553`), tag `v2.1.1`, GitHub release with `svitlograf-2.1.1.apk` (SHA-256 `1d762ab8936a8fb4b72a537bd5f84d59000b9b6260f0f7037b1f09d0aa6380af`, no mascots), update feed on 2.1.1 (2026-12-19). Previous: 2.1.0 (code 21, 2026-12-14, Play Alpha sent for review, Data safety form not changed).
+- Current release: **2.2.0** (versionCode **23**), tag `v2.2.0`, `svitlograf-2.2.0.apk` (SHA-256 `c732d9244aaef4508bf5f68f70d21106c2e7b98cddee189c5e6bba0a980dcf21`), 2026-12-19.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
-- Google Play: account `decadance-dev`, app `app.svitlograf` in closed testing (track Alpha, 1.6.0 / 13 in review, 1.5.1 / 12 before it; 12 testers joined, the 14-day test before production access is running). Release notes in Play are uk only (`<uk>` tag).
+- Google Play: account `decadance-dev`, app `app.svitlograf`, closed testing (Alpha). Production access requested 2026-12-19. Play notes use the `<uk>` tag.
 
 ---
 
@@ -250,7 +250,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 
 ## 9. Open items / ideas
 
-- Google Play publication: listing text, graphics and 9:16 screenshots are in `docs/play/`. Account `decadance-dev` is awaiting ID verification; next steps: confirm phone, upload `app-play-release.aab` with Play App Signing key export (`pepk.jar` from `app/svitlograf.keystore` for seamless upgrade), fill Data safety/App content forms, run 12-tester 14-day closed test.
+- Google Play publication: listing and screenshots are in `docs/play/`. Check production access before rollout.
 - Optional: move the update server to GitHub Releases as a fallback if the Mac mini or the tunnel is offline (currently the app silently keeps the installed version).
 
 ## 10. Version history
@@ -279,3 +279,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 2.0.1 | 20 | Mascot no longer covers the Зараз buttons (no SvitloBot, no countdown) and no endless relayout when he has no room; «До кінця доби · завтра ще невідомо» instead of «Без змін до кінця графіка» when tomorrow isn't out |
 | 2.1.0 | 21 | DTEK emergency outages by exact address (Kyiv, Kyiv/Odesa/Dnipropetrovsk regions) with expected restore time; Remind button removed from the Now card; 4×2 widget added at the right size |
 | 2.1.1 | 22 | Faster schedule parsing, sync and street search; widgets refresh at the start of an outage; a corrupt feed keeps the last valid schedule |
+| 2.2.0 | 23 | Tablet layouts, window resizing fixes, diagnostic log export, explicit per-address consent for DTEK checks |

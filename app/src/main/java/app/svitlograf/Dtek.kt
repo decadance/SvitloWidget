@@ -47,15 +47,16 @@ object Dtek {
         }
     }
 
-    data class Address(val site: String, val city: String?, val street: String, val house: String) {
+    data class Address(val site: String, val city: String?, val street: String, val house: String, val consented: Boolean = false) {
         fun label(): String = listOfNotNull(city, street, house).joinToString(", ")
 
         fun toJson(): JSONObject = JSONObject().put("site", site).put("city", city ?: JSONObject.NULL)
-            .put("street", street).put("house", house)
+            .put("street", street).put("house", house).put("consented", consented)
 
         companion object {
             fun fromJson(o: JSONObject): Address? = runCatching {
-                Address(o.getString("site"), if (o.isNull("city")) null else o.getString("city"), o.getString("street"), o.getString("house"))
+                Address(o.getString("site"), if (o.isNull("city")) null else o.getString("city"), o.getString("street"), o.getString("house"),
+                    o.opt("consented") == true)
             }.getOrNull()
         }
     }
@@ -409,7 +410,7 @@ object Dtek {
 
     /** The outage at this address that the schedule doesn't know about, if any (fresh state only). */
     fun active(ctx: Context, place: Place?, nowMs: Long = System.currentTimeMillis()): House? {
-        if (place?.address == null) return null
+        if (place?.address?.consented != true) return null
         val s = state(ctx, place.id) ?: return null
         val age = nowMs - s.checkedAt
         if (s.checkedAt <= 0 || age !in 0 until FRESH_MS) return null
@@ -493,7 +494,8 @@ object Dtek {
      * All houses of one street. Tries the saved session, then plain HTTP, then the WebView.
      * Must run off the main thread.
      */
-    fun street(ctx: Context, site: Site, city: String?, street: String): Street {
+    fun street(ctx: Context, site: Site, city: String?, street: String, allowed: () -> Boolean): Street {
+        check(allowed())
         val t0 = System.currentTimeMillis()
         val log = StringBuilder()
         fun done(o: JSONObject, via: String): Street {
@@ -507,7 +509,9 @@ object Dtek {
             }
         }
         try {
+            check(allowed())
             val s = plainSession(ctx, site)
+            check(allowed())
             val o = post(site, s, city, street)
             saveSession(ctx, site, s)
             return done(o, "http")
@@ -516,12 +520,12 @@ object Dtek {
         } catch (e: Exception) {
             log.append("http: ${e.message}; ")
         }
-        val w = web(ctx, site, city, street, needStreets = !hasFreshStreets(ctx, site))
+        val w = web(ctx, site, city, street, needStreets = !hasFreshStreets(ctx, site), allowed = allowed)
         w.streets?.let { saveStreets(ctx, site, it) }
         val json = w.json ?: throw IllegalStateException(log.append("webview: ${w.error}").toString())
         log.append("webview ${w.ms} ms; ")
         // Can plain HTTP go on with the WebView's cookies? Then the next checks skip the WebView.
-        if (w.csrf != null && w.cookies.isNotEmpty()) {
+        if (allowed() && w.csrf != null && w.cookies.isNotEmpty()) {
             val s = Session(w.csrf, w.cookies, w.ua, "webview cookies")
             val reuse = runCatching { post(site, s, city, street) }.isSuccess
             log.append("cookies over http: ${if (reuse) "yes" else "no"}; ")
@@ -531,28 +535,35 @@ object Dtek {
     }
 
     /** Street list for the address picker: cache, plain HTTP, or the WebView. Off the main thread. */
-    fun streets(ctx: Context, site: Site): Map<String, List<String>> {
+    fun streets(ctx: Context, site: Site, allowed: () -> Boolean): Map<String, List<String>> {
         cachedStreets(ctx, site)?.let { return it }
+        check(allowed())
         runCatching { plainSession(ctx, site).also { saveSession(ctx, site, it) } }
         cachedStreets(ctx, site)?.let { return it }
-        val w = web(ctx, site, null, null, needStreets = true)
+        val w = web(ctx, site, null, null, needStreets = true, allowed = allowed)
         w.streets?.let { saveStreets(ctx, site, it); return it }
         throw IllegalStateException(w.error ?: "no_streets")
     }
 
     /** Checks one address and stores the result. Off the main thread. */
-    fun check(ctx: Context, place: Place): State? {
-        val a = place.address ?: return null
+    internal fun check(
+        ctx: Context, place: Place,
+        lookup: (Context, Site, String?, String, () -> Boolean) -> Street = ::street,
+    ): State? {
+        val a = place.address?.takeIf { it.consented } ?: return null
+        fun allowed() = Prefs(ctx).place(place.id)?.address == a
+        if (!allowed()) return null
         val site = Site.byKey(a.site) ?: return null
         val now = System.currentTimeMillis()
         val st = try {
-            val r = street(ctx, site, a.city, a.street)
+            val r = lookup(ctx, site, a.city, a.street, ::allowed)
             val h = r.houses[a.house]
             State(now, h ?: House("", null, null, emptyList()), r.updated, r.via, r.debug, if (h == null) "house_not_found" else null)
         } catch (e: Exception) {
             val old = state(ctx, place.id)
             State(old?.checkedAt ?: 0, old?.house, old?.updated, old?.via, e.message, e.message ?: e.javaClass.simpleName)
         }
+        if (!allowed()) return null
         saveState(ctx, place.id, st)
         return st
     }
@@ -560,7 +571,7 @@ object Dtek {
     /** From the periodic sync: every ~30 min, every ~15 min while an outage is on. */
     fun syncAll(ctx: Context, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        Prefs(ctx).places.filter { it.address != null }.forEach { p ->
+        Prefs(ctx).places.filter { it.address?.consented == true }.forEach { p ->
             val s = state(ctx, p.id)
             val every = if (active(ctx, p, now) != null) EVERY_ACTIVE_MS else EVERY_MS
             val due = s == null || s.error != null && now - s.checkedAt > 5 * 60_000 || now - s.checkedAt >= every
@@ -573,7 +584,7 @@ object Dtek {
     /** When the app opens: re-check addresses not checked in the last 5 min, then redraw. */
     fun onOpen(ctx: Context) {
         val now = System.currentTimeMillis()
-        val due = Prefs(ctx).places.filter { it.address != null && now - (state(ctx, it.id)?.checkedAt ?: 0) > 5 * 60_000 }
+        val due = Prefs(ctx).places.filter { it.address?.consented == true && now - (state(ctx, it.id)?.checkedAt ?: 0) > 5 * 60_000 }
         if (due.isEmpty() || busy) return
         busy = true
         Thread {
@@ -601,7 +612,7 @@ object Dtek {
      * then optionally reads the street list and runs getHomeNum from inside the page. Blocks up to [timeoutMs].
      */
     @SuppressLint("SetJavaScriptEnabled")
-    fun web(ctx: Context, site: Site, city: String?, street: String?, needStreets: Boolean, timeoutMs: Long = 45_000): Web {
+    private fun web(ctx: Context, site: Site, city: String?, street: String?, needStreets: Boolean, allowed: () -> Boolean, timeoutMs: Long = 45_000): Web {
         if (Looper.myLooper() == Looper.getMainLooper()) throw IllegalStateException("web() blocks: call it off the main thread")
         val main = Handler(Looper.getMainLooper())
         val latch = CountDownLatch(1)
@@ -619,6 +630,7 @@ object Dtek {
         }
         main.post {
             try {
+                if (!allowed()) return@post finish("cancelled")
                 val wv = WebView(ctx.applicationContext)
                 view = wv
                 ua = WebSettings.getDefaultUserAgent(ctx)
@@ -635,6 +647,7 @@ object Dtek {
                 }, "SvitloBridge")
                 var started = false
                 fun afterToken() {
+                    if (!allowed() || latch.count == 0L) return finish("cancelled")
                     if (needStreets) {
                         wv.evaluateJavascript("(function(){try{return JSON.stringify(DisconSchedule.streets)}catch(e){return null}})()") { r ->
                             streets = runCatching { (JSONTokener(r).nextValue() as? String)?.let { streetsFrom(JSONTokener(it).nextValue()) } }.getOrNull()
@@ -665,7 +678,7 @@ object Dtek {
                 wv.webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                         val u = request.url
-                        val other = u.host != site.host
+                        val other = u.host != site.host || !allowed()
                         return if (other || skip.containsMatchIn(u.path.orEmpty())) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
                     }
 

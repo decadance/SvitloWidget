@@ -459,7 +459,11 @@
     <string name="dtek_full_emergency">Emergency outage</string>
     <string name="dtek_full_other">DTEK outage</string>
     <string name="dtek_addr_title">Exact address</string>
-    <string name="dtek_addr_intro">Schedules don\'t know about breakdowns. With your exact address Svitlograf checks the DTEK website for an emergency outage at your building and shows when power is expected back.</string>
+    <string name="dtek_addr_intro">To check outages, Svitlograf sends DTEK the street and, if needed, the town when you select a street. Your building number stays on this device. For a saved address, checks repeat when you open the app and in the background every 15–30 minutes.</string>
+    <string name="dtek_allow">Allow sharing and background checks</string>
+    <string name="dtek_decline">Not now</string>
+    <string name="dtek_revoke">Withdraw consent</string>
+    <string name="dtek_paused">DTEK checks paused. Tap to review consent.</string>
     <string name="dtek_city">Town or city</string>
     <string name="dtek_city_hint">Start typing, e.g. Odesa</string>
     <string name="dtek_street">Street</string>
@@ -467,7 +471,7 @@
     <string name="dtek_house">Building</string>
     <string name="dtek_save">Save address</string>
     <string name="dtek_remove">Remove address</string>
-    <string name="dtek_privacy">Your address stays on your phone and is only sent to DTEK\'s website. No servers of ours involved.</string>
+    <string name="dtek_privacy">You can withdraw consent here at any time. Group schedules work without DTEK address checks.</string>
     <string name="dtek_loading_streets">Loading streets from DTEK…</string>
     <string name="dtek_loading_houses">Loading buildings…</string>
     <string name="dtek_failed">DTEK\'s website didn\'t answer: %1$s</string>
@@ -486,7 +490,7 @@
     <string name="onb_w4">Emergency outages</string>
     <string name="onb_w4_sub">With your exact address we check DTEK\'s website and show breakdowns the schedule doesn\'t know about</string>
     <string name="onb_dtek_title">Breakdowns at your building</string>
-    <string name="onb_dtek_sub">Schedules don\'t know about breakdowns. Add your building and Svitlograf will check DTEK\'s website and show when power is expected back. The address stays on your phone.</string>
+    <string name="onb_dtek_sub">Add a building to see estimated restoration times. Svitlograf sends the street and, where required, the town to DTEK for outage checks.</string>
     <string name="onb_dtek_button">Add exact address</string>
     <string name="v2_log_send">Send log</string>
     <string name="v2_log_sub">Share technical log to report a bug</string>

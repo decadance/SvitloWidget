@@ -19,27 +19,35 @@
 <body>
 <main>
   <h1>Світлограф: політика конфіденційності</h1>
-  <p>Оновлено 14 грудня 2026 року.</p>
+  <p>Оновлено 19 грудня 2026 року.</p>
 
   <h2>Коротко</h2>
-  <p>Світлограф не збирає, не зберігає на серверах і не передає жодних персональних даних. Немає облікових записів, реклами й аналітики.</p>
+  <p>Світлограф працює без реєстрації та реклами. Ви можете користуватися графіками без точної адреси. Для перевірки аварій за будинком застосунок надсилає частину адреси безпосередньо ДТЕК.</p>
 
-  <h2>Що зберігається на телефоні</h2>
+  <h2>Дані на пристрої</h2>
   <ul>
     <li>Ваші адреси: назва, яку ви дали, регіон і черга відключень, а якщо ви її вказали — точна адреса (населений пункт, вулиця, будинок).</li>
     <li>Налаштування сповіщень і мова застосунку.</li>
-    <li>Останній завантажений графік відключень.</li>
+    <li>Останній графік, обрані публічні канали СвітлоБота, результати перевірок і технічний журнал.</li>
   </ul>
-  <p>Ці дані лишаються тільки на пристрої й видаляються разом із застосунком.</p>
+  <p>Щоб припинити автоматичні перевірки ДТЕК, відкличте згоду в налаштуваннях точної адреси або видаліть її. Після відкликання згоди адреса залишається на пристрої. Очистивши дані застосунку в Android або видаливши застосунок, ви видалите локальні дані. Android може створювати й відновлювати резервні копії відповідно до налаштувань пристрою.</p>
 
   <h2>Мережеві запити</h2>
   <ul>
-    <li>Раз на 15 хвилин застосунок завантажує загальний файл з графіками всіх регіонів з GitHub (raw.githubusercontent.com). Запит однаковий для всіх користувачів і не містить ваших адрес чи черги.</li>
+    <li>Раз на 15 хвилин застосунок завантажує загальний файл з графіками всіх регіонів з GitHub (raw.githubusercontent.com). Запит однаковий для всіх користувачів і не містить ваших адрес чи черги. Для резервних графіків можливі окремі запити за регіоном до GitHub, а для Волині — до api-voe-poweron.inneti.net і energy.volyn.ua.</li>
     <li>Версія, встановлена не з Google Play, раз на кілька годин перевіряє наявність оновлення на beta.decadance.me.</li>
     <li>Якщо ви обрали канал СвітлоБота, раз на 15 хвилин застосунок відкриває публічну сторінку цього каналу в Telegram (t.me). Мапу СвітлоБота (svitlobot.in.ua) застосунок відкриває, тільки коли ви самі натискаєте «Вибрати на мапі».</li>
-    <li>Якщо ви вказали точну адресу, приблизно раз на 30 хвилин (під час аварії — раз на 15) і коли ви відкриваєте застосунок, він перевіряє цю адресу на офіційному сайті ДТЕК вашого регіону (dtek-kem, dtek-krem, dtek-oem або dtek-dnem.com.ua), як на сторінці «Перевірити адресу». На сайт ДТЕК надсилаються лише населений пункт і вулиця; більше адреса нікуди не передається.</li>
+    <li>З версії 2.2.0 перевірки ДТЕК починаються лише за вашою згодою для конкретної адреси. Для раніше збережених адрес перевірки призупинено до надання згоди. Коли ви вибираєте вулицю, застосунок надсилає її назву й за потреби населений пункт на сайт ДТЕК вашого регіону (dtek-kem.com.ua, dtek-krem.com.ua, dtek-oem.com.ua або dtek-dnem.com.ua), щоб отримати список будинків та інформацію про аварії. Номер будинку звіряється на пристрої. Після збереження адреси запити повторюються під час відкриття застосунку й у фоновому режимі приблизно раз на 30 хвилин, а під час аварії — раз на 15 хвилин.</li>
   </ul>
   <p>Як і будь-який сервер, ці сервіси бачать IP-адресу пристрою під час запиту. Ми не використовуємо ці дані для ідентифікації.</p>
+
+  <h2>Вбудовані сторінки та файли cookie</h2>
+  <p>Запити надсилаються через HTTPS. Для перевірки відключень застосунок зберігає й повторно використовує файли cookie ДТЕК. Вони допомагають підтримувати сеанс і захищати сайт від автоматизованих запитів. Деякі ідентифікатори відвідувача можуть діяти до року. Якщо для перевірки потрібна вбудована сторінка ДТЕК, застосунок блокує на ній запити до інших хостів.</p>
+  <p>Коли ви відкриваєте мапу СвітлоБота, вона використовує локальне сховище й файли cookie Google Analytics (зокрема <code>_ga</code>). Мапа надсилає Google Analytics подію перегляду сторінки та ідентифікатор браузера. За IP-адресою можна визначити приблизне місцезнаходження. Застосунок не запитує доступу до GPS чи історії переглядів у вашому браузері.</p>
+  <p>Мапа також завантажує дані з OpenFreeMap, бібліотеки з unpkg і ресурси Cloudflare для захисту та оцінки роботи сайту. Ці сервіси отримують IP-адресу й технічні відомості про запит. Строки зберігання даних визначають власники сервісів. Щоб не завантажувати мапу, можна вставити посилання на публічний канал вручну.</p>
+
+  <h2>Коли ви ділитеся даними</h2>
+  <p>Графік для надсилання містить назву адреси, регіон, чергу та інтервали. Журнал зберігає події запуску та технічні відомості про збої. Старі записи поступово видаляються. Звіт може містити модель пристрою, версії Android і застосунку, параметри екрана, повідомлення про помилки й стек викликів. Застосунок не надсилає звіти автоматично. Ви самі вибираєте застосунок і отримувача через меню Android.</p>
 
   <h2>Дозволи</h2>
   <p>Сповіщення — щоб повідомити про новий графік і нагадати перед відключенням. Точні будильники — щоб нагадування приходили вчасно. Запуск після перезавантаження — щоб відновити нагадування.</p>
@@ -48,31 +56,39 @@
   <p>Світлограф не пов'язаний із ДТЕК, YASNO, обленерго чи Укренерго. Дані беруться з відкритого проєкту UA-power-outages-monitor і можуть відрізнятися від офіційних.</p>
 
   <h2>Контакти</h2>
-  <p>Питання: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
+  <p>Розробник — decadance-dev. Питання: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
 
   <div class="lang">
     <h1>Svitlograf: privacy policy</h1>
-    <p>Updated 14 December 2026.</p>
+    <p>Updated 19 December 2026.</p>
 
     <h2>In short</h2>
-    <p>Svitlograf doesn't collect, store on servers or share any personal data. There are no accounts, ads or analytics.</p>
+    <p>Svitlograf has no accounts or ads. You can use group schedules without entering an exact address. Checking for building outages sends part of the address directly to DTEK.</p>
 
-    <h2>What stays on your phone</h2>
+    <h2>Data on your device</h2>
     <ul>
       <li>Your addresses: the name you gave, region and outage group, and, if you added it, the exact address (town, street, building).</li>
       <li>Notification settings and app language.</li>
-      <li>The last downloaded outage schedule.</li>
+      <li>Cached schedules, selected public SvitloBot channels, check results and a diagnostic log.</li>
     </ul>
-    <p>This data stays on the device and is removed with the app.</p>
+    <p>To stop automatic DTEK checks, withdraw consent in the exact address settings or remove the address. Withdrawing consent keeps the address on your device. Clearing app storage in Android or uninstalling the app removes local data. Android may back up and restore app data according to your device settings.</p>
 
     <h2>Network requests</h2>
     <ul>
-      <li>Every 15 minutes the app downloads one shared file with the schedules of all regions from GitHub (raw.githubusercontent.com). The request is the same for every user and contains none of your addresses or groups.</li>
+      <li>Every 15 minutes the app downloads one shared file with the schedules of all regions from GitHub (raw.githubusercontent.com). The request is the same for every user and contains none of your addresses or groups. Backup requests may identify the selected region on GitHub or use api-voe-poweron.inneti.net and energy.volyn.ua for Volyn.</li>
       <li>The version installed outside Google Play checks beta.decadance.me for updates every few hours.</li>
       <li>If you picked a SvitloBot channel, every 15 minutes the app opens that channel's public page on Telegram (t.me). The SvitloBot map (svitlobot.in.ua) opens only when you tap "Pick on map".</li>
-      <li>If you added an exact address, about every 30 minutes (every 15 during an outage) and when you open the app, it checks that address on your region's official DTEK website (dtek-kem, dtek-krem, dtek-oem or dtek-dnem.com.ua), the same way as its "Check address" page. Only the town and street are sent to DTEK; the address goes nowhere else.</li>
+      <li>Starting with version 2.2.0, DTEK checks require your consent for each address. Checks for previously saved addresses are paused until you agree. When you select a street, the app sends its name and, where required, the town to your regional DTEK site (dtek-kem.com.ua, dtek-krem.com.ua, dtek-oem.com.ua or dtek-dnem.com.ua) to fetch a list of buildings and outage details. The building number is matched locally. After you save the address, the app repeats the check on opening and in the background about every 30 minutes, or every 15 minutes during an outage.</li>
     </ul>
     <p>Like any server, these services see the device's IP address during a request. We don't use it to identify anyone.</p>
+
+    <h2>Embedded pages and cookies</h2>
+    <p>Requests use HTTPS. The app stores and reuses DTEK cookies to check outages. They help maintain sessions and protect sites from automated requests. Some visitor identifiers can last up to a year. When a check requires an embedded DTEK page, the app blocks requests to other hosts on that page.</p>
+    <p>When you open the SvitloBot map, it uses local storage and Google Analytics cookies, including <code>_ga</code>. The map sends a page view event and a browser identifier to Google Analytics. Your IP address can be used to estimate your location. The app does not request access to GPS or your browser history.</p>
+    <p>The map also loads map data from OpenFreeMap, libraries from unpkg and Cloudflare resources for security and performance measurement. These services receive your IP address and technical request details. Each service sets its own retention periods. To avoid loading the map, paste a public channel link manually.</p>
+
+    <h2>When you share data</h2>
+    <p>A shared schedule includes the place label, region, group and intervals. The local log records app launches and technical details of crashes. Older entries are rotated out. A report may include your device model, Android and app versions, screen settings, error messages and stack traces. Reports are never uploaded automatically. You choose the app and recipient through the Android share menu.</p>
 
     <h2>Permissions</h2>
     <p>Notifications, to tell you about a new schedule and remind you before an outage. Exact alarms, so reminders arrive on time. Run at startup, to restore reminders after a reboot.</p>
@@ -81,7 +97,7 @@
     <p>Svitlograf is not affiliated with DTEK, YASNO, regional oblenergos or Ukrenergo. Data comes from the open UA-power-outages-monitor project and may differ from official sources.</p>
 
     <h2>Contact</h2>
-    <p>Questions: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
+    <p>Developer: decadance-dev. Questions: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
   </div>
 </main>
 </body>
