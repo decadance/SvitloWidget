@@ -103,6 +103,9 @@ class HomeActivity : AppCompatActivity() {
 
         val isRail = findViewById<LinearLayout>(R.id.nav_tabs).orientation == LinearLayout.VERTICAL
         val nav = findViewById<View>(R.id.nav)
+        // Root and navigation change view types at 600dp. The selected page is saved separately.
+        findViewById<View>(R.id.root).isSaveEnabled = false
+        nav.isSaveFromParentEnabled = false
         val pages = findViewById<View>(R.id.pages)
         if (isRail) {
             ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
