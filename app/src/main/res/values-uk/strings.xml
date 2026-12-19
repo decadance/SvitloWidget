@@ -486,4 +486,7 @@
     <string name="onb_dtek_title">Аварії за точною адресою</string>
     <string name="onb_dtek_sub">Графік не знає про аварії. Вкажіть будинок, і Світлограф сам перевірятиме сайт ДТЕК та покаже, коли обіцяють світло. Адреса лишається на телефоні.</string>
     <string name="onb_dtek_button">Вказати точну адресу</string>
+    <string name="v2_log_send">Надіслати лог</string>
+    <string name="v2_log_sub">Поділитися технічним логом для звіту про помилку</string>
+    <string name="v2_log_crash_sub">Виявлено збій — натисніть, щоб надіслати лог</string>
 </resources>
