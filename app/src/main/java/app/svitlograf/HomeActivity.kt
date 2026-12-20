@@ -381,7 +381,8 @@ class HomeActivity : AppCompatActivity() {
     private class Data(ctx: Context, val place: Place, val region: RegionData?, val now: LocalDateTime) {
         val configured = region != null && place.group != null
         val days: List<DaySlots> = if (configured) region!!.days(place.group!!) else emptyList()
-        val snap = Snapshot.build(region, place.group, now)
+        val snap = Prefs(ctx).displaySnapshot(region, place.group, now)
+        val warning = snap.warning
         val scheduled = if (configured) snap.power else Power.UNKNOWN
         /** A fresh SvitloBot fact wins over the schedule. */
         val actual = Facts.of(ctx, place, scheduled, configured)
@@ -434,7 +435,7 @@ class HomeActivity : AppCompatActivity() {
             val p = places[i]
             c.isChecked = p.id == d.place.id
             val r = feed?.region(p.region)
-            val s = if (p.configured && r != null) Facts.of(this, p, Snapshot.build(r, p.group, d.now).power, true).power else Power.UNKNOWN
+            val s = if (p.id == d.place.id) d.state else Data(this, p, r, d.now).state
             (c.chipIcon as? GradientDrawable)?.setColor(when (s) {
                 Power.ON -> res(R.color.power_on); Power.OFF -> res(R.color.power_off); else -> attr(com.google.android.material.R.attr.colorOutline)
             })
@@ -476,18 +477,33 @@ class HomeActivity : AppCompatActivity() {
             dbgTone == Power.OFF -> R.string.power_off
             dbgTone == Power.UNKNOWN -> R.string.power_unknown
             !d.configured -> R.string.v2_power_setup
+            d.state == Power.UNKNOWN && d.warning != null -> R.string.unknown_state
             d.state == Power.ON -> R.string.power_on
             d.state == Power.OFF -> R.string.power_off
             else -> R.string.power_unknown
         })
         // Off schedule: the stretch is the fact's.
-        val start = if (!d.configured) null else if (d.actual.offSchedule) d.actual.since
+        val start = if (!d.configured || d.warning != null) null else if (d.actual.offSchedule) d.actual.since
             else V2.stretchStart(V2.withYesterday(this, d.region?.id, d.place.group, d.days, d.now), d.now)
         since.text = if (start != null) getString(R.string.v2_since, start.format(hm), Widget.duration(this, kyivMillisBetween(start, d.now) / 60_000 * 60_000)) else ""
-        since.visibility = if (start != null) View.VISIBLE else View.GONE
-        mascot?.show(showMascot, d.configured, d.state, d.now, start, d.change, V2.offMinutes(d.snap.today), d.actual.deviation)
+        val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
+        val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
+        if (fresh && sb != null) {
+            since.text = getString(R.string.channel_status, kyivStamp(sb.checkedAt))
+        } else if (d.warning == null && d.scheduled != Power.UNKNOWN && !d.actual.offSchedule) {
+            val at = prefs.fetchedAt(d.region?.id, d.place.group)
+            val source = if (at > 0) getString(R.string.by_schedule) + " · " + kyivStamp(at) else getString(R.string.by_schedule)
+            since.text = listOf(source, since.text).filter { it.isNotEmpty() }.joinToString("\n")
+        }
+        since.visibility = if (since.text.isNotEmpty()) View.VISIBLE else View.GONE
+        mascot?.show(showMascot, d.configured, d.state, d.now,
+            d.actual.since ?: start, d.change, if (d.scheduled == Power.UNKNOWN) -1 else V2.offMinutes(d.snap.today), d.actual.deviation)
         val change = d.change
-        if (d.actual.offSchedule) {
+        if (d.warning != null) {
+            next.text = listOfNotNull(d.warning.detail(this), Facts.note(this, d.actual, null, d.now)).joinToString("\n")
+            count.visibility = View.GONE
+            wave.visibility = View.GONE
+        } else if (d.actual.offSchedule) {
             next.text = Facts.note(this, d.actual, d.snap.nextChange, d.now)
             count.visibility = View.GONE; wave.visibility = View.GONE
         } else if (change != null) {
@@ -510,11 +526,10 @@ class HomeActivity : AppCompatActivity() {
             })
             count.visibility = View.GONE; wave.visibility = View.GONE
         }
-        val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
         if (sb == null) fact.visibility = View.GONE else {
-            val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
-            fact.text = if (d.actual.offSchedule) Facts.short(this, d.actual)
-                else getString(if (!fresh) R.string.v2_fact_unknown else if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
+            fact.text = if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
+                else if (d.actual.offSchedule) Facts.short(this, d.actual)
+                else getString(R.string.v2_fact_unknown)
             fact.setTextColor(t.fg)
             val bg = factBg ?: GradientDrawable().apply { cornerRadius = 12 * resources.displayMetrics.density }.also { factBg = it }
             bg.setColor(ColorUtils.setAlphaComponent(t.fg, 30))
@@ -571,7 +586,12 @@ class HomeActivity : AppCompatActivity() {
         val r = 20 * resources.displayMetrics.density; val r0 = 6 * resources.displayMetrics.density
         val rowData = ArrayList<Triple<String, String, String>>(maxOf(1, ahead.size))
         if (ahead.isEmpty()) {
-            rowData.add(Triple(getString(if (d.configured) R.string.no_more_today else R.string.v2_setup), "", ""))
+            rowData.add(Triple(getString(when {
+                !d.configured -> R.string.v2_setup
+                d.snap.today == null -> R.string.not_published
+                d.warning != null -> d.warning.short
+                else -> R.string.no_more_today
+            }), "", ""))
         } else {
             ahead.forEachIndexed { i, iv ->
                 val day = iv.start.toLocalDate()
@@ -582,6 +602,8 @@ class HomeActivity : AppCompatActivity() {
                     else -> getString(R.string.tomorrow)
                 }
                 val sub = when {
+                    d.warning != null -> getString(d.warning.short)
+                    !iv.start.isAfter(d.now) && d.actual.offSchedule -> Facts.short(this, d.actual)
                     !iv.start.isAfter(d.now) && iv.open -> getString(R.string.now_label)
                     !iv.start.isAfter(d.now) -> getString(R.string.v2_going, Widget.duration(this, kyivMillisBetween(d.now, iv.end) / 60_000 * 60_000))
                     i == 0 -> "$dayLabel · " + getString(R.string.v2_in, Widget.duration(this, kyivMillisBetween(d.now, iv.start) / 60_000 * 60_000))
@@ -639,7 +661,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun renderSchedule(d: Data) {
-        findViewById<TextView>(R.id.sch_sub).text = "${d.place.displayName(this)} · ${where(d)}"
+        findViewById<TextView>(R.id.sch_sub).text = (d.warning?.let { getString(it.short) + " · " } ?: "") + "${d.place.displayName(this)} · ${where(d)}"
         val locale = resources.configuration.locales[0]
         val today = d.now.toLocalDate()
         fun label(name: Int, date: java.time.LocalDate) =
@@ -667,6 +689,7 @@ class HomeActivity : AppCompatActivity() {
         chip(getString(R.string.v2_hours_off, Widget.duration(this, off * 60_000L)), res(R.color.power_off_container), res(R.color.power_off_on_container))
         chip(getString(R.string.v2_hours_on, Widget.duration(this, (24 * 60 - off) * 60_000L)), res(R.color.power_on_container), res(R.color.power_on_on_container))
         val fetched = prefs.fetchedAt(d.region?.id, d.place.group)
+        if (d.warning != null) chip(getString(d.warning.short), attr(com.google.android.material.R.attr.colorErrorContainer), attr(com.google.android.material.R.attr.colorOnErrorContainer))
         if (fetched > 0) chip(getString(R.string.v2_updated, kyivStamp(fetched)),
             attr(com.google.android.material.R.attr.colorSurfaceContainerHigh), attr(com.google.android.material.R.attr.colorOnSurfaceVariant))
 
@@ -722,9 +745,16 @@ class HomeActivity : AppCompatActivity() {
             card.findViewById<CookieView>(R.id.pl_badge).set(t.strong, t.bg, d.state == Power.OFF)
             listOf(R.id.pl_name, R.id.pl_where, R.id.pl_left, R.id.pl_until).forEach { card.findViewById<TextView>(it).setTextColor(t.fg) }
             card.findViewById<TextView>(R.id.pl_name).text = p.displayName(this)
-            card.findViewById<TextView>(R.id.pl_where).text = where(d)
+            card.findViewById<TextView>(R.id.pl_where).text = when (d.state) {
+                Power.ON -> getString(R.string.power_on) + " · " + where(d)
+                Power.OFF -> getString(R.string.power_off) + " · " + where(d)
+                else -> where(d)
+            }
             val change = d.change
-            if (d.actual.offSchedule) {
+            if (d.warning != null) {
+                card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
+                card.findViewById<TextView>(R.id.pl_until).setText(d.warning.short)
+            } else if (d.actual.offSchedule) {
                 card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
                 card.findViewById<TextView>(R.id.pl_until).text = Facts.short(this, d.actual)
             } else if (change != null) {
@@ -918,15 +948,20 @@ class HomeActivity : AppCompatActivity() {
             AppLog.share(this)
             renderSettings()
         }
-        findViewById<View>(R.id.set_notif).setOnClickListener {
-            runCatching { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        findViewById<View>(R.id.set_notif).setOnClickListener { notificationSettings(blockedChannels().firstOrNull()) }
+        findViewById<View>(R.id.set_test).setOnClickListener {
+            if (!Notifier.test(this)) notificationSettings(Notifier.CH_REMIND)
         }
         findViewById<View>(R.id.set_exact).setOnClickListener {
             if (Build.VERSION.SDK_INT >= 31) runCatching {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri()))
             }
         }
-        findViewById<View>(R.id.set_battery).setOnClickListener { askBattery() }
+        findViewById<View>(R.id.set_battery).setOnClickListener {
+            if (backgroundRestricted()) runCatching {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+            }.onFailure { askBattery() } else askBattery()
+        }
     }
 
     @SuppressLint("BatteryLife")
@@ -940,18 +975,45 @@ class HomeActivity : AppCompatActivity() {
         runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
     }
 
+    private fun blockedChannels() = listOfNotNull(
+        Notifier.CH_REMIND, Notifier.CH_CHANGES, Notifier.CH_LIVE.takeIf { prefs.liveUpdates }
+    ).filterNot { Notifier.enabled(this, it) }
+
+    private fun notificationSettings(channel: String?) {
+        val intent = if (channel != null && Notifier.canPost(this))
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+        else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        runCatching { startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+    }
+
+    private fun backgroundRestricted() =
+        Build.VERSION.SDK_INT >= 28 && getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
+
     private fun renderSettings() {
         findViewById<MaterialSwitch>(R.id.set_live).isChecked = prefs.liveUpdates
         findViewById<MaterialSwitch>(R.id.set_mascot).isChecked = sp.getBoolean(MASCOT_ON, true)
-        val needNotif = Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        val needExact = prefs.places.any { it.notifyBefore } && !Alarms.canExact(this)
-        val restricted = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
-        findViewById<View>(R.id.set_notif).visibility = if (needNotif) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.set_exact).visibility = if (needExact) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.set_battery).visibility = if (restricted) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.set_perm_text).text =
-            getString(if (needNotif || needExact || restricted) R.string.permissions_sub else R.string.v2_perm_ok)
+        val allowed = Notifier.canPost(this)
+        val blocked = blockedChannels()
+        val exact = Alarms.canExact(this)
+        val restricted = backgroundRestricted()
+        val optimized = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        findViewById<View>(R.id.set_notif).visibility = if (!allowed || blocked.isNotEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.set_exact).visibility = if (!exact) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.set_battery).visibility = if (restricted || optimized) View.VISIBLE else View.GONE
+        val at = prefs.fetchedAt(place.region, place.group)
+        findViewById<TextView>(R.id.set_perm_text).text = buildList {
+            add(getString(if (allowed) R.string.check_on else R.string.check_off))
+            for (id in blocked) add(getString(R.string.check_channel,
+                getSystemService(android.app.NotificationManager::class.java).getNotificationChannel(id).name))
+            add(getString(if (exact) R.string.check_exact else R.string.check_inexact))
+            add(getString(when {
+                restricted -> R.string.check_restricted
+                optimized -> R.string.check_optimized
+                else -> R.string.check_free
+            }))
+            add(if (at <= 0) getString(R.string.check_wait) else getString(
+                if (prefs.isStale(place.region, place.group)) R.string.tv_updated_stale else R.string.v2_updated, kyivStamp(at)))
+        }.joinToString("\n")
         findViewById<TextView>(R.id.set_about_sub).text = getString(R.string.v2_about_sub, BuildConfig.VERSION_NAME)
         findViewById<TextView>(R.id.set_log_sub).setText(
             if (AppLog.hasCrash(this)) R.string.v2_log_crash_sub else R.string.v2_log_sub,
@@ -963,6 +1025,7 @@ class HomeActivity : AppCompatActivity() {
         if (!d.configured) return
         val text = buildString {
             append(d.place.displayName(this@HomeActivity)).append(" · ").append(where(d)).append('\n')
+            d.warning?.let { appendLine(it.detail(this@HomeActivity)) }
             d.snap.today?.let { append(getString(R.string.intervals_today, Notifier.describe(this@HomeActivity, it))).append('\n') }
             d.snap.tomorrow?.let { append(getString(R.string.intervals_tomorrow, Notifier.describe(this@HomeActivity, it))).append('\n') }
             append(getString(R.string.app_name))

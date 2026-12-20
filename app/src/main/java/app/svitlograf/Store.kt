@@ -407,7 +407,7 @@ object Store {
             val wantChanges = s.places.any { it.notifyChanges }
             if (seen != null && wantChanges) {
                 val changes = Diff.changes(seen, region, s.group, today)
-                if (changes.isNotEmpty()) Notifier.scheduleChanged(ctx, s, region, changes, multi)
+                if (changes.isNotEmpty()) Notifier.scheduleChanged(ctx, s, region, changes, multi, seen)
             }
             val current = region.days(s.group).filter { it.date >= today }.associate { it.date to it.signature }
             prefs.setSeen(s.region, s.group, seen.orEmpty().filterKeys { it >= today } + current)

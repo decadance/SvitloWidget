@@ -63,6 +63,7 @@ private class Hero(private val a: HomeActivity, private val frame: FrameLayout, 
             val ch = mascotCharacter()
             character = ch
             framing = heroFraming(ch)
+            countdownVisible = change != null
             speed = dbgSpeed()
             wear = wearing()
             iskraWear = iskraWearing()

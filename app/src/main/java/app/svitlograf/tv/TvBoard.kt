@@ -12,7 +12,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.svitlograf.Deviation
 import app.svitlograf.Facts
-import app.svitlograf.Feed
 import app.svitlograf.KYIV
 import app.svitlograf.Live
 import app.svitlograf.Logic
@@ -26,6 +25,7 @@ import app.svitlograf.Svitlobot
 import app.svitlograf.Widget
 import app.svitlograf.kyivMillisBetween
 import app.svitlograf.kyivStamp
+import app.svitlograf.displaySnapshot
 import com.google.android.material.card.MaterialCardView
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -116,7 +116,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         if (places.isEmpty()) return
 
         val hero = places.firstOrNull { it.id == heroId } ?: places.first().also { heroId = it.id }
-        val snaps = places.associate { it.id to snap(feed, it, now) }
+        val snaps = places.associate { it.id to prefs.displaySnapshot(feed?.region(it.region), it.group, now) }
         hero(hero, snaps.getValue(hero.id), now, places.size > 1)
         list(places, snaps, now)
         upcoming(snaps.getValue(hero.id), now)
@@ -124,6 +124,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         // Soonest outage within the reminder window, across all addresses.
         val soon = places.mapNotNull { p ->
             val s = snaps.getValue(p.id)
+            if (s.warning != null || actual(p, s).offSchedule) return@mapNotNull null
             val ivs = Logic.intervals(listOfNotNull(s.today, s.tomorrow))
             (Live.phase(ivs, now, prefs.minutesBefore) as? Live.Phase.Before)?.let { p to it.iv }
         }.minByOrNull { it.second.start }
@@ -134,8 +135,6 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
             alertText.text = if (places.size > 1) ctx.getString(R.string.tv_soon_at, p.displayName(ctx), text) else text
         }
     }
-
-    private fun snap(feed: Feed?, p: Place, now: LocalDateTime) = Snapshot.build(feed?.region(p.region), p.group, now)
 
     /** A fresh SvitloBot fact wins over the schedule. */
     private fun actual(p: Place, s: Snapshot) = Facts.of(ctx, p, s.power, s.today != null)
@@ -167,7 +166,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
             if (multi) ctx.getString(R.string.place_group_fmt, p.displayName(ctx), p.group) else ctx.getString(R.string.group_fmt, p.group)
         val a = actual(p, s)
         root.findViewById<TextView>(R.id.tv_status).setText(
-            when (a.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
+            when (a.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> if (s.warning != null) R.string.unknown_state else R.string.power_unknown },
         )
         val dot = root.findViewById<View>(R.id.tv_dot)
         val c = color(a.power)
@@ -177,7 +176,11 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         val label = root.findViewById<TextView>(R.id.tv_next_label)
         val chrono = root.findViewById<Chronometer>(R.id.tv_countdown)
         val next = nextText(s, now)
-        if (a.offSchedule) {
+        if (s.warning != null) {
+            chrono.stop()
+            chrono.visibility = View.GONE
+            label.text = s.warning.detail(ctx)
+        } else if (a.offSchedule) {
             chrono.stop()
             chrono.visibility = View.GONE
             label.text = Facts.note(ctx, a, s.nextChange, now)
@@ -237,11 +240,11 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
             row.isActivated = p.id == heroId
             row.findViewById<TextView>(R.id.tv_prow_name).text = p.displayName(ctx)
             val a = actual(p, s)
-            row.findViewById<TextView>(R.id.tv_prow_next).text = when (a.deviation) {
+            row.findViewById<TextView>(R.id.tv_prow_next).text = s.warning?.let { ctx.getString(it.short) } ?: when (a.deviation) {
                 Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
                 Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
                 Deviation.NONE -> nextText(s, now) ?: ctx.getString(
-                    when (s.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> R.string.power_unknown },
+                    when (s.power) { Power.ON -> R.string.power_on; Power.OFF -> R.string.power_off; Power.UNKNOWN -> if (s.warning != null) R.string.unknown_state else R.string.power_unknown },
                 )
             }
             val dot = row.findViewById<View>(R.id.tv_prow_dot)

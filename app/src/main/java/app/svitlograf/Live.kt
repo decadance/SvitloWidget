@@ -49,12 +49,13 @@ object Live {
         val debug = if (BuildConfig.DEBUG) prefs.debugOutage else null
         if (prefs.liveUpdates) for (s in Schedules.followed(places) { it.notifyBefore }) {
             val region = feed?.region(s.region) ?: continue
-            if (region.emergency && debug == null) continue
+            if (prefs.warning(region, s.group) != null && debug == null) continue
             val ivs = debug?.let { listOf(it) } ?: Logic.intervals(region.days(s.group))
             val p = phase(ivs, now, prefs.minutesBefore) ?: continue
             if (prefs.liveDismissed(s.key) == ms(p.iv.start)) continue
-            val id = ID_LIVE + s.places.minOf { it.id }
-            if (Notifier.live(ctx, id, build(ctx, s, p, now, prefs.minutesBefore, places.size > 1))) shown += id
+            val eligible = if (debug != null) s else s.matching(ctx, if (p is Phase.Before) Power.ON else Power.OFF) ?: continue
+            val id = ID_LIVE + eligible.places.minOf { it.id }
+            if (Notifier.live(ctx, id, build(ctx, eligible, p, now, prefs.minutesBefore, places.size > 1))) shown += id
         }
         (prefs.liveIds - shown).forEach { nm.cancel(it) }
         prefs.liveIds = shown
@@ -85,24 +86,13 @@ object Live {
         val target = if (before) iv.start else iv.end
         // An outage running into a day with no schedule yet has no known end: no countdown to midnight.
         val unknownEnd = iv.open && !before
-        // SvitloBot's fact wins over the schedule: say so instead of the scheduled state.
-        val fact = s.places.firstNotNullOfOrNull { pl -> pl.channel?.let { Svitlobot.state(ctx, it) } }
-        val actual = Facts.resolve(if (before) Power.ON else Power.OFF, fact, System.currentTimeMillis())
-        val title = when (actual.deviation) {
-            Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
-            Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
-            Deviation.NONE -> when {
-                before -> ctx.getString(R.string.live_before_title, from)
-                iv.open -> ctx.getString(R.string.live_during_open)
-                else -> ctx.getString(R.string.live_during_title, to)
-            }
+        val title = when {
+            before -> ctx.getString(R.string.live_before_title, from)
+            iv.open -> ctx.getString(R.string.live_during_open)
+            else -> ctx.getString(R.string.live_during_title, to)
         }
         val label = Notifier.label(ctx, s, multi)
-        val schedText = if (iv.open) ctx.getString(R.string.live_text_open, label, from) else ctx.getString(R.string.live_text, label, from, to)
-        val text = when (actual.deviation) {
-            Deviation.ON_UNPLANNED -> (if (iv.open) ctx.getString(R.string.dev_on) else ctx.getString(R.string.dev_on_until, to)) + " · " + label
-            else -> schedText
-        }
+        val text = if (iv.open) ctx.getString(R.string.live_text_open, label, from) else ctx.getString(R.string.live_text, label, from, to)
 
         val first = s.places.minOf { it.id }
         val open = PendingIntent.getActivity(
@@ -120,11 +110,7 @@ object Live {
 
         val b = Notification.Builder(ctx, Notifier.CH_LIVE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(ctx.getColor(when {
-                actual.power == Power.ON && !before -> R.color.power_on
-                actual.power == Power.OFF -> R.color.power_off
-                else -> R.color.brand
-            }))
+            .setColor(ctx.getColor(if (before) R.color.brand else R.color.power_off))
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(open)

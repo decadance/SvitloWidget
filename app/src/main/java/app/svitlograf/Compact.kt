@@ -64,7 +64,7 @@ object Compact {
         val v = RemoteViews(ctx.packageName, layout)
         val group = place?.group
         val configured = region != null && group != null
-        val snap = Snapshot.build(region, group, now)
+        val snap = prefs.displaySnapshot(region, group, now)
         // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
         val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
         val state = actual.power
@@ -75,9 +75,18 @@ object Compact {
             v.setTextViewText(R.id.t_today, ctx.getString(R.string.today))
             v.setTextViewText(R.id.t_tomorrow, ctx.getString(R.string.tomorrow))
         }
-        v.setTextViewText(R.id.status, ctx.getString(if (!configured) R.string.power_setup else pick(R.string.power_on, R.string.power_off, R.string.power_unknown)))
+        v.setTextViewText(R.id.status, ctx.getString(if (!configured) R.string.power_setup else pick(R.string.power_on, R.string.power_off, if (snap.warning != null) R.string.status_short_unknown else R.string.power_unknown)))
         val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
-        if (actual.offSchedule) {
+        if (snap.warning != null) {
+            val warning = ctx.getString(snap.warning.short)
+            val tiny = w < 220 || layout == R.layout.widget_c21b
+            v.setTextViewText(R.id.label, if (tiny) "⚠" else warning)
+            v.setTextViewText(R.id.verb2, if (tiny) "⚠" else warning)
+            v.setTextViewText(R.id.until, if (tiny) "⚠" else warning)
+            v.setTextViewText(R.id.verb, "")
+            v.setTextViewText(R.id.at, "⚠")
+            v.setViewVisibility(R.id.countdown, View.GONE)
+        } else if (actual.offSchedule) {
             // Off schedule: the long note where a line is wide enough, "не за графіком" in the small looks.
             val short = Facts.note(ctx, actual, snap.nextChange, now, short = true).orEmpty()
             // The 4×2 ring leaves only the column beside it.
@@ -146,7 +155,10 @@ object Compact {
             R.layout.widget_c41b -> pick(R.drawable.c_ic_on_glance, R.drawable.c_ic_off_glance, R.drawable.c_ic_unknown_glance)
             else -> pick(R.drawable.c_ic_on_oc, R.drawable.c_ic_off_oc, R.drawable.c_ic_unknown_oc)
         }
-        v.setImageViewResource(R.id.icon, icon)
+        if (snap.warning != null && (layout == R.layout.widget_c11a || layout == R.layout.widget_c11b)) {
+            v.setImageViewResource(R.id.icon, android.R.drawable.ic_dialog_alert)
+            v.setContentDescription(android.R.id.background, ctx.getString(snap.warning.short))
+        } else v.setImageViewResource(R.id.icon, icon)
         when (layout) {
             R.layout.widget_c11a -> v.setColorStateList(R.id.countdown, "setTextColor", onContainer)
             R.layout.widget_c11c -> {

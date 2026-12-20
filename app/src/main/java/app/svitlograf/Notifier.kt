@@ -18,7 +18,7 @@ fun Context.locale(): Locale = resources.configuration.locales[0]
 fun Context.lang(): String = if (locale().language == "uk") "uk" else "en"
 
 object Notifier {
-    private const val CH_CHANGES = "changes"
+    const val CH_CHANGES = "changes"
     const val CH_REMIND = "reminders"
     /**
      * Live countdown: default importance so it shows on the lock screen and AOD (silent ones are hidden there),
@@ -57,13 +57,17 @@ object Notifier {
         )
     }
 
-    private fun canPost(ctx: Context) =
-        Build.VERSION.SDK_INT < 33 ||
-            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    fun canPost(ctx: Context) = ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
+        (Build.VERSION.SDK_INT < 33 || ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    private fun post(context: Context, channel: String, id: Int, title: String, text: String, placeId: Int? = null) {
+    fun enabled(ctx: Context, channel: String) =
+        ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    fun test(ctx: Context) = post(ctx, CH_REMIND, -1, ctx.getString(R.string.check_test), ctx.getString(R.string.check_body))
+
+    private fun post(context: Context, channel: String, id: Int, title: String, text: String, placeId: Int? = null): Boolean {
         val ctx = context.localized()
-        if (!canPost(ctx)) return
+        if (!canPost(ctx) || !enabled(ctx, channel)) return false
         createChannels(ctx)
         val intent = Intent(ctx, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -81,6 +85,7 @@ object Notifier {
             .setAutoCancel(true)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(id, n)
+        return true
     }
 
     fun dayLabel(context: Context, date: LocalDate, today: LocalDate = LocalDateTime.now(KYIV).toLocalDate()): String {
@@ -102,13 +107,25 @@ object Notifier {
         else s.places.joinToString(", ") { it.displayName(ctx) } + " · " + ctx.getString(R.string.group_lower, s.group)
     }
 
-    fun scheduleChanged(context: Context, s: Schedules.Followed, region: RegionData, changes: List<Change>, multi: Boolean) {
+    fun scheduleChanged(context: Context, s: Schedules.Followed, region: RegionData, changes: List<Change>, multi: Boolean, seen: Map<LocalDate, String>) {
         val ctx = context.localized()
         val days = region.days(s.group).associateBy { it.date }
         val lines = changes.map { c ->
             when (c) {
                 is Change.NewDay -> ctx.getString(R.string.notif_day_new, dayLabel(ctx, c.date), describe(ctx, days[c.date]))
-                is Change.DayChanged -> ctx.getString(R.string.notif_day_changed, dayLabel(ctx, c.date), describe(ctx, days[c.date]))
+                is Change.DayChanged -> {
+                    val day = days[c.date]
+                    val delta = day?.let { Diff.delta(seen[c.date], it) }
+                    if (delta == null) ctx.getString(R.string.notif_day_changed, dayLabel(ctx, c.date), describe(ctx, day))
+                    else buildList {
+                        delta.removed?.let { add(ctx.getString(R.string.removed_hours, it)) }
+                        delta.added?.let { add(ctx.getString(R.string.added_hours, it)) }
+                        if (delta.minutes != 0) add(ctx.getString(
+                            if (delta.minutes > 0) R.string.more_power else R.string.less_power,
+                            Widget.duration(ctx, kotlin.math.abs(delta.minutes) * 60_000L)
+                        ))
+                    }.joinToString("\n", prefix = dayLabel(ctx, c.date) + " · ")
+                }
             }
         }
         val first = s.places.minOf { it.id }
@@ -125,20 +142,20 @@ object Notifier {
         else post(ctx, CH_CHANGES, id, ctx.getString(R.string.notif_emergency_off), ctx.getString(R.string.notif_emergency_off_body, name))
     }
 
-    fun reminder(context: Context, s: Schedules.Followed, iv: Interval, minutes: Long, multi: Boolean) {
+    fun reminder(context: Context, s: Schedules.Followed, iv: Interval, minutes: Long, multi: Boolean): Boolean {
         val ctx = context.localized()
         val day = iv.start.toLocalDate()
         val first = s.places.minOf { it.id }
         val title = if (minutes <= 1) ctx.getString(R.string.remind_now) else ctx.getString(R.string.remind_title, minutes)
         val body = if (iv.open) ctx.getString(R.string.remind_body_open, label(ctx, s, multi), Logic.hm(iv.start, day))
             else ctx.getString(R.string.remind_body, label(ctx, s, multi), Logic.hm(iv.start, day), Logic.hm(iv.end, day))
-        post(ctx, CH_REMIND, ID_REMIND + first, title, body, first)
+        return post(ctx, CH_REMIND, ID_REMIND + first, title, body, first)
     }
 
     /** Posts a live (ongoing) notification; false when notifications are off. */
     fun live(context: Context, id: Int, builder: Notification.Builder): Boolean {
         val ctx = context.localized()
-        if (!canPost(ctx)) return false
+        if (!canPost(ctx) || !enabled(ctx, CH_LIVE)) return false
         createChannels(ctx)
         ctx.getSystemService(NotificationManager::class.java).notify(id, builder.build())
         return true

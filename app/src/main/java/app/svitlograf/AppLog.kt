@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -21,31 +19,23 @@ object AppLog {
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
     private val lock = Any()
     @Volatile private var installed = false
-    @Volatile private var appCtx: Context? = null
 
     fun install(context: Context) {
         val ctx = context.applicationContext
-        appCtx = ctx
         if (installed) return
         installed = true
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching {
-                val sw = StringWriter()
-                throwable.printStackTrace(PrintWriter(sw))
-                writeSync(ctx, "CRASH", thread.name, "${deviceHeader(ctx)}\n$sw")
+                val frames = generateSequence(throwable) { it.cause }.take(6).joinToString("\n") { error ->
+                    error.javaClass.name + "\n" + error.stackTrace.take(64).joinToString("\n") { "\tat $it" }
+                }
+                writeSync(ctx, "CRASH", "App", frames)
                 ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putBoolean(CRASH_FLAG, true).commit()
             }
             prev?.uncaughtException(thread, throwable)
         }
-        i("App", "Start ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.FLAVOR}/${BuildConfig.BUILD_TYPE}")
-    }
-
-    fun i(tag: String, msg: String) = write("I", tag, msg)
-    fun w(tag: String, msg: String) = write("W", tag, msg)
-    fun e(tag: String, msg: String, error: Throwable? = null) {
-        val extra = if (error != null) "\n${StringWriter().also { error.printStackTrace(PrintWriter(it)) }}" else ""
-        write("E", tag, msg + extra)
+        runCatching { writeSync(ctx, "I", "App", "Start ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.FLAVOR}/${BuildConfig.BUILD_TYPE}") }
     }
 
     fun hasCrash(context: Context): Boolean =
@@ -71,8 +61,12 @@ object AppLog {
             if (!file.exists()) "(log is empty)"
             else file.readText().let { if (it.length > SHARE_CHARS) "…\n" + it.takeLast(SHARE_CHARS) else it }
         }
-        return "${deviceHeader(context)}\n\n$tail"
+        return "${deviceHeader(context)}\n\n${safeLog(tail)}"
     }
+
+    // Also filter reports written by older builds.
+    private val safeLine = Regex("""(?:[\d :.\-]+\[(?:I/App] Start [\w./ -]+|CRASH/App])|[\w.$]+(?:Exception|Error)|\s*at [\w.$<>]+\([\w. :$-]+\))""")
+    internal fun safeLog(raw: String) = raw.lineSequence().filter { safeLine.matches(it) }.joinToString("\n").ifEmpty { "(log is empty)" }
 
     private fun deviceHeader(context: Context): String {
         val cfg = context.resources.configuration
@@ -81,11 +75,6 @@ object AppLog {
             append("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})\n")
             append("Window: ${cfg.screenWidthDp}x${cfg.screenHeightDp}dp, sw=${cfg.smallestScreenWidthDp}dp, font=${cfg.fontScale}, orient=${cfg.orientation}")
         }
-    }
-
-    private fun write(level: String, tag: String, msg: String) {
-        val ctx = appCtx ?: return
-        runCatching { writeSync(ctx, level, tag, msg) }
     }
 
     private fun writeSync(context: Context, level: String, tag: String, msg: String) {

@@ -48,6 +48,9 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val hop: Boolean = false, val blush: Boolean = true, val label: Int,
     ) {
         RADIANT(Body.LIT, 1f, Eyes.HAPPY, Mouth.GRIN, breath = 3.4f, amp = 1.2f, label = R.string.mascot_radiant),
+        CHEERFUL(Body.LIT, .95f, Eyes.OPEN, Mouth.GRIN, breath = 3.7f, label = R.string.mascot_cheerful),
+        THOUGHTFUL(Body.LIT, .78f, Eyes.OPEN, Mouth.SMALL, Brows.RAISED, breath = 4.6f, label = R.string.mascot_thoughtful),
+        HOPEFUL(Body.DIM, .48f, Eyes.OPEN, Mouth.SMILE, Brows.RAISED, breath = 3.2f, lookY = -1f, label = R.string.mascot_hopeful),
         CALM(Body.LIT, .8f, Eyes.OPEN, Mouth.SMILE, label = R.string.mascot_calm),
         ALERT(Body.LIT, .75f, Eyes.OPEN, Mouth.O, Brows.WORRY, breath = 2.6f, amp = 1.1f, look = true, label = R.string.mascot_alert),
         SAD(Body.DIM, .3f, Eyes.OPEN, Mouth.FROWN, Brows.SAD, breath = 5.2f, amp = .7f, lookY = 3f, label = R.string.mascot_sad),
@@ -155,6 +158,8 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     /** Idle animation speed (breathing, glow, hop, candle). 1 is normal; the debug panel changes it. */
     var speed = 1f
+    var countdownVisible = false
+    private val reactions = IdleReactions()
 
     var mood: Mood = Mood.CALM
         set(v) {
@@ -329,7 +334,8 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         // Autonomous blink & idle look-around
         var lid = 1f
         if (live) {
-            if (now >= blinkAt && blinkStart < 0) blinkStart = now
+            reactions.update(t, m, countdownVisible, manualLook || tapAt >= 0)
+            if (now >= blinkAt && blinkStart < 0 && reactions.active != MascotReaction.WINK) blinkStart = now
             if (blinkStart >= 0) {
                 val d = (now - blinkStart).toFloat()
                 if (d < 150f) {
@@ -398,6 +404,7 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
                     pose.bodyTilt += (if (isIskra) 3.2f else 5.5f) * exp(-4.5f * d) * sin(d * 14f)
                 }
             }
+            reactions.applyTo(pose, t)
             if (isIskra) iskraRig.stepSprings(pose, dt) else rig.stepSprings(pose, dt)
         } else {
             if (isIskra) iskraRig.resetSprings(pose) else rig.resetSprings(pose)
@@ -419,6 +426,8 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         pitch: Float = 0f,
         hopPhase: Float = 0f,
         lid: Float = 1f,
+        reaction: MascotReaction? = null,
+        phase: Float = .5f,
     ) {
         if (width <= 0 || height <= 0) return
         val s = 1f
@@ -436,6 +445,7 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         pose.bodyY -= hopHeight
         if (hopPhase > 0f) pose.squash += 0.06f * sin(hopPhase * PI.toFloat())
 
+        reaction?.applyTo(pose, phase)
         if (character == Character.ISKRA) {
             iskraRig.resetSprings(pose)
             if (yaw != 0f || hopPhase > 0f) {
@@ -681,6 +691,24 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
                 out.browY = -2.5f
                 out.rays = 0.85f
             }
+            Mood.CHEERFUL -> {
+                out.headRoll = -3f
+                out.mouthOpen = .56f; out.mouthSmile = .9f; out.mouthWidth = 1.06f
+                out.browY = -1.7f
+                out.blush = .92f
+            }
+            Mood.THOUGHTFUL -> {
+                out.headRoll = 5f; out.headPitch = .07f
+                out.browArchR = .85f; out.browTiltL = .16f
+                out.mouthSmile = .23f; out.mouthWidth = .72f
+            }
+            Mood.HOPEFUL -> {
+                out.headPitch = -.19f; out.headRoll = -4f
+                out.browY = -3f; out.browTiltL = .38f; out.browTiltR = .38f
+                out.eyeY = -.39f; out.eyeTear = .26f
+                out.mouthSmile = .83f; out.mouthWidth = .86f
+                out.blush = .95f
+            }
             Mood.CALM -> {
                 out.mouthSmile = 0.65f
             }
@@ -732,26 +760,27 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         )
         private val OPAQUE = HashMap<Int, RectF>()
 
-        /** Picks the mood from the schedule, first match wins. */
-        /** [power] is the actual state (a fresh SvitloBot fact wins); [deviation] says it differs from the schedule. */
         fun moodFor(configured: Boolean, power: Power, now: LocalDateTime, since: LocalDateTime?, next: LocalDateTime?, offTodayMin: Int,
                     deviation: Deviation = Deviation.NONE): Mood {
             if (!configured || power == Power.UNKNOWN) return Mood.CONFUSED
-            if (power == Power.ON && since != null && !since.isAfter(now) && !since.plusMinutes(10).isBefore(now)) return Mood.JOY
-            if (power == Power.OFF) return Mood.CANDLE
-            // Power back before the schedule promised: never sad about the outages it was meant to have.
-            if (deviation == Deviation.ON_UNPLANNED) return if (now.hour >= 23 || now.hour < 7) Mood.SLEEP else Mood.CALM
-            if (next != null && !next.isAfter(now.plusMinutes(30))) return Mood.ALERT
-            val night = now.hour >= 23 || now.hour < 7
-            if (night) {
+            val recent = since != null && kyivMillisBetween(since, now) in 0..600_000L
+            if (recent) return if (power == Power.ON) Mood.JOY else Mood.SAD
+
+            val remaining = next?.takeIf { deviation == Deviation.NONE }
+                ?.let { kyivMillisBetween(now, it) }?.takeIf { it > 0 }
+            if (power == Power.OFF) {
+                return if (remaining != null && remaining <= 30 * 60_000L) Mood.HOPEFUL else Mood.CANDLE
+            }
+            if (remaining != null && remaining < 30 * 60_000L) return Mood.ALERT
+            if (now.hour >= 23 || now.hour < 7) {
                 val morning = (if (now.hour >= 23) now.toLocalDate().plusDays(1) else now.toLocalDate()).atTime(7, 0)
-                if (next == null || !next.isBefore(morning)) return Mood.SLEEP
+                if (remaining == null || remaining >= kyivMillisBetween(now, morning)) return Mood.SLEEP
             }
             return when {
-                offTodayMin == 0 -> Mood.RADIANT
-                offTodayMin <= 360 -> Mood.CALM
-                offTodayMin <= 720 -> Mood.SAD
-                else -> Mood.CANDLE
+                remaining != null && remaining < 60 * 60_000L -> Mood.THOUGHTFUL
+                offTodayMin == 0 && deviation == Deviation.NONE -> Mood.RADIANT
+                remaining != null && remaining > 180 * 60_000L -> Mood.CHEERFUL
+                else -> Mood.CALM
             }
         }
     }

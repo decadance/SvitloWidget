@@ -59,7 +59,12 @@ data class Place(
 
 /** Groups configured places by schedule, keeping only those that want a given kind of alert. */
 object Schedules {
-    class Followed(val key: String, val region: String, val group: String, val places: List<Place>)
+    class Followed(val key: String, val region: String, val group: String, val places: List<Place>) {
+        fun matching(ctx: Context, expected: Power): Followed? {
+            val matching = places.filter { !Facts.of(ctx, it, expected, true).offSchedule }
+            return if (matching.isEmpty()) null else Followed(key, region, group, matching)
+        }
+    }
 
     fun followed(places: List<Place>, filter: (Place) -> Boolean = { true }): List<Followed> =
         places.filter { it.configured && filter(it) }

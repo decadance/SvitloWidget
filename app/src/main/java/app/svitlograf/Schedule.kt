@@ -800,6 +800,7 @@ class Snapshot(
     val today: DaySlots?,
     val tomorrow: DaySlots?,
     val emergency: Boolean,
+    val warning: ScheduleWarning? = null,
 ) {
     companion object {
         fun build(region: RegionData?, group: String?, now: LocalDateTime): Snapshot {
@@ -838,6 +839,16 @@ sealed class Change {
 }
 
 object Diff {
+    data class Delta(val added: String?, val removed: String?, val minutes: Int)
+
+    fun delta(previous: String?, day: DaySlots): Delta? {
+        if (previous == null || previous.length != SLOTS || previous.any { it != '0' && it != '1' }) return null
+        val added = BooleanArray(SLOTS) { day.off[it] && previous[it] == '0' }
+        val removed = BooleanArray(SLOTS) { !day.off[it] && previous[it] == '1' }
+        val minutes = (removed.count { it } - added.count { it }) * 30
+        return Delta(Logic.formatDay(DaySlots(day.date, added)), Logic.formatDay(DaySlots(day.date, removed)), minutes)
+    }
+
     /**
      * Compares against signatures already announced (not the previous fetch),
      * so a day that briefly vanishes from the feed and returns unchanged doesn't notify twice.

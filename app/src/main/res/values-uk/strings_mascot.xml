@@ -2,12 +2,15 @@
 <resources>
     <string name="mascot_desc">Ліхтарик: %1$s</string>
     <string name="mascot_radiant">сяє</string>
-    <string name="mascot_calm">спокійний</string>
+    <string name="mascot_cheerful">усміхається</string>
+    <string name="mascot_thoughtful">замислюється</string>
+    <string name="mascot_hopeful">чекає на світло</string>
+    <string name="mascot_calm">відпочиває</string>
     <string name="mascot_alert">насторожі</string>
     <string name="mascot_sad">сумує</string>
     <string name="mascot_candle">тримає свічку</string>
     <string name="mascot_joy">радіє</string>
-    <string name="mascot_confused">розгублений</string>
+    <string name="mascot_confused">дивується</string>
     <string name="mascot_sleep">спить</string>
     <string name="mascot_show">Показувати маскота</string>
     <string name="mascot_lantern">Ліхтарик</string>

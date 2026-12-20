@@ -877,7 +877,7 @@
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
 
-                        <TextView style="@style/SectionTitle" android:text="@string/v2_section_permissions" />
+                        <TextView style="@style/SectionTitle" android:text="@string/check_title" />
 
                         <com.google.android.material.card.MaterialCardView
                             style="@style/Seg"
@@ -898,6 +898,14 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="8dp"
                                     android:text="@string/allow_notifications" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/set_test"
+                                    style="@style/Widget.Material3Expressive.Button.TonalButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:text="@string/check_send" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/set_exact"

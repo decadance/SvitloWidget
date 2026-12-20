@@ -33,9 +33,6 @@ class StoreScreensTest {
     @Test @Config(qualifiers = "en-w1280dp-h720dp-land-notnight-xhdpi") fun entablet10() = capture("en", "tablet10")
     @Test @Config(qualifiers = "en-w960dp-h540dp-land-night-xhdpi") fun entv() = capture("en", "tv")
 
-    @Test @Config(qualifiers = "uk-w432dp-h768dp-night-xxhdpi") fun ukDial() = capture("uk", "phoneDark")
-    @Test @Config(qualifiers = "en-w432dp-h768dp-night-xxhdpi") fun enDial() = capture("en", "phoneDark")
-
     private fun capture(lang: String, device: String) {
         val ctx = RuntimeEnvironment.getApplication()
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
@@ -67,7 +64,7 @@ class StoreScreensTest {
         File(ctx.filesDir, "feed.json").writeText(sample.put("date_today", day.toString())
             .put("date_tomorrow", day.plusDays(1).toString()).toString())
         ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putBoolean(OnboardingActivity.DONE, true).commit()
-        val folder = device.removeSuffix("Dark")
+        val folder = device
         val out = File("build/play-shots/$folder/$lang").apply { mkdirs() }
         fun save(view: View, name: String) {
             val dm = ctx.resources.displayMetrics
@@ -80,10 +77,32 @@ class StoreScreensTest {
                 view.layout(0, 0, w, h)
                 view.viewTreeObserver.dispatchOnGlobalLayout()
             }
-            if (name == "07_day") view.findViewById<View>(R.id.page_now).scrollTo(0, (495 * dm.density).toInt())
-            if (name == "02_schedule" && device == "phone") view.findViewById<View>(R.id.sch_scroll).scrollBy(0, (-125 * dm.density).toInt())
+            if (name == "03_schedule" && device == "phone") view.findViewById<View>(R.id.sch_scroll).scrollBy(0, (-125 * dm.density).toInt())
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bmp))
+            val canvas = Canvas(bmp)
+            if (device == "phone") {
+                val captions = if (lang == "uk") listOf("Коли повернеться світло?", "Графік завжди під рукою",
+                    "Плануйте свій день", "Дім, робота та рідні", "Відлік до відключення", "СвітлоБот і графік", "Аварії за адресою")
+                else listOf("When will power return?", "Widgets at a glance", "Plan your day", "Home, work and family",
+                    "Live outage countdown", "SvitloBot vs. schedule", "Outages at your address")
+                canvas.drawColor(0xffe2e6ff.toInt())
+                val title = captions[name.take(2).toInt() - 1]
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xff192558.toInt()
+                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, 700, false)
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    textSize = 29 * dm.density
+                    textSize *= minOf(1f, w * .92f / measureText(title))
+                }
+                canvas.drawText(title, w * .5f, h * .073f, paint)
+                canvas.translate(w * .06f, h * .108f)
+                canvas.scale(.88f, .88f)
+                val radius = dm.density * 28
+                canvas.clipPath(android.graphics.Path().apply {
+                    addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, android.graphics.Path.Direction.CW)
+                })
+            }
+            view.draw(canvas)
             File(out, "$name.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 98, it) }
             bmp.recycle()
         }
@@ -94,22 +113,55 @@ class StoreScreensTest {
             return
         }
         if (device == "phone") {
-            val intent = android.content.Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_WIDGETS)
-            val looks = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
-            save(looks.get().window.decorView, "05_widgets")
-            looks.pause().stop().destroy()
-            val tour = Robolectric.buildActivity(OnboardingActivity::class.java).setup(Bundle().apply { putInt("page", 4) })
-            save(tour.get().window.decorView, "06_tour")
-            tour.pause().stop().destroy()
+            val first = prefs.places.first()
+            val dm = ctx.resources.displayMetrics
+            val box = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(0xfff8f8ff.toInt())
+            }
+            fun widget(kind: V2Widgets.Kind, height: Int, at: LocalDateTime = now) {
+                val rv = V2Widgets.build(ctx, kind, first, 384, height, at, prefs, Store.load(ctx), 0)
+                box.addView(rv.apply(ctx, box), android.widget.LinearLayout.LayoutParams(
+                    (384 * dm.density).toInt(), (height * dm.density).toInt()).apply { bottomMargin = (14 * dm.density).toInt() })
+            }
+            widget(V2Widgets.Kind.STATUS, 180)
+            widget(V2Widgets.Kind.NEXT, 200)
+            widget(V2Widgets.Kind.PLACES, 260)
+            save(box, "02_widgets")
+            box.removeAllViews()
+            val iv = Logic.intervals(Store.load(ctx)!!.region(first.region)!!.days(first.group!!))
+                .first { it.start.isAfter(now) }
+            val at = iv.start.minusMinutes(12)
+            val notif = Live.build(ctx, Schedules.followed(listOf(first)).first(), Live.Phase.Before(iv), at, 15, true)
+                .setWhen(System.currentTimeMillis() + 12 * 60_000L)
+            val card = notif.createBigContentView() ?: notif.createContentView()
+            box.addView(card.apply(ctx, box), (390 * dm.density).toInt(), -2)
+            widget(V2Widgets.Kind.DAY, 360, at)
+            save(box, "05_live")
         }
-        for ((id, name) in listOf(R.id.nav_now to "01_now", R.id.nav_schedule to "02_schedule",
-            R.id.nav_places to "03_places", R.id.nav_settings to "04_settings")) {
+        val screens = if (device == "phone") listOf(R.id.nav_now to "01_now", R.id.nav_schedule to "03_schedule",
+            R.id.nav_places to "04_places", R.id.nav_now to "06_fact", R.id.nav_now to "07_dtek")
+        else listOf(R.id.nav_now to "01_now", R.id.nav_schedule to "02_schedule", R.id.nav_places to "03_places", R.id.nav_settings to "04_settings")
+        for ((id, name) in screens) {
+            if (name == "06_fact") {
+                val first = prefs.places.first()
+                prefs.updatePlace(first.copy(channel = "sample"))
+                val state = Svitlobot.State("sample", "Sample", System.currentTimeMillis(), false,
+                    now.minusMinutes(17), first.region, first.group, emptyList(), null)
+                ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putString("sb_sample", state.toJson()).commit()
+            }
+            if (name == "07_dtek") {
+                val first = prefs.places.first()
+                val address = Dtek.Address("oem", "Example", "Example", "1", consented = true)
+                prefs.updatePlace(first.copy(channel = null, address = address))
+                Dtek.save(ctx, first.id, Dtek.House("Аварія", now.minusMinutes(29), now.plusMinutes(75), emptyList()), null)
+            }
             val controller = Robolectric.buildActivity(HomeActivity::class.java).setup(Bundle().apply { putInt("page", id) })
             val home = controller.get()
             home.findViewById<View>(R.id.set_mascot_debug).visibility = View.GONE
-            save(home.window.decorView, if (device == "phoneDark") "07_day" else name)
+            save(home.window.decorView, name)
             controller.pause().stop().destroy()
-            if (device == "phoneDark") break
         }
     }
 }

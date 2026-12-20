@@ -92,14 +92,19 @@ object Alarms {
         val live = if (prefs.liveIds.isNotEmpty()) listOf(now.plusMinutes(5)) else emptyList()
         val debug = (if (BuildConfig.DEBUG) prefs.debugOutage else null)
             ?.let { listOf(it.start, it.end) }.orEmpty().map { it.plusSeconds(1) }.filter { it.isAfter(now) }
-        at(ctx, (switches + live + debug + midnight).min(), pi(ctx, 1, ACTION_TICK))
+        // WorkManager may not run offline. Expire the displayed schedule even without a sync.
+        val expiry = places.filter { it.configured }.mapNotNull {
+            val at = prefs.fetchedAt(it.region, it.group) + STALE_MS + 1_000
+            if (at > System.currentTimeMillis()) java.time.Instant.ofEpochMilli(at).atZone(KYIV).toLocalDateTime() else null
+        }
+        at(ctx, (switches + expiry + live + debug + midnight).min(), pi(ctx, 1, ACTION_TICK))
 
         // One reminder alarm per followed schedule, keyed by the smallest place id that follows it.
         val active = mutableSetOf<Int>()
         for (s in Schedules.followed(places) { it.notifyBefore }) {
             val code = REMIND_BASE + s.places.minOf { it.id }
             val region = feed?.region(s.region) ?: continue
-            if (region.emergency) continue
+            if (prefs.warning(region, s.group) != null) continue
             val next = Logic.intervals(region.days(s.group)).firstOrNull { it.start.isAfter(now) } ?: continue
             val startMs = next.start.atZone(KYIV).toInstant().toEpochMilli()
             if (prefs.lastReminded(s.key) == startMs) continue
@@ -111,6 +116,9 @@ object Alarms {
         prefs.reminderCodes = active
     }
 
+    internal fun reminderMinutes(remaining: Long, lead: Int): Long? =
+        if (remaining in 1..lead * 60_000L) (remaining + 59_999) / 60_000 else null
+
     fun onRemind(ctx: Context, intent: Intent) {
         val prefs = Prefs(ctx)
         val key = intent.getStringExtra(EXTRA_KEY) ?: return
@@ -119,11 +127,15 @@ object Alarms {
         val s = Schedules.followed(places) { it.notifyBefore }.firstOrNull { it.key == key } ?: return
         if (prefs.lastReminded(key) == startMs) return
         // Only remind if the outage is still in the current schedule.
-        val iv = Store.load(ctx)?.region(s.region)?.let { r -> Logic.intervals(r.days(s.group)) }
-            ?.firstOrNull { it.start.atZone(KYIV).toInstant().toEpochMilli() == startMs } ?: return
-        val mins = (kyivMillisBetween(LocalDateTime.now(KYIV), iv.start) / 60_000).coerceAtLeast(0) + 1
-        Notifier.reminder(ctx, s, iv, mins.coerceAtMost(prefs.minutesBefore.toLong()), places.size > 1)
+        val region = Store.load(ctx)?.region(s.region) ?: return
+        if (prefs.warning(region, s.group) != null) return
+        val iv = Logic.intervals(region.days(s.group))
+            .firstOrNull { it.start.atZone(KYIV).toInstant().toEpochMilli() == startMs } ?: return
+        val mins = reminderMinutes(startMs - System.currentTimeMillis(), prefs.minutesBefore) ?: return
+        // Consume suppressed reminders too: reschedule() would otherwise retry every two seconds.
         prefs.setLastReminded(key, startMs)
+        val eligible = s.matching(ctx, Power.ON) ?: return
+        Notifier.reminder(ctx, eligible, iv, mins, places.size > 1)
     }
 }
 

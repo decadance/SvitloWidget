@@ -69,7 +69,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             card.findViewById<TextView>(R.id.option_sub).text =
                 if (region != null && p.group != null) "${region.name(lang())} · ${getString(R.string.group_lower, p.group)}"
                 else getString(R.string.place_not_set)
-            val power = Snapshot.build(region, p.group, now).power
+            val power = prefs.displaySnapshot(region, p.group, now).power
             card.findViewById<ImageView>(R.id.option_badge).setImageResource(
                 when {
                     !p.configured -> R.drawable.badge_unknown

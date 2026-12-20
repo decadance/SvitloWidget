@@ -113,12 +113,13 @@ object V2Widgets {
         val region = feed?.region(place?.region)
         val configured = region != null && place?.group != null
         val days = if (configured) region!!.days(place!!.group!!) else emptyList()
-        val snap = Snapshot.build(region, place?.group, now)
+        val snap = Prefs(ctx).displaySnapshot(region, place?.group, now)
+        val warning = snap.warning
         val scheduled = if (configured) snap.power else Power.UNKNOWN
         /** A fresh SvitloBot fact wins over the schedule; then there is no schedule countdown. */
         val actual = Facts.of(ctx, place, scheduled, configured)
         val state = actual.power
-        val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
+        val next = snap.nextChange.takeIf { configured && warning == null && snap.power != Power.UNKNOWN && !actual.offSchedule }
         val note = Facts.note(ctx, actual, snap.nextChange.takeIf { configured }, now)
         fun <T> pick(on: T, off: T, unknown: T) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
     }
@@ -147,7 +148,7 @@ object V2Widgets {
     private fun nextLabel(ctx: Context, s: S, short: Boolean): String {
         if (s.actual.offSchedule) return if (short) Facts.short(ctx, s.actual) else s.note.orEmpty()
         val next = s.next ?: return ctx.getString(when {
-            !s.configured -> R.string.setup_hint
+            !s.configured -> R.string.setup_short
             s.state == Power.UNKNOWN -> R.string.not_published
             s.snap.tomorrow == null -> if (short) R.string.v2_until_eod_short else R.string.until_eod
             else -> R.string.no_change
@@ -162,6 +163,7 @@ object V2Widgets {
     }
 
     private fun statusText(ctx: Context, s: S) = ctx.getString(when {
+        s.warning != null && s.state == Power.UNKNOWN -> R.string.unknown_state
         !s.configured -> R.string.power_setup
         s.state == Power.ON -> R.string.power_on
         s.state == Power.OFF -> R.string.power_off
@@ -169,7 +171,7 @@ object V2Widgets {
     })
 
     /** Why a row has no countdown, short enough for the right edge of a row. */
-    private fun shortState(ctx: Context, s: S) = if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
+    private fun shortState(ctx: Context, s: S) = s.warning?.let { ctx.getString(it.short) } ?: if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
         !s.configured -> R.string.v2_not_set_short
         s.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
         s.snap.tomorrow == null -> R.string.v2_until_eod_short
@@ -193,13 +195,14 @@ object V2Widgets {
         color(v, ctx, R.id.fact, "setTextColor", fg)
         v.setTextViewText(R.id.status, statusText(ctx, s))
         // Off schedule: the stretch is the fact's, not the schedule's.
-        val start = if (!s.configured) null else if (s.actual.offSchedule) s.actual.since
+        val start = if (!s.configured || s.warning != null) null else if (s.actual.offSchedule) s.actual.since
             else V2.stretchStart(V2.withYesterday(ctx, s.region?.id, place?.group, s.days, now), now)
         val multi = prefs.places.size > 1
         val name = place?.displayName(ctx).takeIf { multi }
         val since = start?.let { ctx.getString(R.string.v2_since, formatHm(it.hour, it.minute), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
         v.setTextViewText(R.id.sub, listOfNotNull(name, since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
         v.setTextViewText(R.id.next, when {
+            s.warning != null -> if (w >= 360 && !s.warning.emergency) ctx.getString(R.string.tv_updated_stale, kyivStamp(s.warning.updated)) else ctx.getString(s.warning.short)
             s.actual.offSchedule -> Facts.note(ctx, s.actual, s.snap.nextChange, now, Facts.formFor(w - 32))
             // The status already says "Немає графіка"; the long wording doesn't fit a narrow card.
             s.configured && s.state == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
@@ -214,7 +217,7 @@ object V2Widgets {
         val roomy = ctx.resources.configuration.fontScale <= 1.15f || w >= 340
         // The chip shares the status line: only on wide cards.
         if (sb == null || h < 150 || !roomy || w < 260) v.setViewVisibility(R.id.fact, View.GONE) else {
-            val fresh = sb.on != null && System.currentTimeMillis() - sb.checkedAt < Svitlobot.FRESH_MS
+            val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
             v.setTextViewText(R.id.fact, if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
                 !fresh -> R.string.v2_fact_unknown
                 sb.on == true -> R.string.v2_fact_on
@@ -288,7 +291,7 @@ object V2Widgets {
         bindLayer(R.id.d_track, l[0]); bindLayer(R.id.d_on, l[1]); bindLayer(R.id.d_off, l[2]); bindLayer(R.id.d_hand, l[3]); bindLayer(R.id.d_text, l[4])
         countdown(v, R.id.countdown, now, s.next)
         // Inside the dial: one line that shrinks to fit (no-break spaces keep "не за графіком" whole).
-        val until = (if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)).replace(' ', '\u00A0')
+        val until = (if (s.warning != null) ctx.getString(s.warning.short) else if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)).replace(' ', '\u00A0')
         v.setTextViewText(R.id.until, until)
         // Shrink the line to the space inside the ring (autosize needs a fixed height, which this layout doesn't have).
         val room = minDim - 12 - 2 * (minDim * 0.2f)
@@ -305,7 +308,8 @@ object V2Widgets {
         v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, sp)
         // Even the smallest size doesn't fit a tiny dial: the icon's colour carries the state alone.
         paint.textSize = sp * scaledDensity
-        v.setViewVisibility(R.id.until, if (paint.measureText(until) / density <= room) View.VISIBLE else View.GONE)
+        if (s.warning != null && paint.measureText(until) / density > room) v.setTextViewText(R.id.until, "⚠")
+        v.setViewVisibility(R.id.until, if (s.warning != null || paint.measureText(until) / density <= room) View.VISIBLE else View.GONE)
         v.setImageViewResource(R.id.icon, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
         v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
         return v
@@ -374,7 +378,7 @@ object V2Widgets {
         val s = S(ctx, place, feed, now)
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_next)
         val title = ctx.getString(R.string.v2_upcoming)
-        v.setTextViewText(R.id.title, if (prefs.places.size > 1 && place != null) "${place.displayName(ctx)} · $title" else title)
+        v.setTextViewText(R.id.title, if (s.warning != null) ctx.getString(s.warning.short) + " · " + title else if (prefs.places.size > 1 && place != null) "${place.displayName(ctx)} · $title" else title)
         v.removeAllViews(R.id.rows)
         val max = ((h - 48) / 60).coerceIn(1, 4)
         val offRow = s.actual.deviation == Deviation.OFF_UNPLANNED
@@ -392,7 +396,7 @@ object V2Widgets {
             val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
             // No schedule for today is not "no more outages today".
             row.setTextViewText(R.id.time, ctx.getString(when {
-                !s.configured -> R.string.setup_hint
+                !s.configured -> R.string.setup_short
                 s.snap.today == null -> if (w < 300) R.string.v2_no_schedule_short else R.string.not_published
                 // Narrow: the long wording takes two lines and is cut at the bottom of a 210 dp card.
                 w < 300 -> R.string.v2_no_more_short
@@ -408,7 +412,7 @@ object V2Widgets {
             val row = RemoteViews(ctx.packageName, R.layout.widget_v2_next_row)
             // An outage into a day with no schedule yet has no known end (1.7.4).
             row.setTextViewText(R.id.time, if (iv.open) ctx.getString(R.string.span_open, Logic.hm(iv.start, dday)) else "${Logic.hm(iv.start, dday)} – ${Logic.hm(iv.end, dday)}")
-            val sub = if (!iv.start.isAfter(now) && s.actual.deviation == Deviation.ON_UNPLANNED) ctx.getString(R.string.dev_short) else ctx.getString(when {
+            val sub = if (s.warning != null) ctx.getString(s.warning.short) else if (!iv.start.isAfter(now) && s.actual.deviation == Deviation.ON_UNPLANNED) ctx.getString(R.string.dev_short) else ctx.getString(when {
                 !iv.start.isAfter(now) -> R.string.now_label
                 overnight && dday == today -> R.string.v2_overnight
                 dday == today -> R.string.today
