@@ -21,6 +21,7 @@ android {
         applicationId = "app.svitlograf"
         minSdk = 26
         targetSdk = 37
+        buildConfigField("boolean", "PUBLIC_PLAY", project.hasProperty("publicPlay").toString())
         versionCode = 24
         versionName = "2.2.1"
         manifestPlaceholders["appLabel"] = "@string/app_name"
@@ -82,6 +83,7 @@ android {
             if (project.hasProperty("proto")) {
                 applicationIdSuffix = ".proto"
                 versionNameSuffix = "-proto"
+                manifestPlaceholders["appLabel"] = "Світлограф Test"
             }
             // `-Pv2`: the 2.0 test build, next to the real app, with its own name and navy icon.
             if (project.hasProperty("v2")) {
@@ -121,6 +123,7 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "1536m"
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     systemProperty("robolectric.dependency.repo.id", "gcs-central")
 }

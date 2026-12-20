@@ -18,6 +18,7 @@ fun Context.locale(): Locale = resources.configuration.locales[0]
 fun Context.lang(): String = if (locale().language == "uk") "uk" else "en"
 
 object Notifier {
+    const val CH_FACT = "power_state"
     const val CH_CHANGES = "changes"
     const val CH_REMIND = "reminders"
     /**
@@ -34,6 +35,7 @@ object Notifier {
     fun createChannels(context: Context) {
         val ctx = context.localized()
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_FACT, ctx.getString(R.string.fact_channel), NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(
             NotificationChannel(CH_CHANGES, ctx.getString(R.string.ch_changes), NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = ctx.getString(R.string.ch_changes_desc) }
@@ -65,8 +67,16 @@ object Notifier {
 
     fun test(ctx: Context) = post(ctx, CH_REMIND, -1, ctx.getString(R.string.check_test), ctx.getString(R.string.check_body))
 
-    private fun post(context: Context, channel: String, id: Int, title: String, text: String, placeId: Int? = null): Boolean {
+    private fun post(context: Context, channel: String, id: Int, title: String, text: String, placeId: Int? = null, emergency: Boolean = false): Boolean {
         val ctx = context.localized()
+        val kind = when {
+            channel == CH_FACT -> Quiet.FACT
+            channel == CH_REMIND -> Quiet.REMIND
+            emergency -> Quiet.EMERGENCY
+            channel == CH_CHANGES -> Quiet.CHANGES
+            else -> null
+        }
+        if (id != -1 && kind != null && Quiet.read(ctx).blocks(kind)) return false
         if (!canPost(ctx) || !enabled(ctx, channel)) return false
         createChannels(ctx)
         val intent = Intent(ctx, MainActivity::class.java)
@@ -107,6 +117,19 @@ object Notifier {
         else s.places.joinToString(", ") { it.displayName(ctx) } + " · " + ctx.getString(R.string.group_lower, s.group)
     }
 
+    fun powerChanged(context: Context, place: Place, state: Svitlobot.State, previous: Svitlobot.State) {
+        val ctx = context.localized()
+        val on = state.on ?: return
+        val at = state.since ?: return
+        val title = ctx.getString(if (on) R.string.fact_returned else R.string.fact_lost, place.displayName(ctx))
+        val body = buildList {
+            add(ctx.getString(R.string.channel_status, at.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))))
+            if (on && previous.since != null) add(ctx.getString(R.string.fact_duration,
+                Widget.duration(ctx, kyivMillisBetween(previous.since, at))))
+        }.joinToString(" · ")
+        post(ctx, CH_FACT, 7000 + place.id, title, body, place.id)
+    }
+
     fun scheduleChanged(context: Context, s: Schedules.Followed, region: RegionData, changes: List<Change>, multi: Boolean, seen: Map<LocalDate, String>) {
         val ctx = context.localized()
         val days = region.days(s.group).associateBy { it.date }
@@ -138,8 +161,8 @@ object Notifier {
         val ctx = context.localized()
         val name = region.name(ctx.lang())
         val id = ID_EMERGENCY + Math.floorMod(region.id.hashCode(), 99)
-        if (on) post(ctx, CH_CHANGES, id, ctx.getString(R.string.notif_emergency_on), ctx.getString(R.string.notif_emergency_on_body, name))
-        else post(ctx, CH_CHANGES, id, ctx.getString(R.string.notif_emergency_off), ctx.getString(R.string.notif_emergency_off_body, name))
+        if (on) post(ctx, CH_CHANGES, id, ctx.getString(R.string.notif_emergency_on), ctx.getString(R.string.notif_emergency_on_body, name), emergency = true)
+        else post(ctx, CH_CHANGES, id, ctx.getString(R.string.notif_emergency_off), ctx.getString(R.string.notif_emergency_off_body, name), emergency = true)
     }
 
     fun reminder(context: Context, s: Schedules.Followed, iv: Interval, minutes: Long, multi: Boolean): Boolean {
@@ -155,7 +178,7 @@ object Notifier {
     /** Posts a live (ongoing) notification; false when notifications are off. */
     fun live(context: Context, id: Int, builder: Notification.Builder): Boolean {
         val ctx = context.localized()
-        if (!canPost(ctx) || !enabled(ctx, CH_LIVE)) return false
+        if (Quiet.read(ctx).blocks(Quiet.REMIND) || !canPost(ctx) || !enabled(ctx, CH_LIVE)) return false
         createChannels(ctx)
         ctx.getSystemService(NotificationManager::class.java).notify(id, builder.build())
         return true

@@ -462,8 +462,6 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.hero_text).updateLayoutParams<ViewGroup.MarginLayoutParams> {
             marginStart = if (showMascot) 0 else (16 * resources.displayMetrics.density).toInt()
         }
-        // Ліхтарик needs a taller top row to stand in; without him the row hugs the badge.
-        findViewById<View>(R.id.hero_row).minimumHeight = if (showMascot) (108 * resources.displayMetrics.density).toInt() else 0
         val status = findViewById<TextView>(R.id.hero_status)
         val since = findViewById<TextView>(R.id.hero_since)
         val next = findViewById<TextView>(R.id.hero_next)
@@ -526,6 +524,7 @@ class HomeActivity : AppCompatActivity() {
             })
             count.visibility = View.GONE; wave.visibility = View.GONE
         }
+        if (showMascot && wave.visibility == View.GONE) wave.visibility = View.INVISIBLE
         if (sb == null) fact.visibility = View.GONE else {
             fact.text = if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
                 else if (d.actual.offSchedule) Facts.short(this, d.actual)
@@ -673,6 +672,15 @@ class HomeActivity : AppCompatActivity() {
         val day = if (schedTomorrow) d.snap.tomorrow else d.snap.today
         val chips = findViewById<ChipGroup>(R.id.sch_chips)
         chips.removeAllViews()
+        findViewById<View>(R.id.sch_find).apply {
+            isEnabled = day != null && d.warning == null
+            setOnClickListener {
+                if (day == null || d.warning != null) return@setOnClickListener
+                val days = if (schedTomorrow) listOf(day) else listOfNotNull(day, d.snap.tomorrow)
+                PowerWindow.show(this@HomeActivity, days, LocalDateTime.now(KYIV),
+                    Facts.note(this@HomeActivity, d.actual, d.snap.nextChange, d.now))
+            }
+        }
         val view = findViewById<DayScheduleView>(R.id.sch_view)
         val empty = findViewById<TextView>(R.id.sch_empty)
         if (day == null) {
@@ -949,6 +957,9 @@ class HomeActivity : AppCompatActivity() {
             renderSettings()
         }
         findViewById<View>(R.id.set_notif).setOnClickListener { notificationSettings(blockedChannels().firstOrNull()) }
+        findViewById<View>(R.id.set_quiet).setOnClickListener {
+            Quiet.edit(this) { Live.refresh(this); Alarms.reschedule(this); render() }
+        }
         findViewById<View>(R.id.set_test).setOnClickListener {
             if (!Notifier.test(this)) notificationSettings(Notifier.CH_REMIND)
         }
@@ -976,6 +987,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun blockedChannels() = listOfNotNull(
+        Notifier.CH_FACT.takeIf { prefs.places.any { it.channel != null && (it.notifyOff || it.notifyOn) } },
         Notifier.CH_REMIND, Notifier.CH_CHANGES, Notifier.CH_LIVE.takeIf { prefs.liveUpdates }
     ).filterNot { Notifier.enabled(this, it) }
 
@@ -993,6 +1005,7 @@ class HomeActivity : AppCompatActivity() {
         findViewById<MaterialSwitch>(R.id.set_live).isChecked = prefs.liveUpdates
         findViewById<MaterialSwitch>(R.id.set_mascot).isChecked = sp.getBoolean(MASCOT_ON, true)
         val allowed = Notifier.canPost(this)
+        findViewById<MaterialButton>(R.id.set_quiet).text = Quiet.read(this).label(this)
         val blocked = blockedChannels()
         val exact = Alarms.canExact(this)
         val restricted = backgroundRestricted()
@@ -1020,6 +1033,35 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    internal fun talkToMascot(wardrobe: () -> Unit) {
+        Snackbar.make(findViewById(R.id.pages), mascotLine(), Snackbar.LENGTH_LONG).apply {
+            if (!isRail) setAnchorView(findViewById<View>(R.id.nav))
+            setTextMaxLines(4)
+            setAction(R.string.wear_title) { wardrobe() }
+        }.show()
+    }
+
+    internal fun mascotLine(): String {
+        val now = LocalDateTime.now(KYIV)
+        val d = Data(this, place, Store.load(this)?.region(place.region), now)
+        if (!d.configured) return getString(R.string.talk_setup)
+        d.warning?.let { return it.detail(this) }
+        Facts.note(this, d.actual, d.snap.nextChange, now)?.let { return it }
+        if (d.snap.today == null) return getString(R.string.talk_wait)
+        val left = d.change?.let { kyivMillisBetween(now, it) }
+        if (left == null) return getString(when {
+            d.snap.tomorrow == null -> R.string.talk_tomorrow
+            d.state == Power.ON -> R.string.talk_clear
+            else -> R.string.no_change
+        })
+        if (left < 60_000) return getString(if (d.state == Power.ON) R.string.talk_charge else R.string.talk_soon)
+        val duration = Widget.duration(this, left)
+        val lines = mutableListOf(getString(if (d.state == Power.ON) R.string.talk_on else R.string.talk_off, duration))
+        if (d.state == Power.ON && left <= 30 * 60_000) lines.add(getString(R.string.talk_charge))
+        if (d.snap.tomorrow == null && now.hour >= 17) lines.add(getString(R.string.talk_tomorrow))
+        return lines.random()
+    }
+
     private fun share() {
         val d = Data(this, place, Store.load(this)?.region(place.region), LocalDateTime.now(KYIV))
         if (!d.configured) return
@@ -1030,6 +1072,17 @@ class HomeActivity : AppCompatActivity() {
             d.snap.tomorrow?.let { append(getString(R.string.intervals_tomorrow, Notifier.describe(this@HomeActivity, it))).append('\n') }
             append(getString(R.string.app_name))
         }
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+        val days = listOfNotNull(d.snap.today, d.snap.tomorrow)
+        val choices = mutableListOf(getString(R.string.share_text))
+        if (days.isNotEmpty()) choices.add(getString(R.string.share_image))
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.v2_share).setItems(choices.toTypedArray()) { _, index ->
+                if (index == 0) {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                    startActivity(Intent.createChooser(send, null))
+                } else {
+                    ScheduleCard.share(this, where(d), days, d.warning?.detail(this), mascot?.shareArt())
+                }
+            }.show()
     }
 }

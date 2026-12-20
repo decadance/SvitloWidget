@@ -116,89 +116,7 @@
                         android:orientation="vertical"
                         android:padding="20dp">
 
-                        <LinearLayout
-                            android:id="@+id/hero_row"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <app.svitlograf.CookieView
-                                android:id="@+id/hero_badge"
-                                android:layout_width="72dp"
-                                android:layout_height="72dp"
-                                android:visibility="gone" />
-
-                            <LinearLayout
-                                android:id="@+id/hero_text"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="16dp"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:id="@+id/hero_status"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="google-sans"
-                                    android:textFontWeight="700"
-                                    android:textSize="28sp" />
-
-                                <TextView
-                                    android:id="@+id/hero_since"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:textSize="14sp" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:baselineAligned="false"
-                            android:gravity="bottom"
-                            android:orientation="horizontal">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:id="@+id/hero_next"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:textFontWeight="500"
-                                    android:textSize="14sp" />
-
-                                <TextView
-                                    android:id="@+id/hero_countdown"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:fontFamily="google-sans"
-                                    android:fontFeatureSettings="tnum"
-                                    android:includeFontPadding="false"
-                                    android:letterSpacing="-0.03"
-                                    android:textFontWeight="800"
-                                    android:textSize="72sp" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/hero_fact"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="10dp"
-                                android:paddingStart="12dp"
-                                android:paddingTop="6dp"
-                                android:paddingEnd="12dp"
-                                android:paddingBottom="6dp"
-                                android:textFontWeight="600"
-                                android:textSize="13sp" />
-                        </LinearLayout>
+                        <include layout="@layout/hero_columns" />
 
                         <app.svitlograf.WavyBar
                             android:id="@+id/hero_wave"
@@ -224,7 +142,6 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Play build: the mascot (Mascots.kt) is added here, before hero_debug. -->
 
                     <!-- Debug builds: marks the card while the Ліхтарик debug panel overrides it. -->
                     <TextView
@@ -508,16 +425,36 @@
                     android:textAppearance="?attr/textAppearanceLabelLarge"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:fontFamily="google-sans"
-                    android:paddingStart="4dp"
-                    android:text="@string/nav_schedule"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textFontWeight="800"
-                    android:textSize="40sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:layout_marginBottom="12dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:maxLines="1"
+                        android:autoSizeTextType="uniform"
+                        android:autoSizeMinTextSize="18sp"
+                        android:autoSizeMaxTextSize="40sp"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="google-sans"
+                        android:paddingStart="4dp"
+                        android:text="@string/nav_schedule"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textFontWeight="800"
+                        android:textSize="40sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/sch_find"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxWidth="168dp"
+                        android:text="@string/window_find"
+                        app:icon="@drawable/ic_v2_timer" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/sch_days"
@@ -830,6 +767,10 @@
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/set_quiet" style="@style/Widget.Material3Expressive.Button.TonalButton"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content"
+                            android:text="@string/quiet_title" />
                         <TextView android:id="@+id/set_perm_text" style="@style/RowSub" android:layout_width="wrap_content" android:layout_height="wrap_content" />
 
                         <com.google.android.material.button.MaterialButton

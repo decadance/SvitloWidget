@@ -16,6 +16,8 @@ data class Place(
     val channel: String? = null,
     /** Exact address on a DTEK site, for emergency outages. */
     val address: Dtek.Address? = null,
+    val notifyOn: Boolean = false,
+    val notifyOff: Boolean = false,
 ) {
     val configured: Boolean get() = region != null && group != null
 
@@ -31,6 +33,8 @@ data class Place(
         .put("group", group ?: JSONObject.NULL)
         .put("notifyChanges", notifyChanges)
         .put("notifyBefore", notifyBefore)
+        .put("notifyOn", notifyOn)
+        .put("notifyOff", notifyOff)
         .put("channel", channel ?: JSONObject.NULL)
         .put("address", address?.toJson() ?: JSONObject.NULL)
 
@@ -44,6 +48,8 @@ data class Place(
             group = o.optString("group").takeIf { !o.isNull("group") && it.isNotEmpty() },
             notifyChanges = o.optBoolean("notifyChanges", true),
             notifyBefore = o.optBoolean("notifyBefore", true),
+            notifyOn = o.optBoolean("notifyOn"),
+            notifyOff = o.optBoolean("notifyOff"),
             channel = o.optString("channel").takeIf { !o.isNull("channel") && it.isNotEmpty() },
             address = o.optJSONObject("address")?.let { Dtek.Address.fromJson(it) },
         )

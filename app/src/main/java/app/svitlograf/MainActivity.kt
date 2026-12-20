@@ -109,6 +109,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         // refresh() sets these to the saved values, so only real changes get past the comparison.
+        findViewById<MaterialSwitch>(R.id.sw_on).setOnCheckedChangeListener { _, c ->
+            if (c != place.notifyOn) prefs.updatePlace(place.copy(notifyOn = c))
+        }
+        findViewById<MaterialSwitch>(R.id.sw_off).setOnCheckedChangeListener { _, c ->
+            if (c != place.notifyOff) prefs.updatePlace(place.copy(notifyOff = c))
+        }
         findViewById<MaterialSwitch>(R.id.sw_changes).setOnCheckedChangeListener { _, c ->
             if (c != place.notifyChanges) prefs.updatePlace(place.copy(notifyChanges = c))
         }
@@ -180,7 +186,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<MaterialButton>(R.id.btn_sb_remove).setOnClickListener {
             findViewById<TextInputEditText>(R.id.sb_link).setText("")
-            placeChanged(place.copy(channel = null))
+            placeChanged(place.copy(channel = null, notifyOn = false, notifyOff = false))
         }
         findViewById<TextInputEditText>(R.id.sb_link).setOnEditorActionListener { v, action, _ ->
             if (action == EditorInfo.IME_ACTION_DONE) {
@@ -307,7 +313,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Attaches the channel to the current address and checks it right away. */
     private fun setChannel(name: String) {
-        val p = place.copy(channel = name)
+        val p = if (place.channel == name) place else place.copy(channel = name, notifyOn = false, notifyOff = false)
         prefs.updatePlace(p)
         findViewById<TextInputEditText>(R.id.sb_link).setText(getString(R.string.sb_link_fmt, name))
         checkingChannel = true
@@ -816,6 +822,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_sb_remove).visibility = if (p.channel != null) View.VISIBLE else View.GONE
 
         findViewById<MaterialSwitch>(R.id.sw_changes).isChecked = p.notifyChanges
+        findViewById<View>(R.id.fact_options).visibility = if (p.channel != null) View.VISIBLE else View.GONE
+        findViewById<MaterialSwitch>(R.id.sw_on).isChecked = p.notifyOn
+        findViewById<MaterialSwitch>(R.id.sw_off).isChecked = p.notifyOff
         findViewById<MaterialSwitch>(R.id.sw_before).isChecked = p.notifyBefore
         findViewById<MaterialSwitch>(R.id.sw_live).isChecked = prefs.liveUpdates
         if (BuildConfig.DEBUG) findViewById<TextView>(R.id.debug_status).text = debugStatus()

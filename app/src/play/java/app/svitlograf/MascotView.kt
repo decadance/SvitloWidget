@@ -2,6 +2,7 @@ package app.svitlograf
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -308,6 +309,20 @@ class MascotView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
             MotionEvent.ACTION_CANCEL -> clearLookTarget()
         }
         return super.onTouchEvent(e)
+    }
+
+    internal fun cardPortrait(): Bitmap {
+        val size = 512
+        val portrait = MascotView(context)
+        portrait.character = character
+        portrait.mood = mood
+        portrait.wear = wear
+        portrait.iskraWear = iskraWear
+        portrait.framing = framing
+        portrait.layout(0, 0, size, size)
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+            portrait.renderAt(Canvas(it), elapsedSec = 1.25f)
+        }
     }
 
     override fun onDraw(c: Canvas) {

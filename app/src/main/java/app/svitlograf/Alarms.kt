@@ -97,7 +97,8 @@ object Alarms {
             val at = prefs.fetchedAt(it.region, it.group) + STALE_MS + 1_000
             if (at > System.currentTimeMillis()) java.time.Instant.ofEpochMilli(at).atZone(KYIV).toLocalDateTime() else null
         }
-        at(ctx, (switches + expiry + live + debug + midnight).min(), pi(ctx, 1, ACTION_TICK))
+        val quiet = if (prefs.liveUpdates) Quiet.read(ctx).nextBoundary(java.time.ZonedDateTime.now()) else null
+        at(ctx, (switches + expiry + live + debug + listOfNotNull(quiet) + midnight).min(), pi(ctx, 1, ACTION_TICK))
 
         // One reminder alarm per followed schedule, keyed by the smallest place id that follows it.
         val active = mutableSetOf<Int>()
