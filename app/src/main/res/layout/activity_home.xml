@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:background="?attr/colorSurface">
 
-    <FrameLayout
+    <app.svitlograf.EdgePages
         android:id="@+id/pages"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
@@ -975,7 +975,7 @@
                 android:text="@string/add_place"
                 app:icon="@drawable/ic_add" />
         </FrameLayout>
-    </FrameLayout>
+    </app.svitlograf.EdgePages>
 
     <!-- Floating pill navigation (M3 Expressive floating toolbar); tabs are added in HomeActivity. -->
     <com.google.android.material.floatingtoolbar.FloatingToolbarLayout

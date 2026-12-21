@@ -40,7 +40,11 @@ class HomeResizeTest {
         val pages = home.findViewById<View>(R.id.pages)
         applyInsets(home.findViewById(R.id.root))
         assertEquals(96, pages.paddingLeft)
-        assertEquals(40, pages.paddingTop)
+        assertEquals(0, pages.paddingTop)
+        for (id in intArrayOf(R.id.page_now, R.id.page_settings, R.id.places_scroll, R.id.page_schedule)) {
+            assertEquals(40, home.findViewById<View>(id).paddingTop)
+        }
+        assertEquals(0, home.findViewById<View>(R.id.sch_scroll).paddingTop)
         assertEquals(12, pages.paddingRight)
         val margins = nav.layoutParams as ViewGroup.MarginLayoutParams
         assertEquals(96, margins.leftMargin)

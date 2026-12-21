@@ -103,9 +103,44 @@ class FailoverTest {
         }
         assertTrue(result.changed)
         assertFalse(result.covered)
-        assertEquals(listOf(Yasno.Region.KYIV.url) + Net.mirrors(source.url) + Net.mirrors(SOURCE_URL)[1], calls)
+        assertEquals(listOf(Yasno.Region.KYIV.url, source.url, "https://gpv-ua.com/kyiv", Net.mirrors(source.url).last()) + Net.mirrors(SOURCE_URL)[1], calls)
         assertTrue(Prefs(ctx).isStale("kyiv", "1.1"))
         assertTrue(Backup.load(ctx).single().days("1.1").single().off[0])
+    }
+
+    private fun page() = """
+        <script data-page="app" type="application/json">{"component":"Region","props":{
+        "region":{"slug":"kyiv","health":{"status":"ok","stale":false,"succeededAt":"${Instant.ofEpochMilli(now)}"}},
+        "groups":[{"group":"1.1","days":[
+        {"date":"$today","status":"scheduled","intervals":[[240,480,"off"],[660,900,"off"],[1290,1440,"off"]],"minutesOff":630},
+        {"date":"$tomorrow","status":"unknown","intervals":[],"minutesOff":0}]}]}}</script>
+    """.trimIndent()
+
+    @Test fun gpvConfirmsTodayAfterFailedScrape() {
+        follow()
+        val base = Feed(listOf(load(region(false, tomorrow))))
+        val result = Backup.refresh(ctx, base, true) { url, _ ->
+            if (url == "https://gpv-ua.com/kyiv") page() else error("offline")
+        }
+        assertTrue(result.covered)
+        assertEquals(now, Backup.fetchedAt(ctx, "kyiv", "1.1"))
+        val day = Backup.load(ctx).single().days("1.1").single()
+        assertEquals(today, day.date)
+        assertEquals((8..15) + (22..29) + (43..47), day.off.indices.filter { day.off[it] })
+    }
+
+    @Test fun gpvRejectsStaleOrMalformedData() {
+        fun parse(body: String) = Gpv.convert(source, body, today, now)
+        for (bad in listOf(
+            page().replace("kyiv", "odesa"), page().replace("false", "true"),
+            page().replace("240", "241"), page().replace("630", "600"),
+            page().replace("off", "maybe"), page().replace("ok", "error"),
+            page().replace(Instant.ofEpochMilli(now).toString(), Instant.ofEpochMilli(now - STALE_MS - 1).toString()),
+        )) assertTrue(runCatching { parse(bad) }.isFailure)
+        val empty = page().replace("[240,480,\"off\"],[660,900,\"off\"],[1290,1440,\"off\"]", "").replace("630", "0")
+        val days = parse(empty).getJSONObject("schedule").getJSONObject("1.1")
+        assertFalse(days.has(tomorrow.toString()))
+        assertTrue(SLOT_HM.all { days.getJSONObject(today.toString()).getInt(it) == 1 })
     }
 
     @Test fun badFeedKeepsPreviousBodyTimeAndEtag() {

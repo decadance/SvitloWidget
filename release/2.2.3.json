@@ -1,0 +1,4 @@
+{
+  "uk": "Додали плавне розмиття під час прокручування біля рядка стану й нижньої панелі. Графіки ДТЕК отримали ще одне резервне джерело, а вузькі віджети й інтерфейс на планшетах тепер краще підлаштовуються під розмір екрана.",
+  "en": "Content now blurs gently as it scrolls behind the status bar and bottom navigation. We added another backup source for DTEK schedules and improved layouts for narrow widgets and tablets."
+}

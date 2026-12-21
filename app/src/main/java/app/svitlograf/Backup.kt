@@ -161,8 +161,12 @@ object Backup {
                             validate(Yasno.convert(r, JSONObject(get(r.url, deadline)), today, now))
                         }
                     }
-                    val regional = yasno ?: Net.mirrors(s.url).firstNotNullOfOrNull { url ->
+                    val gpv = Gpv.url(s.id)
+                    val sources = Net.mirrors(s.url).toMutableList()
+                    if (gpv != null) sources.add(1, gpv)
+                    val regional = yasno ?: sources.firstNotNullOfOrNull { url ->
                         SourceHealth.attempt(ctx, s.id, url) {
+                            if (url == gpv) return@attempt validate(Gpv.convert(s, get(url, deadline), today, now))
                             val raw = JSONObject(get(url, deadline))
                             val status = raw.optJSONObject("lastUpdateStatus")
                             require(status == null || status.optBoolean("ok")) { "failed scrape" }
@@ -194,7 +198,8 @@ object Backup {
                             gaps.put("$g/$d", true)
                         }
                     }
-                    entry.put("gaps", gaps).put("checked_at", if (entry.optLong("fetched_at") > 0) now else 0L)
+                    val checked = if (entry.optLong("fetched_at") > 0) entry.optLong("checked_at", now) else 0L
+                    entry.put("gaps", gaps).put("checked_at", checked)
                 } }
                 val results = pool.invokeAll(jobs, 24, TimeUnit.SECONDS)
                 results.forEachIndexed { i, result ->

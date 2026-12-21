@@ -4,10 +4,10 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **2.2.0** (versionCode **23**), tag `v2.2.0`, `svitlograf-2.2.0.apk` (SHA-256 `c732d9244aaef4508bf5f68f70d21106c2e7b98cddee189c5e6bba0a980dcf21`), 2026-12-19.
+- Current release: **2.2.3** (versionCode **26**), tag `v2.2.3`, `svitlograf-2.2.3.apk` (SHA-256 `868fa3bbf133d97672de52e1d70235ff80be31c85a2a80df122ecd9f83780eb9`), 2026-12-21.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
-- Google Play: account `decadance-dev`, app `app.svitlograf`, closed testing (Alpha). Production access requested 2026-12-19. Play notes use the `<uk>` tag.
+- Google Play: account `decadance-dev`, app `app.svitlograf`, closed testing (Alpha). Production access available. Use `-PalphaOnly` for closed Alpha (free wardrobe, lifetime grants, no checkout). Play notes use the `<uk>` tag.
 
 ---
 
@@ -282,3 +282,6 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 2.1.0 | 21 | DTEK emergency outages by exact address (Kyiv, Kyiv/Odesa/Dnipropetrovsk regions) with expected restore time; Remind button removed from the Now card; 4×2 widget added at the right size |
 | 2.1.1 | 22 | Faster schedule parsing, sync and street search; widgets refresh at the start of an outage; a corrupt feed keeps the last valid schedule |
 | 2.2.0 | 23 | Tablet layouts, window resizing fixes, diagnostic log export, explicit per-address consent for DTEK checks |
+| 2.2.1 | 24 | Power windows, schedule sharing, quiet hours and SvitloBot alerts |
+| 2.2.2 | 25 | Play Alpha lifetime grants, schedule failover, widget and tablet fixes |
+| 2.2.3 | 26 | GPV fallback for DTEK schedules, blurred status and navigation edges on phones |

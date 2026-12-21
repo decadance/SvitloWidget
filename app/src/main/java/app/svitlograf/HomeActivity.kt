@@ -116,6 +116,7 @@ class HomeActivity : AppCompatActivity() {
                 insets
             }
         } else {
+            (pages as EdgePages).follow(nav)
             val initialBottom = (nav.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
             ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -129,7 +130,11 @@ class HomeActivity : AppCompatActivity() {
             }
             ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                v.updatePadding(left = bars.left, top = bars.top, right = bars.right)
+                v.updatePadding(left = bars.left, right = bars.right)
+                for (id in intArrayOf(R.id.page_now, R.id.page_settings, R.id.places_scroll, R.id.page_schedule)) {
+                    findViewById<View>(id).updatePadding(top = bars.top)
+                }
+                pages.setBars(bars.top, bars.bottom)
                 insets
             }
         }
