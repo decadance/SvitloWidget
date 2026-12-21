@@ -64,10 +64,31 @@ object Unlocks {
     fun ownedIskra(wear: Set<IskraItem>, supporter: Boolean, paywall: Boolean = PAYWALL_ENABLED): Set<IskraItem> =
         wear.filterTo(LinkedHashSet()) { owns(it, supporter, paywall) }
 
-    fun isSupporter(ctx: Context): Boolean =
-        SupportStore.CAN_SELL && ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).getBoolean(KEY_SUPPORTER, false)
+    internal const val ALPHA_PRODUCT = "alpha_lifetime"
+    private const val KEY_ALPHA = "play_alpha_owned"
 
-    fun setSupporter(ctx: Context, owned: Boolean) {
-        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putBoolean(KEY_SUPPORTER, owned) }
+    internal data class Access(val alpha: Boolean, val paid: Boolean, val pending: Boolean = false) {
+        val unlocked get() = alpha || paid
+        val canBuy get() = !unlocked && !pending
+
+        fun inventory(purchased: Boolean, waiting: Boolean, incremental: Boolean, promo: Boolean = false) = copy(
+            alpha = promo || (incremental && alpha),
+            paid = purchased || (incremental && paid),
+            pending = waiting || (incremental && pending && !purchased && !promo),
+        )
+    }
+
+    internal fun access(ctx: Context): Access {
+        val prefs = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        return Access(prefs.getBoolean(KEY_ALPHA, false), prefs.getBoolean(KEY_SUPPORTER, false))
+    }
+
+    fun isSupporter(ctx: Context): Boolean = SupportStore.CAN_SELL && access(ctx).unlocked
+
+    internal fun saveAccess(ctx: Context, access: Access) {
+        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_ALPHA, access.alpha)
+            putBoolean(KEY_SUPPORTER, access.paid)
+        }
     }
 }

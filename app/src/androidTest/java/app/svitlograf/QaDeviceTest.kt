@@ -85,9 +85,7 @@ class QaDeviceTest {
         val mascot = wait(res("hero_mascot"), 3_000) ?: return // the mascot can be turned off in settings
         mascot.click()
         need(res("snackbar_action"), "wardrobe action").click()
-        // The sheet: a character switch and item tiles.
-        assertNotNull("wardrobe", dev.wait(Until.findObject(By.textContains("Ліхтарик").pkg(pkg)), 5_000)
-            ?: dev.wait(Until.findObject(By.textContains("Lantern").pkg(pkg)), 2_000))
+        need(By.text(ctx.localized().getString(R.string.wear_title)).pkg(pkg), "wardrobe")
         shot("wardrobe")
         dev.pressBack()
         need(res("nav_now"), "home after the sheet")

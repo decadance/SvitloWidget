@@ -70,12 +70,15 @@ object Compact {
         val state = actual.power
         fun pick(on: Int, off: Int, unknown: Int) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
 
+        if (layout == R.layout.widget_c21a) v.setViewVisibility(R.id.until, View.VISIBLE)
         // Texts. Every visible text is set here: layout XML text would be resolved in the system language, not the app's.
         if (layout == R.layout.widget_c22c) {
             v.setTextViewText(R.id.t_today, ctx.getString(R.string.today))
             v.setTextViewText(R.id.t_tomorrow, ctx.getString(R.string.tomorrow))
         }
-        v.setTextViewText(R.id.status, ctx.getString(if (!configured) R.string.power_setup else pick(R.string.power_on, R.string.power_off, if (snap.warning != null) R.string.status_short_unknown else R.string.power_unknown)))
+        val setup = place?.region == null || group == null
+        val unknown = if (snap.warning != null) R.string.status_short_unknown else R.string.power_unknown
+        v.setTextViewText(R.id.status, ctx.getString(if (setup) R.string.compact_no_address else pick(R.string.power_on, R.string.power_off, unknown)))
         val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
         if (snap.warning != null) {
             val warning = ctx.getString(snap.warning.short)
@@ -121,14 +124,15 @@ object Compact {
             v.setChronometerCountDown(R.id.countdown, true)
             v.setViewVisibility(R.id.countdown, View.VISIBLE)
         } else {
-            val idle = ctx.getString(when {
-                !configured -> R.string.v2_not_set_short
-                // The status already says there is no schedule; the long wording is cut in every compact look.
-                snap.power == Power.UNKNOWN -> R.string.v2_no_schedule_short
-                // No change before midnight and tomorrow isn't out: the short wording, the long one is cut here too.
-                snap.tomorrow == null -> R.string.v2_until_eod_short
-                else -> R.string.no_change
-            })
+            val singleLabel = layout == R.layout.widget_c21b || layout == R.layout.widget_c21c ||
+                layout == R.layout.widget_c22a || b == Bucket.S12
+            val idle = when {
+                setup -> if (singleLabel) ctx.getString(R.string.compact_no_address) else ""
+                snap.power == Power.UNKNOWN -> if (singleLabel || state != Power.UNKNOWN) ctx.getString(R.string.power_unknown) else ""
+                snap.tomorrow == null -> ctx.getString(R.string.v2_until_eod_short)
+                else -> ctx.getString(R.string.no_change)
+            }
+            if (layout == R.layout.widget_c21a && idle.isEmpty()) v.setViewVisibility(R.id.until, View.GONE)
             v.setTextViewText(R.id.label, idle)
             v.setTextViewText(R.id.verb2, idle)
             v.setTextViewText(R.id.until, idle)

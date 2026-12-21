@@ -11,7 +11,8 @@ val signing = Properties().apply {
 
 // `-Pbilling`: the Play build with support purchases (Гардероб paywall, SupportStore in src/playBilling).
 // Off for now: the closed alpha has every item free, no billing library and no BILLING permission.
-val billing = project.hasProperty("billing")
+val alphaOnly = project.hasProperty("alphaOnly")
+val billing = project.hasProperty("billing") || alphaOnly
 
 android {
     namespace = "app.svitlograf"
@@ -41,6 +42,7 @@ android {
         }
         // Google Play: no self-updates, no restricted permissions.
         create("play") {
+            buildConfigField("boolean", "ALPHA_ONLY", alphaOnly.toString())
             dimension = "dist"
             buildConfigField("String", "UPDATES_URL", "\"\"")
             buildConfigField("boolean", "DIRECT_BATTERY_REQUEST", "false")
@@ -106,8 +108,11 @@ android {
 dependencies {
     implementation("androidx.work:work-runtime:2.11.2")
     implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.activity:activity:1.13.0")
     implementation("com.google.android.material:material:1.14.0")
-    if (billing) "playImplementation"("com.android.billingclient:billing:9.2.1")
+    if (billing) {
+        "playImplementation"("com.android.billingclient:billing:9.2.1")
+    }
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
@@ -124,6 +129,8 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1536m"
+    systemProperty("svitlograf.billing", billing.toString())
+    systemProperty("svitlograf.alphaOnly", alphaOnly.toString())
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     systemProperty("robolectric.dependency.repo.id", "gcs-central")
 }

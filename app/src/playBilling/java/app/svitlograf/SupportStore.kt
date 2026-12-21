@@ -21,16 +21,18 @@ import com.android.billingclient.api.QueryPurchasesParams
  * on every start, so a refund closes the wardrobe again.
  */
 object SupportStore {
-    const val CAN_SELL = true
+    const val CAN_SELL = !BuildConfig.ALPHA_ONLY
     val PRODUCTS = listOf("support_49", "support_99", "support_199")
 
-    enum class Result { OK, CANCELED, PENDING, UNAVAILABLE, ERROR }
+    enum class Result { OK, EMPTY, CANCELED, PENDING, UNAVAILABLE, ERROR }
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var client: BillingClient? = null
     private var appCtx: Context? = null
     private val details = HashMap<String, ProductDetails>()
     private var listener: (() -> Unit)? = null
+    private val connecting = mutableListOf<(Boolean) -> Unit>()
+    private var inventoryVersion = 0L
     private var pendingBuy: ((Result) -> Unit)? = null
 
     fun start(ctx: Context, onChange: () -> Unit) {
@@ -39,35 +41,51 @@ object SupportStore {
         connect { ok -> if (ok) refresh(null) }
     }
 
-    fun price(productId: String): String? = details[productId]?.oneTimePurchaseOfferDetails?.formattedPrice
+    fun detach(listener: () -> Unit) {
+        if (this.listener === listener) this.listener = null
+    }
+
+    private fun ProductDetails.offer() = oneTimePurchaseOfferDetails ?: oneTimePurchaseOfferDetailsList?.singleOrNull()
+
+    fun price(productId: String): String? = details[productId]?.offer()?.formattedPrice
+
+    fun prepare(ctx: Context, done: (Result) -> Unit) {
+        restore(ctx) { state ->
+            if (state != Result.EMPTY) return@restore done(state)
+            queryDetails { done(if (PRODUCTS.any { price(it) != null }) state else Result.UNAVAILABLE) }
+        }
+    }
 
     fun buy(activity: Activity, productId: String, onResult: (Result) -> Unit) {
-        connect { ok ->
-            if (!ok) return@connect onResult(Result.UNAVAILABLE)
-            val pd = details[productId]
-            if (pd == null) {
-                queryDetails { main.post { details[productId]?.let { launch(activity, it, onResult) } ?: onResult(Result.UNAVAILABLE) } }
-            } else {
-                launch(activity, pd, onResult)
+        if (!CAN_SELL || productId !in PRODUCTS) return onResult(Result.UNAVAILABLE)
+        val pd = details[productId] ?: return onResult(Result.UNAVAILABLE)
+        restore(activity) { state ->
+            when {
+                state != Result.EMPTY -> onResult(state)
+                pendingBuy != null || activity.isFinishing || activity.isDestroyed -> onResult(Result.UNAVAILABLE)
+                else -> launch(activity, pd, onResult)
             }
         }
     }
 
-    fun restore(ctx: Context, onDone: (Result) -> Unit) {
+    private fun restore(ctx: Context, onDone: (Result) -> Unit) {
         appCtx = ctx.applicationContext
         connect { ok -> if (ok) refresh(onDone) else onDone(Result.UNAVAILABLE) }
     }
 
     private fun launch(activity: Activity, pd: ProductDetails, onResult: (Result) -> Unit) {
+        val offer = pd.offer() ?: return onResult(Result.UNAVAILABLE)
+        val product = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd)
+        offer.offerToken?.takeIf { it.isNotBlank() }?.let { product.setOfferToken(it) }
         val params = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(pd).build()))
+            .setProductDetailsParamsList(listOf(product.build()))
             .build()
         pendingBuy = onResult
         val r = client?.launchBillingFlow(activity, params)
         if (r == null || r.responseCode != BillingClient.BillingResponseCode.OK) {
             pendingBuy = null
-            onResult(if (r?.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) Result.OK else Result.UNAVAILABLE)
-            if (r?.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) refresh(null)
+            if (r?.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) refresh(onResult)
+            else onResult(Result.UNAVAILABLE)
         }
     }
 
@@ -80,12 +98,15 @@ object SupportStore {
             .build()
             .also { client = it }
         if (c.isReady) return then(true)
+        connecting += then
+        if (connecting.size > 1) return
         c.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 val ok = result.responseCode == BillingClient.BillingResponseCode.OK
                 main.post {
-                    if (ok) queryDetails { main.post { notifyChange() } }
-                    then(ok)
+                    val waiting = connecting.toList()
+                    connecting.clear()
+                    waiting.forEach { it(ok) }
                 }
             }
 
@@ -106,24 +127,30 @@ object SupportStore {
             )
             .build()
         c.queryProductDetailsAsync(params) { result, found ->
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                found.productDetailsList.forEach { details[it.productId] = it }
+            main.post {
+                details.clear()
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    found.productDetailsList.forEach { details[it.productId] = it }
+                }
+                done()
             }
-            done()
         }
     }
 
     /** Re-reads owned purchases from Play and updates the cached flag. */
     private fun refresh(onDone: ((Result) -> Unit)?) {
         val c = client ?: return run { onDone?.invoke(Result.UNAVAILABLE) }
+        val version = inventoryVersion
         c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { result, purchases ->
             main.post {
                 if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                     onDone?.invoke(Result.ERROR)
                     return@post
                 }
-                val owned = handle(purchases)
-                onDone?.invoke(if (owned) Result.OK else Result.CANCELED)
+                // A checkout completed while this snapshot was in flight.
+                if (inventoryVersion != version) return@post refresh(onDone)
+                val state = handle(purchases)
+                onDone?.invoke(state)
             }
         }
     }
@@ -133,34 +160,38 @@ object SupportStore {
         pendingBuy = null
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
-                val list = purchases.orEmpty()
-                val owned = handle(list, onlyAdd = true)
-                val pending = list.any { it.purchaseState == Purchase.PurchaseState.PENDING }
-                cb?.invoke(if (owned) Result.OK else if (pending) Result.PENDING else Result.ERROR)
+                inventoryVersion++
+                val state = handle(purchases.orEmpty(), onlyAdd = true)
+                cb?.invoke(if (state == Result.EMPTY) Result.ERROR else state)
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> cb?.invoke(Result.CANCELED)
-            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
-                refresh(null)
-                cb?.invoke(Result.OK)
-            }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> refresh(cb)
             else -> cb?.invoke(Result.ERROR)
         }
     }
 
-    /** Acknowledges new support purchases and stores whether any is owned. Returns that flag. */
-    private fun handle(purchases: List<Purchase>, onlyAdd: Boolean = false): Boolean {
-        val ctx = appCtx ?: return false
-        val support = purchases.filter { p -> p.products.any { it in PRODUCTS } && p.purchaseState == Purchase.PurchaseState.PURCHASED }
+    private fun handle(purchases: List<Purchase>, onlyAdd: Boolean = false): Result {
+        val ctx = appCtx ?: return Result.UNAVAILABLE
+        val relevant = purchases.filter { p -> p.productsList.any { it.productId in PRODUCTS || it.productId == Unlocks.ALPHA_PRODUCT } }
+        val support = relevant.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         support.filterNot { it.isAcknowledged }.forEach { p ->
             client?.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { }
         }
-        val owned = support.isNotEmpty()
-        if (owned || !onlyAdd) {
-            val was = Unlocks.isSupporter(ctx)
-            Unlocks.setSupporter(ctx, owned)
-            if (was != owned) notifyChange()
+        val old = Unlocks.access(ctx)
+        val ids = support.flatMap { it.productsList }.map { it.productId }
+        val next = old.inventory(
+            purchased = ids.any { it in PRODUCTS },
+            waiting = relevant.any { it.purchaseState == Purchase.PurchaseState.PENDING },
+            incremental = onlyAdd,
+            promo = Unlocks.ALPHA_PRODUCT in ids,
+        )
+        if (old.alpha != next.alpha || old.paid != next.paid) Unlocks.saveAccess(ctx, next)
+        if (old.unlocked != next.unlocked) notifyChange()
+        return when {
+            next.canBuy -> Result.EMPTY
+            next.unlocked -> Result.OK
+            else -> Result.PENDING
         }
-        return owned
     }
 
     private fun notifyChange() { listener?.invoke() }

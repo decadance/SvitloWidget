@@ -66,8 +66,42 @@ class UnlocksTest {
     }
 
     @Test
-    fun closedAlphaShipsWithoutPaywall() {
-        assertFalse(Unlocks.PAYWALL_ENABLED)
-        assertFalse(Unlocks.selling)
+    fun alphaSurvivesRefundsAndNeverOffersCheckout() {
+        val alpha = Unlocks.Access(alpha = true, paid = true).inventory(false, false, false, promo = true)
+        assertTrue(alpha.unlocked)
+        assertFalse(alpha.paid)
+        assertFalse(alpha.canBuy)
+        assertTrue(Unlocks.owns(MascotView.Item.SANTA, alpha.unlocked, true))
+        assertTrue(Unlocks.owns(IskraItem.OUTFIT_ANORAK, alpha.unlocked, true))
+    }
+
+    @Test
+    fun pendingBlocksEveryTierWithoutGrantingAccess() {
+        val waiting = Unlocks.Access(false, false).inventory(false, true, false)
+        assertFalse(waiting.canBuy)
+        assertFalse(waiting.unlocked)
+        assertTrue(waiting.inventory(false, false, false).canBuy)
+        val bought = waiting.inventory(true, false, true)
+        assertTrue(bought.unlocked)
+        assertFalse(bought.canBuy)
+        assertFalse(bought.pending)
+    }
+
+    @Test
+    fun onlyFullInventoryCanRevokePaidAccess() {
+        val paid = Unlocks.Access(false, true)
+        assertEquals(paid, paid.inventory(false, false, true))
+        assertTrue(paid.inventory(false, false, false).canBuy)
+    }
+
+    @Test
+    fun paywallMatchesBuildFlag() {
+        val billing = java.lang.Boolean.getBoolean("svitlograf.billing")
+        val selling = billing && !java.lang.Boolean.getBoolean("svitlograf.alphaOnly")
+        assertEquals(selling, Unlocks.PAYWALL_ENABLED)
+        assertEquals(selling, Unlocks.selling)
+        assertEquals(billing, SupportStore.PRODUCTS.isNotEmpty())
+        assertEquals(!selling, Unlocks.owns(MascotView.Item.SANTA, supporter = false))
+        assertEquals(!selling, Unlocks.owns(IskraItem.OUTFIT_ANORAK, supporter = false))
     }
 }

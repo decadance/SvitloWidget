@@ -7,6 +7,7 @@
     <string name="power_on">Power is on</string>
     <string name="power_off">Power is off</string>
     <string name="power_unknown">No schedule</string>
+    <string name="compact_no_address">No address</string>
     <string name="power_setup">Not set up</string>
     <string name="next_off">Off at %1$s · in\u0020</string>
     <string name="next_on">Back at %1$s · in\u0020</string>
@@ -555,4 +556,5 @@
     <string name="card_on">Power on</string>
     <string name="card_fail">Could not share the image. Try sharing text.</string>
     <string name="card_download">Get Svitlograf on Google Play</string>
+    <string name="alpha_promo">Alpha tester? Redeem your free link in Google Play, then tap Restore purchases. No payment is needed.</string>
 </resources>

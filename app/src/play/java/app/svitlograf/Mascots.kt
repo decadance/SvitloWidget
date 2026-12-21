@@ -1,5 +1,7 @@
 package app.svitlograf
 
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.View
@@ -38,10 +40,15 @@ private class Hero(private val a: HomeActivity, frame: FrameLayout, private val 
     init {
         frame.findViewById<HeroColumns>(R.id.hero_columns).addView(mascot, LinearLayout.LayoutParams(0, 0))
         // Re-check support purchases (refunds, other devices) and refresh what the mascot wears.
-        if (Unlocks.selling) SupportStore.start(a) {
-            mascot.wear = wearing()
-            mascot.iskraWear = iskraWearing()
-        }
+        if (Unlocks.selling || BuildConfig.ALPHA_ONLY) a.lifecycle.addObserver(object : DefaultLifecycleObserver {
+            private val update = {
+                mascot.wear = wearing()
+                mascot.iskraWear = iskraWearing()
+            }
+
+            override fun onResume(owner: LifecycleOwner) = SupportStore.start(a, update)
+            override fun onDestroy(owner: LifecycleOwner) = SupportStore.detach(update)
+        })
         mascot.setOnClickListener { a.talkToMascot { openWardrobe() } }
         if (BuildConfig.DEBUG) mascot.setOnLongClickListener { openDebug(); true }
     }

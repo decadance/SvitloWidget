@@ -87,9 +87,10 @@ class MainActivity : AppCompatActivity() {
         selectFromIntent(intent)
 
         val scroll = findViewById<View>(R.id.scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(scroll.parent as View) { root, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.updatePadding(left = bars.left, right = bars.right, bottom = bars.bottom)
+            root.updatePadding(left = bars.left, right = bars.right)
+            scroll.updatePadding(bottom = maxOf(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom))
             insets
         }
 

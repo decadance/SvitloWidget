@@ -75,7 +75,6 @@
     <string name="wear_swapped_conflict">Знято несумісну річ: %1$s</string>
     <string name="support_title">Підтримати Світлограф</string>
     <string name="support_body">Світлограф безкоштовний і без реклами. Будь-яка разова підтримка відкриває всю шафу Ліхтарика й Іскри, разом із речами, що з\'являться згодом.</string>
-    <string name="support_body_owned">Дякуємо, шафа вже відкрита! Якщо хочете підтримати ще, будь-яка сума допомагає.</string>
     <string name="support_tier_small">Свічка для Ліхтарика · %1$s</string>
     <string name="support_tier_mid">Термос чаю для Ліхтарика · %1$s</string>
     <string name="support_tier_big">Павербанк для Ліхтарика · %1$s</string>
