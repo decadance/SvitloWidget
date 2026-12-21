@@ -40,6 +40,13 @@ object WardrobeSheet {
         MascotView.Mood.CANDLE to R.string.wear_preview_candle,
         MascotView.Mood.JOY to R.string.wear_preview_joy,
         MascotView.Mood.SLEEP to R.string.wear_preview_sleep,
+        MascotView.Mood.CHEERFUL to R.string.mascot_cheerful,
+        MascotView.Mood.CALM to R.string.mascot_calm,
+        MascotView.Mood.THOUGHTFUL to R.string.mascot_thoughtful,
+        MascotView.Mood.ALERT to R.string.mascot_alert,
+        MascotView.Mood.SAD to R.string.mascot_sad,
+        MascotView.Mood.HOPEFUL to R.string.mascot_hopeful,
+        MascotView.Mood.CONFUSED to R.string.mascot_confused,
     )
 
     fun show(
@@ -230,7 +237,7 @@ object WardrobeSheet {
             val (pm, pmLabel) = PREVIEW_MOODS[moodIdx]
             preview.mood = pm
             moodPill.setText(pmLabel)
-            val isDarkMood = pm == MascotView.Mood.CANDLE || pm == MascotView.Mood.SLEEP
+            val isDarkMood = pm.body != MascotView.Body.LIT
             val cardBg = if (isDarkMood) 0xFF1D2432.toInt() else ctx.getColor(R.color.power_on_container)
             val pillBg = if (isDarkMood) 0xFF323B4E.toInt() else ColorUtils.setAlphaComponent(col(androidx.appcompat.R.attr.colorPrimary), 28)
             val pillFg = if (isDarkMood) 0xFFE6ECF7.toInt() else ctx.getColor(R.color.power_on_on_container)

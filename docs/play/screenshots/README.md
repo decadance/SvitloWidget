@@ -1,6 +1,6 @@
 # Google Play screenshots
 
-The locale folders contain JPEG screenshots rendered from Play Android views with synthetic schedules and fictional place labels. Use uk for uk-UA and en for en-US. Upload in numeric order. No hardware frames, captions or personal data were added.
+The locale folders contain JPEG screenshots rendered from Play Android views with synthetic schedules and fictional place labels. Use uk for uk-UA and en for en-US. Upload in numeric order. Phone images include localized captions. The widget gallery and live reminder use real RemoteViews on a neutral background. The last two examples use a synthetic channel and a local DTEK fixture. No addresses or channels are queried for these examples.
 
 | Directory | Size | Images per locale |
 |---|---|---|

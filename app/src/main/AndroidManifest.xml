@@ -14,7 +14,9 @@
     <application
         android:banner="@drawable/tv_banner"
         android:name=".App"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="${appIcon}"
         android:label="${appLabel}"
         android:localeConfig="@xml/locales_config"
@@ -287,5 +289,12 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
+        <provider
+            android:name=".CardProvider"
+            android:authorities="${applicationId}.cards"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/card_paths" />
+        </provider>
     </application>
 </manifest>

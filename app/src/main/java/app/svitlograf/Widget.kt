@@ -256,7 +256,7 @@ open class Widget : AppWidgetProvider() {
             val ctx = context.localized()
             val group = place?.group
             val configured = region != null && group != null
-            val snap = Snapshot.build(region, group, now)
+            val snap = prefs.displaySnapshot(region, group, now)
             // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
             val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
             // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
@@ -301,6 +301,7 @@ open class Widget : AppWidgetProvider() {
             val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
             val idle = when {
                 !configured -> R.string.setup_hint
+                snap.warning != null && (snap.emergency || snap.today != null) -> snap.warning.short
                 snap.power == Power.UNKNOWN && fresh -> R.string.not_published
                 snap.power == Power.UNKNOWN -> R.string.tap_refresh
                 snap.tomorrow == null -> R.string.until_eod
@@ -404,7 +405,7 @@ open class Widget : AppWidgetProvider() {
                     v.setImageViewResource(R.id.badge, R.drawable.badge_off)
                 }
                 else -> {
-                    v.setTextViewText(R.id.status, ctx.getString(R.string.power_unknown))
+                    v.setTextViewText(R.id.status, ctx.getString(if (snap.warning != null) R.string.unknown_state else R.string.power_unknown))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_unknown)
                 }
             }
@@ -550,7 +551,7 @@ open class Widget : AppWidgetProvider() {
             ahead.forEach { iv ->
                 val day = iv.start.toLocalDate()
                 val label = when {
-                    !iv.start.isAfter(now) -> ctx.getString(R.string.now_label)
+                    snap.warning == null && !iv.start.isAfter(now) -> ctx.getString(R.string.now_label)
                     day == today -> ctx.getString(R.string.today)
                     else -> ctx.getString(R.string.tomorrow)
                 }

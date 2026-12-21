@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Renders Iskra's 8 moods, wardrobe combinations, 2.5D head turns, and waist-up hero mockups to build/renders/iskra/. */
+/** Renders Iskra's moods, wardrobe combinations, 2.5D head turns, and waist-up hero mockups to build/renders/iskra/. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
@@ -76,7 +76,7 @@ class IskraRenderTest {
 
     @Test
     fun renderIskraSheets() {
-        // 1. All 8 moods: Waist-up row + Full-body row
+        // 1. All moods: Waist-up row + Full-body row
         val moods = MascotView.Mood.entries
         val moodCells = ArrayList<Pair<String, Bitmap>>(moods.size * 2)
         for (m in moods) {
@@ -131,7 +131,7 @@ class IskraRenderTest {
         )
         saveSheet("iskra_motion_crops.png", cols = 4, cellW = 360, cellH = 396, cells = motionCells)
 
-        // 4. Close-up FACE framing across all 8 moods (verifying B_neutral.png fidelity)
+        // 4. Close-up FACE framing across all moods (verifying B_neutral.png fidelity)
         val faceCells = moods.map { m ->
             val dark = m == MascotView.Mood.CANDLE || m == MascotView.Mood.SLEEP
             val bg = if (dark) 0xFF1F2430.toInt() else 0xFFFFFBF4.toInt()

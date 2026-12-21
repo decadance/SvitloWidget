@@ -97,6 +97,8 @@ object Parser {
 
     fun parse(json: String): Feed = Scanner(json).parseFeed()
 
+    internal fun parseNetwork(json: String): Feed = Scanner(json, true).parseFeed()
+
     internal fun parseHeld(json: String): Map<String, Held.Entry> = Scanner(json).parseHeld()
 
     internal fun parseBackup(json: String): BackupData = Scanner(json).parseBackup()
@@ -174,7 +176,7 @@ object Parser {
     }
 
     /** Zero-DOM single-pass JSON scanner for the feed format. */
-    private class Scanner(private val s: String) {
+    private class Scanner(private val s: String, private val strict: Boolean = false) {
         private var pos = 0
         private val len = s.length
         private val dates = HashMap<String, LocalDate?>(8)
@@ -509,6 +511,7 @@ object Parser {
                 }
             }
             expect('}')
+            if (strict && seen != (1L shl SLOTS) - 1) throw JSONException("Incomplete day")
             return off
         }
 
@@ -800,6 +803,7 @@ class Snapshot(
     val today: DaySlots?,
     val tomorrow: DaySlots?,
     val emergency: Boolean,
+    val warning: ScheduleWarning? = null,
 ) {
     companion object {
         fun build(region: RegionData?, group: String?, now: LocalDateTime): Snapshot {
@@ -838,6 +842,16 @@ sealed class Change {
 }
 
 object Diff {
+    data class Delta(val added: String?, val removed: String?, val minutes: Int)
+
+    fun delta(previous: String?, day: DaySlots): Delta? {
+        if (previous == null || previous.length != SLOTS || previous.any { it != '0' && it != '1' }) return null
+        val added = BooleanArray(SLOTS) { day.off[it] && previous[it] == '0' }
+        val removed = BooleanArray(SLOTS) { !day.off[it] && previous[it] == '1' }
+        val minutes = (removed.count { it } - added.count { it }) * 30
+        return Delta(Logic.formatDay(DaySlots(day.date, added)), Logic.formatDay(DaySlots(day.date, removed)), minutes)
+    }
+
     /**
      * Compares against signatures already announced (not the previous fetch),
      * so a day that briefly vanishes from the feed and returns unchanged doesn't notify twice.

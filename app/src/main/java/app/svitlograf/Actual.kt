@@ -22,7 +22,7 @@ enum class Deviation {
  */
 class Actual(
     val scheduled: Power, val power: Power, val deviation: Deviation, val since: LocalDateTime?,
-    /** An unplanned DTEK outage at the exact address (emergency or repairs); wins over the schedule and SvitloBot. */
+    /** An unplanned DTEK outage at the exact address (emergency or repairs); overrides the schedule unless a fresh channel reports power. */
     val outage: Dtek.House? = null,
 ) {
     val offSchedule: Boolean get() = deviation != Deviation.NONE || outage != null
@@ -126,4 +126,22 @@ object Facts {
             Deviation.NONE -> null
         }
     }
+}
+
+class ScheduleWarning(val emergency: Boolean, val updated: Long) {
+    val short = if (emergency) R.string.warn_emergency else R.string.warn_old
+
+    fun detail(ctx: Context) = if (emergency) ctx.getString(R.string.emergency_banner)
+        else ctx.getString(R.string.warn_detail, kyivStamp(updated))
+}
+
+internal fun Prefs.warning(region: RegionData?, group: String?): ScheduleWarning? {
+    if (region == null || group == null || (!region.emergency && !isStale(region.id, group))) return null
+    return ScheduleWarning(region.emergency, fetchedAt(region.id, group))
+}
+
+internal fun Prefs.displaySnapshot(region: RegionData?, group: String?, now: LocalDateTime): Snapshot {
+    val snap = Snapshot.build(region, group, now)
+    val warning = warning(region, group) ?: return snap
+    return Snapshot(Power.UNKNOWN, null, snap.today, snap.tomorrow, snap.emergency, warning)
 }

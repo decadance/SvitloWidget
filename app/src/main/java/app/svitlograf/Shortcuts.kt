@@ -33,11 +33,15 @@ object Shortcuts {
         val feed = Store.load(ctx)
         val places = prefs.places.filter { it.configured }.take((slots - 2).coerceAtLeast(1))
         val list = places.map { p ->
-            val snap = Snapshot.build(feed?.region(p.region), p.group, now)
+            val region = feed?.region(p.region)
+            val snap = prefs.displaySnapshot(region, p.group, now)
+            val warning = snap.warning
             val name = p.displayName(ctx)
-            val actual = Facts.of(ctx, p, snap.power, feed?.region(p.region) != null)
+            val actual = Facts.of(ctx, p, snap.power, region != null)
             val until = snap.nextChange?.format(hm)
             val state = when {
+                warning != null -> ctx.getString(warning.short)
+                actual.outage != null -> Facts.short(ctx, actual)
                 actual.deviation == Deviation.ON_UNPLANNED -> ctx.getString(R.string.dev_live_on)
                 actual.deviation == Deviation.OFF_UNPLANNED -> ctx.getString(R.string.dev_live_off)
                 snap.power == Power.ON && until != null -> ctx.getString(R.string.sc_on_until, until)

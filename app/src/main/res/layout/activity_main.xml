@@ -410,6 +410,19 @@
                         android:layout_marginStart="12dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
+            <LinearLayout android:id="@+id/fact_options" android:orientation="vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:padding="16dp" android:visibility="gone">
+                <TextView style="@style/RowSub" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="@string/fact_delay" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/sw_on" android:text="@string/alert_on"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/sw_off" android:text="@string/alert_off"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" />
+            </LinearLayout>
+
 
             <LinearLayout
                 android:layout_width="match_parent"

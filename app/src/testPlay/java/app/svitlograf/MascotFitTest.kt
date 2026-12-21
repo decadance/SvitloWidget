@@ -35,6 +35,8 @@ class MascotFitTest {
     private val sp get() = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
     private val problems = mutableListOf<String>()
     private var checked = 0
+    private var regularHeight: Int? = null
+    private val sizes = mutableMapOf<Int, Pair<Int, Int>>()
 
     /** Schedule for today (and tomorrow, unless [tomorrow] is false), relative to the current half-hour. */
     private enum class Sched(val tomorrow: Boolean) {
@@ -58,7 +60,7 @@ class MascotFitTest {
         sp.edit().putBoolean(OnboardingActivity.DONE, true).commit()
     }
 
-    private fun feed(s: Sched) {
+    private fun feed(s: Sched, emergency: Boolean = false) {
         val now = LocalDateTime.now(KYIV)
         val today = now.toLocalDate()
         val slot = now.hour * 2 + now.minute / 30
@@ -76,7 +78,7 @@ class MascotFitTest {
         val tomorrow: LocalDate = today.plusDays(1)
         if (s.tomorrow) days.put(tomorrow.toString(), day { it % 12 < 8 })
         val region = JSONObject().put("cpu", "odeska-oblast").put("name_ua", "Одеська область").put("name_ru", "Одесская область")
-            .put("name_en", "Odesa Oblast").put("emergency", false).put("schedule", JSONObject().put("4.1", days))
+            .put("name_en", "Odesa Oblast").put("emergency", emergency).put("schedule", JSONObject().put("4.1", days))
         val root = JSONObject().put("date_today", today.toString()).put("date_tomorrow", tomorrow.toString())
             .put("regions", org.json.JSONArray().put(region))
         File(ctx.filesDir, "feed.json").writeText(root.toString())
@@ -108,15 +110,38 @@ class MascotFitTest {
         fun measure(t: String) {
             val frame = a.findViewById<FrameLayout>(R.id.hero_frame)
             val box = rectIn(frame, a.findViewById(R.id.hero_mascot))
+            if ("LANTERN 412dp ×1.0" in tag && t == tag) {
+                if (regularHeight == null) regularHeight = frame.height
+                if (regularHeight != frame.height) problems += "$tag: height ${frame.height}, expected $regularHeight"
+                val bitmap = android.graphics.Bitmap.createBitmap(frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bitmap)
+                canvas.drawColor(a.findViewById<com.google.android.material.card.MaterialCardView>(R.id.hero).cardBackgroundColor.defaultColor)
+                frame.draw(canvas)
+                val file = File("build/renders/hero/${tag.substring(1, 3)}/$checked.png")
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
             checked++
             if (box == null) {
                 if (mustShow) problems += "$t: mascot hidden"
                 return
             }
+            val size = box.width() to box.height()
+            if (sizes.getOrPut(frame.width) { size } != size) problems += "$t: changed dimensions $size"
+            if (box.width() < minOf(frame.width * .30, 150 * ctx.resources.displayMetrics.density.toDouble()))
+                problems += "$t: too small $box"
             val others = listOf(R.id.hero_status, R.id.hero_since, R.id.hero_next, R.id.hero_countdown, R.id.hero_fact,
                 R.id.hero_wave, R.id.hero_actions, R.id.hero_share)
             for (id in others) {
                 val r = rectIn(frame, a.findViewById(id)) ?: continue
+                val text = a.findViewById<View>(id) as? android.widget.TextView
+                if (text != null && text.text.isNotEmpty()) {
+                    val lines = text.layout
+                    if (lines == null || lines.lineCount == 0 || lines.getLineEnd(lines.lineCount - 1) != text.length() ||
+                        (0 until lines.lineCount).any { lines.getEllipsisCount(it) != 0 || lines.getLineMax(it) > lines.width + 1 })
+                        problems += "$t: clipped ${text.text}"
+                    if (id == R.id.hero_countdown && text.lineCount != 1) problems += "$t: wrapped countdown"
+                }
                 if (Rect.intersects(box, r)) problems += "$t: mascot $box covers ${ctx.resources.getResourceEntryName(id)} $r"
             }
             if (box.bottom > frame.height || box.top < 0) problems += "$t: mascot $box outside the card (h ${frame.height})"
@@ -131,20 +156,47 @@ class MascotFitTest {
         assertTrue("${problems.size} problems:\n" + problems.take(12).joinToString("\n"), problems.isEmpty())
     }
 
-    /** Every schedule × SvitloBot case at 360 and 412 dp, font 1.0 and 1.3. */
+    /** Every schedule × SvitloBot case at 320–412 dp, font scale 1.0–1.5. */
     private fun sweep(lang: String, character: String, framing: String? = null) {
         sp.edit().putString("mascot_character", character).apply { if (framing != null) putString("iskra_hero_framing", framing) }.commit()
-        for ((w, font) in listOf(360 to 1f, 360 to 1.3f, 412 to 1f, 412 to 1.3f)) {
+        for ((w, font) in listOf(320 to 1.5f, 360 to 1f, 360 to 1.3f, 412 to 1f, 412 to 1.3f)) {
             RuntimeEnvironment.setQualifiers("$lang-w${w}dp-h800dp-xxhdpi")
             RuntimeEnvironment.setFontScale(font)
             for (k in cases) {
                 feed(k.sched); place(k.fact)
-                // The reported case must keep its mascot, not just hide him.
                 check("[$lang $character${framing?.let { " $it" } ?: ""} ${w}dp ×$font ${k.sched} fact=${k.fact}]",
-                    mustShow = w == 412 && font == 1f && k.sched == Sched.OFF_TO_END && k.fact == null)
+                    mustShow = true)
             }
         }
         RuntimeEnvironment.setFontScale(1f)
+    }
+
+    @Test fun warningsAndLargeText() {
+        for (lang in listOf("uk", "en")) for (width in listOf(320, 412, 640, 1024)) {
+            RuntimeEnvironment.setQualifiers("$lang-w${width}dp-h900dp-xhdpi")
+            RuntimeEnvironment.setFontScale(1.5f)
+            val label = "$lang $width"
+            feed(Sched.ON_COUNTDOWN)
+            place(null)
+            check("$label long countdown", true) { a, measure ->
+                a.findViewById<android.widget.TextView>(R.id.hero_countdown).apply {
+                    visibility = View.VISIBLE
+                    text = "23:59"
+                }
+                measure("23:59")
+            }
+            Prefs(ctx).fetchedAt = System.currentTimeMillis() - 7_200_000
+            check("$label stale", true)
+            feed(Sched.ON_COUNTDOWN, emergency = true)
+            check("$label emergency", true)
+            File(ctx.filesDir, "feed.json").delete()
+            check("$label no feed", true)
+            val prefs = Prefs(ctx)
+            prefs.updatePlace(prefs.places.first().copy(region = null, group = null))
+            check("$label setup", true)
+        }
+        RuntimeEnvironment.setFontScale(1f)
+        report()
     }
 
     /** The reported case: «Пацани», no SvitloBot, off with no change until the end of the schedule. */
@@ -175,10 +227,6 @@ class MascotFitTest {
 
     @Test fun lanternUk() { sweep("uk", "LANTERN"); report() }
 
-    /**
-     * English at 360 dp ×1.3 leaves him no room. In 2.0.0 that hung the card in an endless relayout (the stored
-     * 1 px size never equalled the negative one), so this test never finished on the old code.
-     */
     @Test fun lanternEn() { sweep("en", "LANTERN"); report() }
 
     @Test fun iskraUk() { sweep("uk", "ISKRA", "WAIST"); sweep("uk", "ISKRA", "FULL"); report() }

@@ -40,7 +40,7 @@ class MapActivity : AppCompatActivity() {
                         return true
                     }
                     // Stay on the map; other sites are not needed here.
-                    return !host.endsWith("svitlobot.in.ua")
+                    return url.scheme != "https" || (host != "svitlobot.in.ua" && !host.endsWith(".svitlobot.in.ua"))
                 }
             }
         }

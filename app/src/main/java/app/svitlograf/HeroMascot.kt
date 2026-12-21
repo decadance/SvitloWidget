@@ -13,5 +13,6 @@ interface HeroMascot {
     val debugOn: Boolean
     fun show(visible: Boolean, configured: Boolean, state: Power, now: LocalDateTime, since: LocalDateTime?, change: LocalDateTime?,
              offTodayMin: Int, deviation: Deviation)
+    fun shareArt(): android.graphics.Bitmap?
     fun openDebug()
 }

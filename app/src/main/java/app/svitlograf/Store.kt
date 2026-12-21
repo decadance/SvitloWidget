@@ -6,7 +6,6 @@ import androidx.core.content.edit
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -145,16 +144,17 @@ class Prefs(private val ctx: Context) {
 
     /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
     fun isStale(region: String?, group: String? = null): Boolean = heldAt(region, group) != null ||
+        Backup.fetchedAt(ctx, region, group) == 0L ||
         fetchedAt(region, group).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
 
     /** When the held data shown for [region] / [group] was last seen; null when it isn't held ([Held]). */
     fun heldAt(region: String?, group: String? = null): Long? =
-        if (Backup.fetchedAt(ctx, region) != null) null else Held.heldAt(ctx, region, group)
+        if (Backup.fetchedAt(ctx, region, group) != null) null else Held.heldAt(ctx, region, group)
 
     /** When the data shown for [region] / [group] was last checked. */
     fun fetchedAt(region: String?, group: String? = null): Long = when {
         region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
-        else -> Backup.fetchedAt(ctx, region)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
+        else -> Backup.fetchedAt(ctx, region, group)?.takeIf { it > 0 } ?: Held.heldAt(ctx, region, group) ?: fetchedAt
     }
 
     fun lastReminded(key: String): Long = sp.getLong("reminded_$key", 0)
@@ -269,6 +269,11 @@ class Prefs(private val ctx: Context) {
     }
 }
 
+internal fun File.replaceCache(dst: File) {
+    java.nio.file.Files.move(toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+}
+
 object Store {
     private fun file(ctx: Context) = File(ctx.filesDir, "feed.json")
     private fun stamp(f: File) = f.lastModified() xor f.length()
@@ -294,8 +299,10 @@ object Store {
         }
         val base = if (mainStamp == 0L) null else loadMain(f, mainStamp)
         val withVolyn = Volyn.merge(base, if (volynStamp == 0L) null else Volyn.load(ctx))
-        val withBackup = Backup.merge(withVolyn, Backup.load(ctx), Backup.overrides(ctx))
-        return Held.merge(withBackup, Held.load(ctx)).also {
+        val withHeld = Held.merge(withVolyn, Held.load(ctx))
+        val extra = Backup.load(ctx)
+        val missing = extra.filter { withVolyn?.region(it.id) == null }.map { it.id }
+        return Backup.merge(withHeld, extra, Backup.overrides(ctx) + missing).also {
             merged = Merged(mainStamp, volynStamp, backupStamp, heldStamp, it)
         }
     }
@@ -315,57 +322,53 @@ object Store {
         class Failed(val error: String) : Result()
     }
 
-    /** ~7 KB gzipped; the whole feed is kept so switching region needs no refetch. */
-    fun fetch(ctx: Context): Result {
+    fun fetch(ctx: Context, get: (String, String?) -> Net.Reply = { url, tag -> Net.get(url, etag = tag) }): Result {
         val prefs = Prefs(ctx)
-        var conn: HttpURLConnection? = null
+        val dst = file(ctx)
         val tmp = File(ctx.filesDir, "feed.json.tmp")
+        val host = Net.host(SOURCE_URL)
         return try {
-            val dst = file(ctx)
-            conn = (URL(SOURCE_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                setRequestProperty("User-Agent", "svitlograf-android")
-                prefs.etag?.let { if (dst.exists()) setRequestProperty("If-None-Match", it) }
-            }
-            when (val code = conn.responseCode) {
-                HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                    if (!frozen(storedDay(ctx))) prefs.recordNotModified(System.currentTimeMillis())
-                    Result.Unchanged
-                }
-                HttpURLConnection.HTTP_OK -> {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val feed = Parser.parse(body)
-                    val old = if (dst.exists()) runCatching { dst.readText() }.getOrNull() else null
-                    Held.update(ctx, old, prefs.fetchedAt, body)
-                    tmp.writeText(body)
-                    if (!tmp.renameTo(dst)) {
-                        tmp.copyTo(dst, overwrite = true)
-                        tmp.delete()
-                    }
-                    cache = stamp(dst) to feed
-                    val day = feedDay(body)
-                    // A feed still dated yesterday means its pipeline stalled: keep the data, but let it turn stale.
-                    if (frozen(day)) prefs.etag = conn.getHeaderField("ETag")
-                    else prefs.recordFetch(conn.getHeaderField("ETag"), System.currentTimeMillis())
-                    Result.Updated(feed)
-                }
-                else -> Result.Failed("HTTP $code").also { prefs.lastError = it.error }
-            }
+            val tag = if (dst.exists() && storedDay(ctx) != null && loadMain(ctx) != null) prefs.etag else null
+            val reply = get(SOURCE_URL, tag)
+            val now = System.currentTimeMillis()
+            if (reply.code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                require(tag != null)
+                if (!mainFrozen(ctx)) prefs.recordNotModified(now)
+                Result.Unchanged
+            } else {
+                val old = if (dst.exists()) dst.readText() else null
+                val (feed, day) = parseFresh(reply.body, old)
+                require(day <= LocalDate.now(KYIV)) { "future feed" }
+                tmp.writeText(reply.body)
+                Held.update(ctx, old, prefs.fetchedAt, reply.body)
+                tmp.replaceCache(dst)
+                cache = stamp(dst) to feed
+                merged = null
+                if (frozen(day)) prefs.etag = reply.etag else prefs.recordFetch(reply.etag, now)
+                Result.Updated(feed)
+            }.also { SourceHealth.record(ctx, "feed", true, host) }
         } catch (e: Exception) {
             tmp.delete()
             val msg = e.message ?: e.javaClass.simpleName
             prefs.lastError = msg
+            SourceHealth.record(ctx, "feed", false, host, e.javaClass.simpleName)
             Result.Failed(msg)
-        } finally {
-            conn?.disconnect()
         }
     }
 
     private val dayRe = Regex("\"date_today\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"")
 
     /** The feed's own "date_today"; null when it has none. */
-    fun feedDay(text: String): LocalDate? = dayRe.find(text)?.groupValues?.get(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    fun feedDay(text: String): LocalDate? = dayRe.find(text)?.groups?.get(1)?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    /** Parses a feed and refuses one undated or older than the stored feed, so a lagging mirror can't replace it. */
+    internal fun parseFresh(body: String, stored: String?, storedDay: LocalDate? = stored?.let { feedDay(it) }): Pair<Feed, LocalDate> {
+        val feed = Parser.parseNetwork(body)
+        val day = feedDay(body)
+        if (storedDay != null && (day == null || day < storedDay)) error("stale feed ${day ?: "no date"} < $storedDay")
+        require(feed.regions.isNotEmpty() && day != null) { "empty or undated feed" }
+        return feed to day
+    }
 
     fun frozen(day: LocalDate?, today: LocalDate = LocalDate.now(KYIV)): Boolean = day != null && day < today
 
@@ -376,15 +379,21 @@ object Store {
     /** The stored feed is still dated yesterday or earlier: its pipeline stalled. */
     fun mainFrozen(ctx: Context): Boolean = frozen(storedDay(ctx))
 
+    @Synchronized
     fun sync(ctx: Context): Boolean {
         val res = fetch(ctx)
         val main = loadMain(ctx)
         val isFrozen = mainFrozen(ctx)
         var volyn = false
         val volynThread = Thread { volyn = runCatching { Volyn.sync(ctx, main) }.getOrDefault(false) }.apply { start() }
-        val backup = runCatching { Backup.sync(ctx, main, isFrozen) }.getOrDefault(false)
+        val backup = runCatching { Backup.refresh(ctx, main, isFrozen || res is Result.Failed) }
+            .getOrElse {
+                SourceHealth.record(ctx, "backup", false, "local", it.javaClass.simpleName)
+                Backup.Refresh(false, false)
+            }
         volynThread.join()
-        if (res is Result.Updated || volyn || backup) load(ctx)?.let { announce(ctx, it) }
+        if (backup.changed) merged = null
+        if (res is Result.Updated || volyn || backup.changed) load(ctx)?.let { announce(ctx, it) }
         val dtekThread = Thread { runCatching { Dtek.syncAll(ctx) } }.apply { start() }
         Svitlobot.syncAll(ctx)
         dtekThread.join()
@@ -393,7 +402,7 @@ object Store {
         Shortcuts.update(ctx)
         Previews.publish(ctx)
         Alarms.reschedule(ctx)
-        return res !is Result.Failed
+        return res !is Result.Failed || backup.covered
     }
 
     private fun announce(ctx: Context, feed: Feed) {
@@ -403,17 +412,19 @@ object Store {
         val multi = places.size > 1
         for (s in Schedules.followed(places)) {
             val region = feed.region(s.region) ?: continue
+            if (Backup.fetchedAt(ctx, s.region, s.group) == 0L) continue
             val seen = prefs.seen(s.region, s.group)
             val wantChanges = s.places.any { it.notifyChanges }
             if (seen != null && wantChanges) {
                 val changes = Diff.changes(seen, region, s.group, today)
-                if (changes.isNotEmpty()) Notifier.scheduleChanged(ctx, s, region, changes, multi)
+                if (changes.isNotEmpty()) Notifier.scheduleChanged(ctx, s, region, changes, multi, seen)
             }
             val current = region.days(s.group).filter { it.date >= today }.associate { it.date to it.signature }
             prefs.setSeen(s.region, s.group, seen.orEmpty().filterKeys { it >= today } + current)
         }
         for (regionId in places.filter { it.configured && it.notifyChanges }.mapNotNull { it.region }.distinct()) {
             val region = feed.region(regionId) ?: continue
+            if (Backup.fetchedAt(ctx, regionId) == 0L) continue
             if (region.emergency != prefs.emergencySeen(regionId)) Notifier.emergency(ctx, region, region.emergency)
             prefs.setEmergencySeen(regionId, region.emergency)
         }

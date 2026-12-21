@@ -1,10 +1,10 @@
-# Play Data safety review · Svitlograf 2.2.0 (23)
+# Play Data safety review · Svitlograf 2.2.1 (24)
 
-Prepared for app.svitlograf, 19 December 2026. Version 2.1.1 also checks DTEK. The form applies across distributed versions and regions.
+Prepared for app.svitlograf, 20 December 2026. Version 2.1.1 also checks DTEK. The form applies across distributed versions and regions.
 
-## Console draft
+## Console preview checked 20 December 2026
 
-| Question | Draft response | Basis |
+| Question | Preview / review | Basis |
 |---|---|---|
 | Collects and shares | Yes | All four types below are optional. Third-party retention is unknown, so none are marked ephemeral. |
 | Address | App functionality | DTEK receives the street and sometimes town. Background checks continue while the address is saved. |
@@ -20,8 +20,8 @@ Prepared for app.svitlograf, 19 December 2026. Version 2.1.1 also checks DTEK. T
 - AddressActivity requires an explicit opt-in before loading DTEK. After opt-in, AddressActivity.pickStreet queries the selected street as soon as it is chosen, before saving. Dtek.form sends street, city where supported and a request timestamp. The building is matched locally. Dtek.syncAll and onOpen repeat the lookup for saved addresses with consent. Older addresses default to paused. Withdrawal retains the local address and stops future checks. The app may use the operator's WebView, session cookies and anti-bot services.
 - Store, Backup and Volyn fetch public schedules. Region-specific paths may indicate a region of interest. Volyn's search uses a constant substring. No GPS or user-entered building number is included in those requests.
 - Svitlobot loads a selected public channel path from Telegram. MapActivity embeds the SvitloBot map. A channel name identifies public content, not a Telegram login. No private messages or contact list are accessed.
-- HomeActivity.share hands a place label, region, group and schedule to the Android share sheet. AppLog.share passes diagnostic text (device model, OS, app version, display metrics, stack traces) only after a separate user action. No automatic crash upload or developer analytics endpoint. Treat these as explicit user-directed exports. Do not assume logs are redacted.
-- Android backup is enabled. Local preferences, caches and logs may be restored. No billing, advertising SDK, analytics SDK or advertising ID permission in this build.
+- HomeActivity.share hands a place label, region, group and schedule to the Android share sheet. AppLog.share passes diagnostic text (device model, OS, app version, display metrics, stack traces) only after a separate user action. No automatic crash upload or developer analytics endpoint. Treat these as explicit user-directed exports. Version 2.2.1 omits exception messages and thread names and filters legacy reports before sharing.
+- Version 2.2.1 opts out of Android Auto Backup and excludes app storage from cloud and device transfer rules. Older builds allowed Android backup. No billing, advertising SDK, analytics SDK or advertising ID permission in this build.
 
 ## Android 16 emulator check, 19 December 2026
 
@@ -29,11 +29,12 @@ Play Debug 2.2.0 (23), WebView 133.0.6943.137. MapActivity loaded over HTTPS wit
 
 Dtek.web returned street data for OEM, KREM, DNEM and KEM. The cookie sets included visid_incap_* and incap_ses_*, with no _ga observed. The WebView filters other hosts. Earlier HTTP header checks showed visitor cookies lasting about one year. No personal address was entered. This test covered street discovery, not a saved-address sync. Volyn uses PHPSESSID outside WebView.
 
-The bilingual [policy](https://beta.decadance.me/svitlograf/privacy.html) was deployed separately. Google Play remains in draft.
+The 2.2.0 [policy](https://beta.decadance.me/svitlograf/privacy.html) was deployed separately.
 
-## Before submitting
+## Release review
 
-1. The release candidate includes per-address consent. The 2.2.0 policy covers both withdrawal and removal.
-2. Recheck the store preview against this draft. No tracking claims, deletion guarantees or independent security certification are assumed.
+The signed-in Play Console preview listed all four types as both collected and shared. Collection was optional for each. The preview showed encrypted transport and the policy URL above. No answers were changed or submitted. The 2.2.0 WebView observations above remain relevant to older distributed builds. Opening an operator link from onboarding uses the external browser without adding the selected address.
+
+Deploy the revised policy with the release. Earlier backups are not erased by this change. The app has no server-side deletion endpoint.
 
 [Google Play Data safety definitions](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) · [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en)

@@ -336,8 +336,28 @@ object Svitlobot {
                 old?.candidates.orEmpty(), e.message ?: e.javaClass.simpleName,
             )
         }
-        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putString("sb_$name", state.toJson()) }
-        return state
+        return record(ctx, state)
+    }
+
+    @Synchronized
+    internal fun record(ctx: Context, next: State): State {
+        val name = next.name
+        val old = state(ctx, name)
+        if (old != null && (next.checkedAt < old.checkedAt ||
+                (next.since != null && old.since != null && next.since < old.since))) return old
+        val saved = if (next.on == null && old?.on != null)
+            State(name, next.title, old.checkedAt, old.on, old.since, next.region, next.group, next.candidates, next.error)
+        else next
+        ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putString("sb_$name", saved.toJson()) }
+        if (old?.on != null && next.on != null && old.on != next.on && next.error == null &&
+            old.since != null && next.since != null && next.since > old.since &&
+            kyivMillisBetween(next.since, LocalDateTime.now(KYIV)) in 0..60 * 60_000L) {
+            for (p in Prefs(ctx).places) {
+                if (p.channel == name && (if (next.on) p.notifyOn else p.notifyOff))
+                    Notifier.powerChanged(ctx, p, next, old)
+            }
+        }
+        return saved
     }
 
     private val stateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, State?>>()

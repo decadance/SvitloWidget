@@ -50,6 +50,19 @@ class MascotRenderTest {
         return name to bmp
     }
 
+    @Test @Config(qualifiers = "uk") fun sharedPortraitIgnoresHeroAspectRatio() {
+        val day = DaySlots(java.time.LocalDate.of(2026, 12, 20), BooleanArray(48) { it < 15 || it in 21..35 || it >= 42 })
+        for (ch in MascotView.Character.entries) {
+            val view = MascotView(ctx).apply { character = ch; mood = MascotView.Mood.CANDLE }
+            view.layout(0, 0, 240, 520)
+            val tall = view.cardPortrait()
+            view.layout(0, 0, 520, 240)
+            org.junit.Assert.assertTrue(tall.sameAs(view.cardPortrait()))
+            val card = ScheduleCard.render(ctx, "м. Дніпро (ДнЕМ) · черга 13.1", listOf(day), null, tall)
+            File(out, "card_$ch.png").outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
     @Test
     fun renderMascotGallery() {
         val tiles = mutableListOf<Pair<String, Bitmap>>()

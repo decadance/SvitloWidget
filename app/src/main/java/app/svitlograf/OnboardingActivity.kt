@@ -362,7 +362,47 @@ class OnboardingActivity : AppCompatActivity() {
             val g = ids.firstOrNull()?.let { group.findViewById<Chip>(it).tag as String }
             if (g != place.group) { changed(place.copy(group = g)); showResult(v) }
         }
+        if (feed == null) {
+            label(extra, R.string.group_offline, 8)
+            extra.addView(MaterialButton(this).apply {
+                setText(R.string.retry)
+                setOnClickListener { Sync.now(this@OnboardingActivity) }
+            })
+        } else if (region != null) {
+            extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                setText(R.string.group_help)
+                setOnClickListener { groupHelp(region.id) }
+            })
+        }
         showResult(v)
+    }
+
+    private fun groupHelp(region: String) {
+        val actions = linkedMapOf<Int, () -> Unit>()
+        if (Dtek.Site.of(region) != null) actions[R.string.onb_dtek_button] = {
+            startActivity(Intent(this, AddressActivity::class.java).putExtra(AddressActivity.EXTRA_PLACE, place.id))
+        }
+        actions[R.string.group_map] = {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.group_info)
+                .setPositiveButton(R.string.sb_map) { _, _ ->
+                    startActivity(Intent(this, MainActivity::class.java).setAction(Shortcuts.ACTION_MAP)
+                        .putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_PLACE))
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        operatorSite(region)?.let { url ->
+            actions[R.string.group_site] = {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
+                    .onFailure { android.widget.Toast.makeText(this, url, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.group_help)
+            .setItems(actions.keys.map { getString(it) }.toTypedArray()) { _, index -> actions.values.elementAt(index)() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Why the exact address matters, and the way to the picker (DTEK regions, or no region yet). */
