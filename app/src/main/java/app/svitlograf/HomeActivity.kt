@@ -108,13 +108,25 @@ class HomeActivity : AppCompatActivity() {
         nav.isSaveFromParentEnabled = false
         val pages = findViewById<View>(R.id.pages)
         if (isRail) {
-            ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+            ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { root, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                nav.updatePadding(left = bars.left, top = bars.top + (16 * resources.displayMetrics.density).toInt(), bottom = bars.bottom + (16 * resources.displayMetrics.density).toInt())
-                pages.updatePadding(top = bars.top, right = bars.right, bottom = bars.bottom)
+                root.updatePadding(left = bars.left, right = bars.right)
+                nav.updatePadding(top = bars.top + (16 * resources.displayMetrics.density).toInt(), bottom = bars.bottom + (16 * resources.displayMetrics.density).toInt())
+                pages.updatePadding(top = bars.top, bottom = bars.bottom)
                 insets
             }
         } else {
+            val initialBottom = (nav.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+            ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                val lp = v.layoutParams as ViewGroup.MarginLayoutParams
+                val bottom = initialBottom + bars.bottom
+                if (lp.bottomMargin != bottom || lp.leftMargin != bars.left || lp.rightMargin != bars.right) {
+                    lp.setMargins(bars.left, lp.topMargin, bars.right, bottom)
+                    v.layoutParams = lp
+                }
+                insets
+            }
             ViewCompat.setOnApplyWindowInsetsListener(pages) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 v.updatePadding(left = bars.left, top = bars.top, right = bars.right)
@@ -287,8 +299,9 @@ class HomeActivity : AppCompatActivity() {
         // Content scrolls under the pill: every page gets room for it below its last item; the FAB sits above it.
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val root = findViewById<View>(R.id.root)
-            if (!iconOnly && v.width > root.width - 24 * d) { iconOnly = true; v.post { styleTabs(false) } }
-            val room = v.height + (v.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+            val margins = v.layoutParams as ViewGroup.MarginLayoutParams
+            if (!iconOnly && v.width > root.width - margins.leftMargin - margins.rightMargin - 24 * d) { iconOnly = true; v.post { styleTabs(false) } }
+            val room = v.height + margins.bottomMargin
             listOf(R.id.page_now, R.id.sch_scroll, R.id.page_settings, R.id.places_scroll).forEach { sid ->
                 findViewById<View>(sid).let { if (it.paddingBottom != room + (16 * d).toInt()) it.updatePadding(bottom = room + (16 * d).toInt()) }
             }

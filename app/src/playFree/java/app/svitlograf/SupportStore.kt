@@ -8,10 +8,11 @@ object SupportStore {
     const val CAN_SELL = false
     val PRODUCTS: List<String> = emptyList()
 
-    enum class Result { OK, CANCELED, PENDING, UNAVAILABLE, ERROR }
+    enum class Result { OK, EMPTY, CANCELED, PENDING, UNAVAILABLE, ERROR }
 
     fun start(ctx: Context, onChange: () -> Unit) = Unit
+    fun detach(listener: () -> Unit) = Unit
+    fun prepare(ctx: Context, done: (Result) -> Unit) = done(Result.UNAVAILABLE)
     fun price(productId: String): String? = null
     fun buy(activity: Activity, productId: String, onResult: (Result) -> Unit) = onResult(Result.UNAVAILABLE)
-    fun restore(ctx: Context, onDone: (Result) -> Unit) = onDone(Result.UNAVAILABLE)
 }

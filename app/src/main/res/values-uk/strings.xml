@@ -7,6 +7,7 @@
     <string name="power_on">Світло є</string>
     <string name="power_off">Світла немає</string>
     <string name="power_unknown">Немає графіка</string>
+    <string name="compact_no_address">Без адреси</string>
     <string name="power_setup">Не налаштовано</string>
     <string name="next_off">Вимкнуть о %1$s · через\u0020</string>
     <string name="next_on">Увімкнуть о %1$s · через\u0020</string>
@@ -553,4 +554,5 @@
     <string name="card_on">Світло є</string>
     <string name="card_fail">Не вдалося надіслати зображення. Спробуйте текст.</string>
     <string name="card_download">Завантажуйте Світлограф у Google Play</string>
+    <string name="alpha_promo">Тестували альфа-версію? Активуйте безкоштовний код за посиланням у Google Play і натисніть «Відновити покупки». Платити не потрібно.</string>
 </resources>

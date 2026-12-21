@@ -9,13 +9,13 @@
     android:orientation="horizontal">
 
     <!-- Side navigation rail -->
-    <LinearLayout
+    <ScrollView
         android:id="@+id/nav"
         android:layout_width="88dp"
         android:layout_height="match_parent"
         android:background="?attr/colorSurfaceContainerLow"
-        android:gravity="center"
-        android:orientation="vertical"
+        android:fillViewport="true"
+        android:scrollbars="none"
         android:paddingTop="16dp"
         android:paddingBottom="16dp">
 
@@ -23,9 +23,9 @@
             android:id="@+id/nav_tabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
+            android:gravity="center"
             android:orientation="vertical" />
-    </LinearLayout>
+    </ScrollView>
 
     <FrameLayout
         android:id="@+id/pages"

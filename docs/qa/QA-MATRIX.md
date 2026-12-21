@@ -52,7 +52,7 @@ ellipsized (except place names and other free text). It saves one PNG per findin
 | Адреси | cards (tap → Зараз), ⋮ menu (edit/delete), FAB add | RB crawl, DEV `newAddressThatIsLeftEmptyIsRemoved` |
 | Налаштування | theme, language, minutes before, toggles, mascot on/off, tour, widgets, about, debug panel | RB crawl (incl. recreate on theme/language), DEV `settingsThemeRoundTrip` |
 | Гардероб (sheet) | character switch, slot tabs, tiles, reset, close | RB crawl (sheet taps), DEV `wardrobeOpensWearsAndCloses`, `UnlocksTest` |
-| Підтримати (sheet) | 3 tiers, restore | hidden in alpha (`closedAlphaShipsWithoutPaywall`) |
+| Підтримати (sheet) | 3 tiers, restore | hidden in alpha (`paywallMatchesBuildFlag`) |
 | Адреса (MainActivity place) | region, groups, reminders, SvitloBot check/map/remove | RB crawl |
 | Віджети (MainActivity widgets) | sizes, looks, add to home screen | RB crawl, DEV pin |
 | Про застосунок | updates, privacy, debug outage buttons | RB crawl |

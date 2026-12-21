@@ -94,31 +94,6 @@ class QaWidgetMatrixTest {
     companion object {
         /** Place names, "region · group" lines, the classic header's fact note and the day's interval list end in "…" when long. */
         val ALLOWED_ELLIPSIS = setOf("name", "where", "title", "subtitle", "fact", "intervals")
-
-        /** Known minor findings at the smallest sizes (QA-REPORT.md, P3); anything else fails the test. */
-        val KNOWN = setOf(
-            // Glance 2×1: a right-aligned two-line label, measured wider than it draws (false positive).
-            "classic 1×2 look0 NO_SCHEDULE until cut at the bottom",
-            "classic 1×2 look1 NO_SCHEDULE until cut at the bottom",
-            "classic 2×1 look0 NO_SCHEDULE until ellipsized",
-            "classic 2×1 look0 SETUP status ellipsized",
-            "classic 2×1 look0 SETUP until ellipsized",
-            "classic 2×1 look1 EMERGENCY verb2 cut at the side",
-            "classic 2×1 look1 OFF verb2 cut at the side",
-            "classic 2×1 look1 ON verb2 cut at the side",
-            "classic 2×1 look1 STALE_FACT verb2 cut at the side",
-            "classic 2×2 look1 NO_SCHEDULE label ellipsized",
-            "classic 2×2 look1 SETUP status ellipsized",
-            "classic 2×2 look2 NO_SCHEDULE until ellipsized",
-            "classic 2×2 look2 SETUP status ellipsized",
-            "classic 4×2 look1 NO_SCHEDULE label ellipsized",
-            "v2 NEXT SETUP time cut at the bottom",
-            "v2 STATUS SETUP next cut at the bottom",
-            // Found when ON_TO_END was added (12.2026), not caused by its wording: the classic 4×3 interval line
-            // with three outages and no tomorrow line is measured wider than the widget. To check on a phone.
-            "classic 4×3+ look0 ON_TO_END intervals cut at the side",
-            "classic 4×3+ look1 ON_TO_END intervals cut at the side",
-        )
     }
 
     private fun name(id: Int) = if (id == View.NO_ID) "?" else runCatching { ctx.resources.getResourceEntryName(id) }.getOrDefault("#$id")
@@ -147,7 +122,8 @@ class QaWidgetMatrixTest {
                     // Names the user typed and the secondary fact line may be shortened by design.
                     if (ell && id !in ALLOWED_ELLIPSIS) findings += "$tag $id: ellipsized «$text»"
                     else if (textH > v.height + tol) findings += "$tag $id: cut at the bottom (${(textH - v.height) / d}dp) «$text»"
-                    else if (!ell && (0 until l.lineCount).any { l.getLineWidth(it) > v.width - v.compoundPaddingLeft - v.compoundPaddingRight + tol })
+                    // Exclude trailing whitespace and line breaks from the visible width.
+                    else if (!ell && (0 until l.lineCount).any { l.getLineMax(it) > v.width - v.compoundPaddingLeft - v.compoundPaddingRight + tol })
                         findings += "$tag $id: cut at the side «$text»"
                 }
             }
@@ -158,7 +134,9 @@ class QaWidgetMatrixTest {
         // One picture per kind of finding, for review.
         val fresh = findings.drop(before).map { f -> f.replace(Regex("\\d+x\\d+ \\w+\\] "), "] ").substringBefore(" «").replace(Regex("\\(.*"), "") }
             .filter { shot.add(it) }
-        if (fresh.isNotEmpty()) {
+        val example = tag.startsWith("[uk classic ") && (tag.endsWith("100x210 NO_SCHEDULE]") ||
+            tag.endsWith("170x95 SETUP]") || tag.endsWith("170x95 ON]") || tag.endsWith("360x420 ON_TO_END]"))
+        if (fresh.isNotEmpty() || example) {
             val bmp = Bitmap.createBitmap(w + 48, h + 48, Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp); cv.drawColor(0xFFB9C7DE.toInt()); cv.translate(24f, 24f); root.draw(cv)
             val file = tag.replace(Regex("[^\\w×]+"), "_").trim('_')
@@ -192,7 +170,12 @@ class QaWidgetMatrixTest {
                     val tag = "[$lang classic ${b.label} look$style ${w}x$h $st]"
                     val rv = runCatching { Widget.build(ctx, c.place, opts(w, h), c.now, c.region, SystemClock.elapsedRealtime(), style = { style }) }
                         .getOrElse { findings += "$tag CRASH ${it::class.simpleName}: ${it.message}"; continue }
-                    check(tag, rv.apply(ctx, FrameLayout(ctx)), w, h); renders++
+                    val root = rv.apply(ctx, FrameLayout(ctx))
+                    check(tag, root, w, h); renders++
+                    if ((b == Compact.Bucket.S12 || b == Compact.Bucket.S21) && st in listOf(St.SETUP, St.NO_SCHEDULE)) {
+                        val expected = ctx.getString(if (st == St.SETUP) R.string.compact_no_address else R.string.power_unknown)
+                        assertTrue("$tag ${texts(root)}", texts(root).count { it == expected } == 1)
+                    }
                 }
                 for (kind in V2Widgets.Kind.entries) {
                     // Smallest size each 2.0 widget can be resized to (widget_info_v2_*.xml).
@@ -243,17 +226,9 @@ class QaWidgetMatrixTest {
         }
     }
 
-    /** "[uk classic 2×1 look1 170x95 ON] verb2: cut at the side «…»" → "classic 2×1 look1 verb2 cut at the side". */
-    private fun key(f: String): String {
-        val m = Regex("""\[\w+ (\S+) (\S+)(?: (look\d))? \S+ (\S+)] (\S+): ([a-z ]+)""").find(f) ?: return f
-        val (fam, kind, look, state, id, what) = m.destructured
-        return listOf(fam, kind, look, state, id, what.trim()).filter { it.isNotEmpty() }.joinToString(" ")
-    }
-
     @Test fun everyWidgetEveryStateFits() {
         sweep("uk"); sweep("en")
         File(out, "widget-findings.txt").writeText(findings.joinToString("\n"))
-        val fresh = findings.filter { key(it) !in KNOWN }
-        assertTrue("${fresh.size} new findings, see build/qa/widget-findings.txt\n" + fresh.take(30).joinToString("\n"), fresh.isEmpty())
+        assertTrue(findings.take(30).joinToString("\n"), findings.isEmpty())
     }
 }

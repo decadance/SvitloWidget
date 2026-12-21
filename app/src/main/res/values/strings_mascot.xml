@@ -75,7 +75,6 @@
     <string name="wear_swapped_conflict">Removed conflicting item: %1$s</string>
     <string name="support_title">Support Svitlograf</string>
     <string name="support_body">Svitlograf is free and has no ads. Any one-time support opens the whole wardrobe of Ліхтарик and Іскра, including items added later.</string>
-    <string name="support_body_owned">Thank you, the wardrobe is already open! Any extra support still helps.</string>
     <string name="support_tier_small">A candle for Lantern · %1$s</string>
     <string name="support_tier_mid">A thermos of tea for Lantern · %1$s</string>
     <string name="support_tier_big">A power bank for Lantern · %1$s</string>
