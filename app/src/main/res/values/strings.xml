@@ -78,7 +78,7 @@
     <string name="footer_updated">Updated: %1$s</string>
     <string name="footer_never">not loaded yet</string>
     <string name="footer_error">Last error: %1$s</string>
-    <string name="footer_source">Data: DTEK, YASNO and regional oblenergos via the open UA-power-outages-monitor project (refreshed every ~5 min). The app checks it every 15 min. During emergency outages schedules don\'t apply. Svitlograf is not affiliated with DTEK, YASNO, the oblenergos or Ukrenergo.</string>
+    <string name="footer_source">Data: DTEK, YASNO and regional oblenergos via the open UA-power-outages-monitor project (refreshed every ~5 min). The app checks every 15 min and can use backup sources including YASNO and GitHub mirrors. During emergency outages schedules don\'t apply. Svitlograf is not affiliated with DTEK, YASNO, the oblenergos or Ukrenergo.</string>
 
     <string name="group_lower">group %1$s</string>
     <string name="place_group_fmt">%1$s · group %2$s</string>

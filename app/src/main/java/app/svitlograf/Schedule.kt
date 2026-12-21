@@ -97,6 +97,8 @@ object Parser {
 
     fun parse(json: String): Feed = Scanner(json).parseFeed()
 
+    internal fun parseNetwork(json: String): Feed = Scanner(json, true).parseFeed()
+
     internal fun parseHeld(json: String): Map<String, Held.Entry> = Scanner(json).parseHeld()
 
     internal fun parseBackup(json: String): BackupData = Scanner(json).parseBackup()
@@ -174,7 +176,7 @@ object Parser {
     }
 
     /** Zero-DOM single-pass JSON scanner for the feed format. */
-    private class Scanner(private val s: String) {
+    private class Scanner(private val s: String, private val strict: Boolean = false) {
         private var pos = 0
         private val len = s.length
         private val dates = HashMap<String, LocalDate?>(8)
@@ -509,6 +511,7 @@ object Parser {
                 }
             }
             expect('}')
+            if (strict && seen != (1L shl SLOTS) - 1) throw JSONException("Incomplete day")
             return off
         }
 

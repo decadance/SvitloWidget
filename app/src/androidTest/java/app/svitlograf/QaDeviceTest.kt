@@ -84,6 +84,7 @@ class QaDeviceTest {
         launchHome()
         val mascot = wait(res("hero_mascot"), 3_000) ?: return // the mascot can be turned off in settings
         mascot.click()
+        need(res("snackbar_action"), "wardrobe action").click()
         // The sheet: a character switch and item tiles.
         assertNotNull("wardrobe", dev.wait(Until.findObject(By.textContains("Ліхтарик").pkg(pkg)), 5_000)
             ?: dev.wait(Until.findObject(By.textContains("Lantern").pkg(pkg)), 2_000))
@@ -121,9 +122,15 @@ class QaDeviceTest {
     @Test fun pinWidgetReachesTheSystemDialog() {
         ctx.startActivity(Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_WIDGETS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        val add = dev.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("Додати на робочий стіл|Add to home screen")).pkg(pkg)), 6_000)
-        assertNotNull("add button", add)
-        add!!.click()
+        val selector = By.text(java.util.regex.Pattern.compile("Додати на робочий стіл|Add to home screen")).pkg(pkg)
+        val add = need(selector, "add button")
+        // Avoid a tap in the launcher's gesture area on edge-to-edge screens.
+        if (add.visibleCenter.y > dev.displayHeight * 0.9) {
+            val x = dev.displayWidth / 2
+            dev.swipe(x, dev.displayHeight * 3 / 4, x, dev.displayHeight / 2, 30)
+            dev.waitForIdle()
+        }
+        need(selector, "add button").click()
         // The launcher's pin dialog belongs to another app; we only check that it opened, then cancel.
         val opened = dev.wait({ dev.currentPackageName != pkg }, 5_000)
         shot("pin_dialog")

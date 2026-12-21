@@ -78,7 +78,7 @@
     <string name="footer_updated">Оновлено: %1$s</string>
     <string name="footer_never">ще не завантажено</string>
     <string name="footer_error">Остання помилка: %1$s</string>
-    <string name="footer_source">Дані: ДТЕК, YASNO та обленерго через відкритий проєкт UA-power-outages-monitor (оновлюється кожні ~5 хв). Застосунок перевіряє його раз на 15 хв. Під час екстрених відключень графіки не діють. Світлограф не пов’язаний із ДТЕК, YASNO, обленерго чи Укренерго.</string>
+    <string name="footer_source">Дані: ДТЕК, YASNO та обленерго через відкритий проєкт UA-power-outages-monitor (оновлюється кожні ~5 хв). Застосунок перевіряє графіки раз на 15 хв і за потреби використовує резервні джерела, зокрема YASNO та дзеркала GitHub. Під час екстрених відключень графіки не діють. Світлограф не пов’язаний із ДТЕК, YASNO, обленерго чи Укренерго.</string>
 
     <string name="group_lower">черга %1$s</string>
     <string name="place_group_fmt">%1$s · черга %2$s</string>
