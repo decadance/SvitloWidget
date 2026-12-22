@@ -80,12 +80,14 @@ object Compact {
         val unknown = if (snap.warning != null) R.string.status_short_unknown else R.string.power_unknown
         v.setTextViewText(R.id.status, ctx.getString(if (setup) R.string.compact_no_address else pick(R.string.power_on, R.string.power_off, unknown)))
         val next = snap.nextChange.takeIf { configured && snap.power != Power.UNKNOWN && !actual.offSchedule }
+        val emergency = snap.warning?.emergency == true
         if (snap.warning != null) {
-            val warning = ctx.getString(snap.warning.short)
-            val tiny = w < 220 || layout == R.layout.widget_c21b
-            v.setTextViewText(R.id.label, if (tiny) "⚠" else warning)
-            v.setTextViewText(R.id.verb2, if (tiny) "⚠" else warning)
-            v.setTextViewText(R.id.until, if (tiny) "⚠" else warning)
+            if (!emergency) {
+                val warning = if (w < 220 || layout == R.layout.widget_c21b) "⚠" else ctx.getString(snap.warning.short)
+                v.setTextViewText(R.id.label, warning)
+                v.setTextViewText(R.id.verb2, warning)
+                v.setTextViewText(R.id.until, warning)
+            }
             v.setTextViewText(R.id.verb, "")
             v.setTextViewText(R.id.at, "⚠")
             v.setViewVisibility(R.id.countdown, View.GONE)
@@ -95,7 +97,6 @@ object Compact {
             // The 4×2 ring leaves only the column beside it.
             val labelW = if (layout == R.layout.widget_c42b) w - h - 30 else w - 100
             v.setTextViewText(R.id.label, Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(labelW)).orEmpty())
-            if (layout == R.layout.widget_c21a && w < 200) v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
             v.setTextViewText(R.id.verb2, short)
             v.setTextViewText(R.id.until, short)
             v.setTextViewText(R.id.verb, "")
@@ -140,6 +141,24 @@ object Compact {
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         }
+        // Width left for the warning after padding, icons and adjacent text.
+        when (layout) {
+            R.layout.widget_c12a, R.layout.widget_c12b ->
+                v.fitEmergency(ctx, R.id.until, emergency, w - if (layout == R.layout.widget_c12a) 27 else 16, 12, wrap = true)
+            R.layout.widget_c21a -> v.fitEmergency(ctx, R.id.until, emergency, w - 82, if (actual.offSchedule && w < 200) 11 else 13, emergency && h >= 85)
+            R.layout.widget_c21b -> v.fitEmergency(ctx, R.id.verb2, emergency, w - 32, 12, wrap = true)
+            R.layout.widget_c21c -> v.fitEmergency(ctx, R.id.until, emergency, w - 76, 13, emergency)
+            R.layout.widget_c22a -> v.fitEmergency(ctx, R.id.until, emergency, minOf(w, h) - 48, 12, emergency)
+            R.layout.widget_c22b -> v.fitEmergency(ctx, R.id.label, emergency, w - 32, 13, emergency)
+            R.layout.widget_c22c -> v.fitEmergency(ctx, R.id.until, emergency, w - 28, 13)
+            R.layout.widget_c41a -> v.fitEmergency(ctx, R.id.until, emergency, w - 78 - (120 * ctx.resources.configuration.fontScale).toInt(), 12, emergency && h >= 85)
+            R.layout.widget_c41b -> v.fitEmergency(ctx, R.id.label, emergency, w - 16, 15)
+            R.layout.widget_c42a -> v.fitEmergency(ctx, R.id.label, emergency, w - 32, 13)
+            R.layout.widget_c42b -> {
+                v.fitEmergency(ctx, R.id.label, emergency, w - h - 14, 13, emergency)
+                v.setInt(R.id.intervals, "setMaxLines", if (snap.warning != null && h >= 180) 3 else 2)
+            }
+        }
         // Narrow 2×1 pill: "до 10:30" and the countdown don't both fit; the countdown stays.
         if (layout == R.layout.widget_c21a && next != null && !actual.offSchedule && w < 200) v.setViewVisibility(R.id.until, View.GONE)
         val fetched = prefs.fetchedAt(region?.id, group)
@@ -147,7 +166,7 @@ object Compact {
         val stale = prefs.isStale(region?.id, group)
         v.setTextViewText(R.id.subtitle, if (fetched == 0L) title else
             ctx.getString(if (stale) R.string.updated_stale_fmt else R.string.updated_fmt, title, kyivStamp(fetched)))
-        snap.today?.let { v.setTextViewText(R.id.intervals, ctx.getString(R.string.intervals_today, Notifier.describe(ctx, it))) }
+        v.setTextViewText(R.id.intervals, snap.today?.let { ctx.getString(R.string.intervals_today, snap.widgetIntervals(ctx, it)) }.orEmpty())
 
         // State colours and shapes; colour resources resolve in the launcher, so dark theme and Material You follow.
         val onContainer = pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface_variant)
@@ -159,9 +178,9 @@ object Compact {
             R.layout.widget_c41b -> pick(R.drawable.c_ic_on_glance, R.drawable.c_ic_off_glance, R.drawable.c_ic_unknown_glance)
             else -> pick(R.drawable.c_ic_on_oc, R.drawable.c_ic_off_oc, R.drawable.c_ic_unknown_oc)
         }
+        if (b == Bucket.S11) v.setContentDescription(android.R.id.background, snap.warning?.let { ctx.getString(it.short) })
         if (snap.warning != null && (layout == R.layout.widget_c11a || layout == R.layout.widget_c11b)) {
             v.setImageViewResource(R.id.icon, android.R.drawable.ic_dialog_alert)
-            v.setContentDescription(android.R.id.background, ctx.getString(snap.warning.short))
         } else v.setImageViewResource(R.id.icon, icon)
         when (layout) {
             R.layout.widget_c11a -> v.setColorStateList(R.id.countdown, "setTextColor", onContainer)

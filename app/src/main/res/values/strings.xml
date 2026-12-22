@@ -26,6 +26,7 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="no_schedule_yet">no schedule yet</string>
     <string name="no_outages">no outages</string>
+    <string name="no_planned_outages">no scheduled outages</string>
     <string name="intervals_today">Today: %1$s</string>
     <string name="intervals_tomorrow">Tomorrow: %1$s</string>
     <string name="refresh">Refresh</string>
@@ -495,7 +496,8 @@
     <string name="v2_log_sub">Share technical log to report a bug</string>
     <string name="v2_log_crash_sub">Crash detected — tap to send log</string>
     <string name="warn_old">⚠ Outdated</string>
-    <string name="warn_emergency">⚠ Emergency</string>
+    <string name="warn_emergency">⚠ Emergency outages</string>
+    <string name="warn_schedule">Schedule may not apply</string>
     <string name="warn_detail">⚠ Schedule may be outdated · %1$s</string>
     <string name="by_schedule">Scheduled</string>
     <string name="unknown_state">Status unknown</string>

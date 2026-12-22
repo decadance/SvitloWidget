@@ -81,6 +81,7 @@ class WidgetFitTest {
         RuntimeEnvironment.setFontScale(1.3f)
         sweep(odesa, "today only")
         sweep(withTomorrow(odesa), "today+tomorrow")
+        sweep(RegionData(odesa.id, odesa.nameUk, odesa.nameEn, true, odesa.groups), "emergency")
     }
 
     @Test fun twoCellWidgetKeepsBothBarsAndTheTodayLine() {

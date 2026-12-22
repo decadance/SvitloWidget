@@ -4,10 +4,10 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current release: **2.2.3** (versionCode **26**), tag `v2.2.3`, `svitlograf-2.2.3.apk` (SHA-256 `868fa3bbf133d97672de52e1d70235ff80be31c85a2a80df122ecd9f83780eb9`), 2026-12-21.
+- Current GitHub release: **2.2.4** (versionCode **29**), tag `v2.2.4`, `svitlograf-2.2.4.apk` (SHA-256 `92a64361ede22c02edd7faea8c696adcc69d52a65a12f751d86adffc51b3c1d4`), 2026-12-23.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
-- Google Play: account `decadance-dev`, app `app.svitlograf`, closed testing (Alpha). Production access available. Use `-PalphaOnly` for closed Alpha (free wardrobe, lifetime grants, no checkout). Play notes use the `<uk>` tag.
+- Google Play: account `decadance-dev`, app `app.svitlograf`. Codes 27 and 28 were used for Play billing builds. Production 2.2.5 (28) submitted for review on 2026-12-21. Use `-PalphaOnly` for closed Alpha (free wardrobe, lifetime grants, no checkout). Never promote the Alpha bundle to Production. Use the public billing sources and `-Pbilling -PpublicPlay` for Production. Play notes use the `<uk>` tag.
 
 ---
 
@@ -285,3 +285,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 2.2.1 | 24 | Power windows, schedule sharing, quiet hours and SvitloBot alerts |
 | 2.2.2 | 25 | Play Alpha lifetime grants, schedule failover, widget and tablet fixes |
 | 2.2.3 | 26 | GPV fallback for DTEK schedules, blurred status and navigation edges on phones |
+| 2.2.4 | 29 | GitHub and Alpha. Full emergency warnings, better text fit on small widgets and clearer schedule labels |

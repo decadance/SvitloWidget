@@ -20,6 +20,38 @@ import android.widget.RemoteViews
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
 
+internal fun Snapshot.widgetIntervals(ctx: Context, day: DaySlots) =
+    Logic.formatDay(day) ?: ctx.getString(if (warning == null) R.string.no_outages else R.string.no_planned_outages)
+
+/** Reset text overrides when the launcher reuses a view after an emergency. */
+internal fun RemoteViews.fitEmergency(
+    ctx: Context, id: Int, emergency: Boolean, widthDp: Int, sizeSp: Int, wrap: Boolean = false,
+) {
+    setInt(id, "setMaxLines", if (wrap) 2 else 1)
+    if (!emergency) {
+        setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sizeSp.toFloat())
+        setContentDescription(id, null)
+        return
+    }
+    val label = ctx.getString(R.string.warn_emergency)
+    val metrics = ctx.resources.displayMetrics
+    val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply { typeface = V2.sans(600) }
+    val width = widthDp * metrics.density * 0.94f
+    val first = label.substringBeforeLast(' ')
+    val last = label.substringAfterLast(' ')
+    val size = (sizeSp downTo 9).firstOrNull {
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, it.toFloat(), metrics)
+        paint.measureText(label) <= width || (wrap && maxOf(paint.measureText(first), paint.measureText(last)) <= width)
+    }
+    setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, (size ?: sizeSp).toFloat())
+    setTextViewText(id, when {
+        size == null -> "⚠"
+        wrap && paint.measureText(label) > width -> "$first\n$last"
+        else -> label
+    })
+    setContentDescription(id, label)
+}
+
 /** The home-screen widget. Subclasses are presets in the widget picker: the same widget with a default size and look. */
 open class Widget : AppWidgetProvider() {
     /** The size and look this provider stands for in the picker; null for the base widget. */
@@ -89,7 +121,7 @@ open class Widget : AppWidgetProvider() {
 
         private data class SlackKey(
             val lang: String, val density: Float, val fontScale: Float, val heroStyle: Boolean,
-            val w: Int, val h: Int, val configured: Boolean, val emergency: Boolean,
+            val w: Int, val h: Int, val configured: Boolean, val offSchedule: Boolean,
             val hasFact: Boolean, val hasNext: Boolean, val alertLines: Int,
             val lineCount0: Int, val lineCount1: Int, val rowCount: Int,
         )
@@ -265,7 +297,7 @@ open class Widget : AppWidgetProvider() {
             val (widthDp, fullHeightDp) = sizeDp(options)
 
             fun dayLine(res: Int, day: DaySlots): String {
-                val base = ctx.getString(res, Notifier.describe(ctx, day))
+                val base = ctx.getString(res, snap.widgetIntervals(ctx, day))
                 return if (day.off.any { it }) ctx.getString(R.string.with_power_total, base, powerTotal(ctx, day)) else base
             }
             val lines = ArrayList<String>(2)
@@ -313,7 +345,7 @@ open class Widget : AppWidgetProvider() {
             val openPi = PendingIntent.getActivity(ctx, clickCode, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val refreshPi = PendingIntent.getBroadcast(ctx, 1, Intent(ctx, Widget::class.java).setAction(ACTION_REFRESH), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val key = SlackKey(
-                ctx.lang(), density, fontScale, heroStyle, widthDp, fullHeightDp, configured, snap.emergency,
+                ctx.lang(), density, fontScale, heroStyle, widthDp, fullHeightDp, configured, actual.offSchedule,
                 fact != null, next != null, alertLines,
                 lineCounts.getOrElse(0) { 0 }, lineCounts.getOrElse(1) { 0 }, rows.size,
             )
@@ -389,8 +421,11 @@ open class Widget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, if (heroStyle) R.layout.widget_hero else R.layout.widget)
             val fit = WidgetFit.choose(
                 heightDp, widthDp, prep.fontScale, prep.lineCounts, prep.alertLines, prep.rows.size, heroStyle,
+                alertReplacesPill = !actual.offSchedule,
             )
-
+            val headerWidth = widthDp - 44 - (if (fit.badge) 46 else 0) - (if (fit.refresh) 56 else 0)
+            val statusSp = if (fit.hero) 30f else 22f
+            v.setTextViewTextSize(R.id.status, TypedValue.COMPLEX_UNIT_SP, statusSp)
             when {
                 !configured -> {
                     v.setTextViewText(R.id.status, ctx.getString(R.string.power_setup))
@@ -405,7 +440,11 @@ open class Widget : AppWidgetProvider() {
                     v.setImageViewResource(R.id.badge, R.drawable.badge_off)
                 }
                 else -> {
-                    v.setTextViewText(R.id.status, ctx.getString(if (snap.warning != null) R.string.unknown_state else R.string.power_unknown))
+                    v.setTextViewText(R.id.status, ctx.getString(when {
+                        snap.warning == null -> R.string.power_unknown
+                        headerWidth < 8 * statusSp * prep.fontScale -> R.string.status_short_unknown
+                        else -> R.string.unknown_state
+                    }))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_unknown)
                 }
             }
@@ -428,6 +467,8 @@ open class Widget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.fact, View.VISIBLE)
             }
 
+            val emergency = snap.emergency && configured
+            val showAlert = emergency && fit.alert
             // Next change: a pill with a live countdown, or a plain line under the status when there's no room.
             val next = prep.next
             if (next != null) {
@@ -464,23 +505,23 @@ open class Widget : AppWidgetProvider() {
                 val form = if (fit.short && !heroStyle) Facts.Form.SHORT else Facts.formFor(widthDp - 40)
                 val pillText = Facts.note(ctx, actual, snap.nextChange, now, form) ?: ctx.getString(prep.idle)
                 v.setTextViewText(R.id.next_label, pillText)
-                v.setTextViewText(R.id.subtitle, if (fit.pill || !configured) prep.subtitle else Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(widthDp - 120)) ?: ctx.getString(prep.idle))
+                val subtitle = if (fit.pill || !configured || showAlert) prep.subtitle
+                    else Facts.note(ctx, actual, snap.nextChange, now, Facts.formFor(widthDp - 120)) ?: ctx.getString(prep.idle)
+                v.setTextViewText(R.id.subtitle, subtitle)
             }
             v.setViewVisibility(R.id.pill, if (fit.pill) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.refresh, if (fit.refresh) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.badge, if (fit.badge) View.VISIBLE else View.GONE)
-            if (fit.hero) {
-                v.setTextViewTextSize(R.id.status, TypedValue.COMPLEX_UNIT_SP, 30f)
-                if (!heroStyle) {
-                    v.setTextViewTextSize(R.id.next_label, TypedValue.COMPLEX_UNIT_SP, 16f)
-                    v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, 16f)
-                }
-            }
+            val pillSp = if (fit.hero && !heroStyle) 16 else 14
+            if (!heroStyle) v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, pillSp.toFloat())
             // Texts from the layout XML would be resolved by the launcher in the system language, not the app's.
             v.setTextViewText(R.id.alert, ctx.getString(R.string.emergency_banner))
             v.setTextViewText(R.id.upcoming_title, ctx.getString(R.string.upcoming_title))
-            v.setViewVisibility(R.id.alert, if (snap.emergency && configured && fit.alert) View.VISIBLE else View.GONE)
-            if (snap.emergency && configured && !fit.alert) v.setTextViewText(R.id.subtitle, ctx.getString(R.string.notif_emergency_on))
+            v.setViewVisibility(R.id.alert, if (showAlert) View.VISIBLE else View.GONE)
+            val compactWarning = emergency && !showAlert
+            val inPill = fit.pill && !actual.offSchedule
+            v.fitEmergency(ctx, R.id.subtitle, compactWarning && !inPill, headerWidth, 13)
+            v.fitEmergency(ctx, R.id.next_label, compactWarning && inPill, widthDp - 60, pillSp)
 
             if (configured && fit.timeline) {
                 val labels = Timeline.Labels(ctx.getString(R.string.today), ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_schedule_yet))
@@ -545,7 +586,7 @@ open class Widget : AppWidgetProvider() {
             val today = now.toLocalDate()
             val ahead = Logic.intervals(listOfNotNull(snap.today, snap.tomorrow)).filter { it.end.isAfter(now) }
             val rows = mutableListOf<Row>()
-            if (snap.today != null && ahead.none { it.start.toLocalDate() == today }) {
+            if (snap.warning == null && snap.today != null && ahead.none { it.start.toLocalDate() == today }) {
                 rows += Row(ctx.getString(R.string.today), ctx.getString(R.string.row_no_more), "", false)
             }
             ahead.forEach { iv ->
@@ -560,7 +601,7 @@ open class Widget : AppWidgetProvider() {
             }
             when {
                 snap.tomorrow == null && snap.today != null -> rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_schedule_yet), "", false)
-                snap.tomorrow != null && snap.tomorrow.off.none { it } ->
+                snap.warning == null && snap.tomorrow != null && snap.tomorrow.off.none { it } ->
                     rows += Row(ctx.getString(R.string.tomorrow), ctx.getString(R.string.no_outages), "", false)
             }
             return rows
@@ -623,7 +664,10 @@ object WidgetFit {
     const val HERO_EXTRA = 13f
 
     /** [lineCounts]: screen lines each interval text ("Today: …", "Tomorrow: …") takes; [alertLines]: the emergency banner's. */
-    fun choose(heightDp: Int, widthDp: Int, fontScale: Float, lineCounts: List<Int>, alertLines: Int, listCount: Int = 0, heroPill: Boolean = false): Fit {
+    fun choose(
+        heightDp: Int, widthDp: Int, fontScale: Float, lineCounts: List<Int>, alertLines: Int,
+        listCount: Int = 0, heroPill: Boolean = false, alertReplacesPill: Boolean = true,
+    ): Fit {
         val fs = fontScale.coerceAtLeast(0.85f)
         // "Back at 14:30 · in 1:48:55" needs ~260dp at normal font size.
         val short = widthDp - PADDING < NARROW_TEXT * fs
@@ -637,12 +681,13 @@ object WidgetFit {
         val top = heightDp - PADDING - header
         val refresh = widthDp >= NO_REFRESH
         val badge = widthDp >= NO_BADGE
-        fun Fit.header() = copy(short = short, refresh = refresh, badge = badge)
+        val bannerOnly = alertReplacesPill && alertLines > 0 && top >= alertH
+        fun Fit.header() = copy(short = short, refresh = refresh, badge = badge, pill = this.pill && !bannerOnly)
 
-        if (top < pill) return Fit(1, false, false, 0, timeline = false, pill = false, alert = false).header()
+        if (!bannerOnly && top < pill) return Fit(1, false, false, 0, timeline = false, pill = false, alert = false).header()
         // A tiny widget swaps the emergency banner for a short note under the status.
-        if (top < pill + alertH) return Fit(1, false, false, 0, timeline = false, alert = false).header()
-        val room = top - pill - alertH - TIMELINE_MARGIN
+        if (!bannerOnly && top < pill + alertH) return Fit(1, false, false, 0, timeline = false, alert = false).header()
+        val room = top - (if (bannerOnly) 0f else pill) - alertH - TIMELINE_MARGIN
         if (room < Timeline.heightDp(1, false)) return Fit(1, false, false, 0, timeline = false).header()
 
         fun linesH(n: Int) = if (n == 0) 0f else LINES_MARGIN + lineCounts.take(n).sum() * line

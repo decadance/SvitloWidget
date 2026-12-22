@@ -119,6 +119,8 @@ class QaWidgetMatrixTest {
                 if (l != null) {
                     val ell = (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 }
                     val textH = l.height + v.compoundPaddingTop + v.compoundPaddingBottom
+                    if (text.startsWith("⚠") && (ell || l.lineCount == 0 || l.getLineEnd(l.lineCount - 1) < v.text.length))
+                        findings += "$tag $id: incomplete warning «$text»"
                     // Names the user typed and the secondary fact line may be shortened by design.
                     if (ell && id !in ALLOWED_ELLIPSIS) findings += "$tag $id: ellipsized «$text»"
                     else if (textH > v.height + tol) findings += "$tag $id: cut at the bottom (${(textH - v.height) / d}dp) «$text»"
@@ -136,9 +138,11 @@ class QaWidgetMatrixTest {
             .filter { shot.add(it) }
         val example = tag.startsWith("[uk classic ") && (tag.endsWith("100x210 NO_SCHEDULE]") ||
             tag.endsWith("170x95 SETUP]") || tag.endsWith("170x95 ON]") || tag.endsWith("360x420 ON_TO_END]"))
-        if (fresh.isNotEmpty() || example) {
+        val emergency = tag.startsWith("[uk emergency ")
+        if (fresh.isNotEmpty() || example || emergency) {
             val bmp = Bitmap.createBitmap(w + 48, h + 48, Bitmap.Config.ARGB_8888)
-            val cv = Canvas(bmp); cv.drawColor(0xFFB9C7DE.toInt()); cv.translate(24f, 24f); root.draw(cv)
+            val cv = Canvas(bmp); cv.drawColor(if (emergency) 0xFF101010.toInt() else 0xFFB9C7DE.toInt())
+            cv.translate(24f, 24f); root.draw(cv)
             val file = tag.replace(Regex("[^\\w×]+"), "_").trim('_')
             File(png, "$file.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
@@ -202,6 +206,62 @@ class QaWidgetMatrixTest {
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(root); return out
+    }
+
+    @Test fun emergencyWithFreshPowerFact() {
+        for (lang in listOf("uk", "en")) {
+            RuntimeEnvironment.setQualifiers("$lang-w411dp-h891dp-night-420dpi")
+            val now = at(false)
+            val place = Place(1, "Home", odesa.id, "14.1", channel = "ch")
+            val day = DaySlots(now.toLocalDate(), BooleanArray(SLOTS))
+            val region = RegionData(odesa.id, odesa.nameUk, odesa.nameEn, true, mapOf("14.1" to listOf(day)))
+            val prefs = Prefs(ctx)
+            prefs.updatePlace(place)
+            val fact = Svitlobot.State("ch", "Ch", System.currentTimeMillis(), true, now.minusHours(1), null, null, emptyList(), null)
+            ctx.getSharedPreferences(Prefs.NAME, 0).edit().putString("sb_ch", fact.toJson()).commit()
+            val expected = ctx.getString(R.string.notif_emergency_on)
+            fun verify(root: View, name: String, w: Int, h: Int) {
+                val tag = "[$lang emergency $name ${w}x$h]"
+                check(tag, root, w, h)
+                val labels = texts(root)
+                assertTrue("$tag $labels", labels.count { expected in it.replace('\n', ' ') } == 1)
+                assertTrue("$tag $labels", labels.none { ctx.getString(R.string.no_outages) in it })
+                assertTrue("$tag $labels", ctx.getString(R.string.no_more_today) !in labels && ctx.getString(R.string.row_no_more) !in labels)
+                assertTrue(tag, root.findViewById<View>(R.id.countdown)?.visibility != View.VISIBLE)
+            }
+            for (scale in listOf(1f, 1.3f)) {
+                RuntimeEnvironment.setFontScale(scale)
+                for (kind in V2Widgets.Kind.entries) {
+                    val rv = V2Widgets.build(ctx, kind, place, 296, 202, now, prefs, Feed(listOf(region)), 1)
+                    val root = rv.apply(ctx, FrameLayout(ctx))
+                    verify(root, "$kind $scale", 296, 202)
+                    if (kind == V2Widgets.Kind.DAY) {
+                        val label = root.findViewById<TextView>(R.id.until)
+                        assertTrue(label.width <= root.height * 0.6f)
+                    }
+                    if (kind == V2Widgets.Kind.STATUS) {
+                        assertTrue(ctx.getString(R.string.power_on) in texts(root))
+                        if (scale == 1f) assertTrue(ctx.getString(R.string.v2_fact_on) in texts(root))
+                    }
+                }
+                for ((w, h) in listOf(180 to 80, 180 to 140, 260 to 160)) {
+                    val rv = V2Widgets.build(ctx, V2Widgets.Kind.STATUS, place, w, h, now, prefs, Feed(listOf(region)), 1)
+                    verify(rv.apply(ctx, FrameLayout(ctx)), "status $scale", w, h)
+                }
+                for ((w, h) in listOf(210 to 100, 210 to 210, 330 to 100, 330 to 210, 360 to 420)) {
+                    val bucket = Compact.bucket(w, h)!!
+                    for (style in 0 until bucket.count) {
+                        val rv = Widget.build(ctx, place, opts(w, h), now, region, style = { style })
+                        verify(rv.apply(ctx, FrameLayout(ctx)), "look$style $scale", w, h)
+                    }
+                }
+            }
+            val tiny = Widget.build(ctx, place, opts(90, 90), now, region, style = { 0 }).apply(ctx, FrameLayout(ctx))
+            assertTrue(expected in tiny.contentDescription.toString())
+            Widget.build(ctx, place, opts(90, 90), now, odesa, style = { 0 }).reapply(ctx, tiny)
+            assertTrue(tiny.contentDescription.isNullOrEmpty())
+        }
+        assertTrue(findings.joinToString("\n"), findings.isEmpty())
     }
 
     /** Off schedule, every widget shows the actual state and says it is off schedule, with no schedule countdown. */

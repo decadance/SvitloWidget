@@ -26,6 +26,7 @@
     <string name="tomorrow">Завтра</string>
     <string name="no_schedule_yet">графіка ще немає</string>
     <string name="no_outages">без відключень</string>
+    <string name="no_planned_outages">без планових відключень</string>
     <string name="intervals_today">Сьогодні: %1$s</string>
     <string name="intervals_tomorrow">Завтра: %1$s</string>
     <string name="refresh">Оновити</string>
@@ -493,7 +494,8 @@
     <string name="v2_log_sub">Поділитися технічним логом для звіту про помилку</string>
     <string name="v2_log_crash_sub">Виявлено збій — натисніть, щоб надіслати лог</string>
     <string name="warn_old">⚠ Застаріло</string>
-    <string name="warn_emergency">⚠ Екстрені</string>
+    <string name="warn_emergency">⚠ Екстрені відключення</string>
+    <string name="warn_schedule">Графік може не діяти</string>
     <string name="warn_detail">⚠ Графік може бути застарілим · %1$s</string>
     <string name="by_schedule">За графіком</string>
     <string name="unknown_state">Стан невідомий</string>

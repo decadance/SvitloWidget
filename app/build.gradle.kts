@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 37
         buildConfigField("boolean", "PUBLIC_PLAY", project.hasProperty("publicPlay").toString())
-        versionCode = 26
-        versionName = "2.2.3"
+        versionCode = 29
+        versionName = "2.2.4"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
