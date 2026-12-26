@@ -1,0 +1,21 @@
+<resources>
+    <string name="look_title">Оформлення</string>
+    <string name="look_style">Стиль інтерфейсу</string>
+    <string name="look_material">Material 3 Expressive</string>
+    <string name="look_reset">Стандартний</string>
+    <string name="look_live">Живе тло · Луг</string>
+    <string name="look_hint_full">Час доби змінюється автоматично. Тут можна переглянути день і ніч.</string>
+    <string name="look_plain">Без тла</string>
+    <string name="look_preview">На весь екран</string>
+    <string name="look_close">Закрити</string>
+    <string name="look_address">Вдома · 3.1</string>
+    <string name="look_power">Світло є</string>
+    <string name="look_until">До 18:00 за графіком</string>
+    <string name="look_return">За графіком до 21:30</string>
+    <string name="look_always">Завжди безкоштовно</string>
+    <string name="look_core">Графіки, адреси, сповіщення й віджети працюють однаково для всіх.</string>
+    <string name="look_ads">У Світлографі ніколи не буде реклами.</string>
+    <string name="look_tour">Світлограф у вашому стилі</string>
+    <string name="look_tour_free">Оберіть Material 3 Expressive або Скло. Обидва стилі працюють із тлом «Луг» або без нього.</string>
+    <string name="look_applied">Оформлення збережено</string>
+</resources>

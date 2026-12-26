@@ -65,7 +65,7 @@ class QaWidgetMatrixTest {
         val sp = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
         sp.edit().remove("sb_ch").commit()
         fun fact(on: Boolean, ageMin: Long, now: LocalDateTime) = sp.edit().putString("sb_ch", Svitlobot.State(
-            "ch", "Ch", System.currentTimeMillis() - ageMin * 60_000, on, now.minusMinutes(47), null, null, emptyList(), null,
+            "ch", "Ch", now.atZone(KYIV).toInstant().toEpochMilli() - ageMin * 60_000, on, now.minusMinutes(47), null, null, emptyList(), null,
         ).toJson()).commit()
         val place = Place(1, "Дім на Великого", odesa.id, "2.1", channel = "ch")
         val emergency = Feed(feed.regions.map { if (it.id == odesa.id) RegionData(it.id, it.nameUk, it.nameEn, true, it.groups) else it })
@@ -156,7 +156,9 @@ class QaWidgetMatrixTest {
     }
 
     @Before fun setup() {
-        File(ctx.filesDir, "feed.json").writeText(json)
+        val currentDay = java.time.LocalDate.now(KYIV)
+        File(ctx.filesDir, "feed.json").writeText(json.replace("2026-11-04", currentDay.toString())
+            .replace("2026-11-05", currentDay.plusDays(1).toString()))
         Prefs(ctx).apply {
             updatePlace(places.first().copy(name = "Дім на Великого", region = "odeska-oblast", group = "2.1", channel = "ch"))
             fetchedAt = System.currentTimeMillis() - 3 * 60_000
@@ -217,7 +219,7 @@ class QaWidgetMatrixTest {
             val region = RegionData(odesa.id, odesa.nameUk, odesa.nameEn, true, mapOf("14.1" to listOf(day)))
             val prefs = Prefs(ctx)
             prefs.updatePlace(place)
-            val fact = Svitlobot.State("ch", "Ch", System.currentTimeMillis(), true, now.minusHours(1), null, null, emptyList(), null)
+            val fact = Svitlobot.State("ch", "Ch", now.atZone(KYIV).toInstant().toEpochMilli(), true, now.minusHours(1), null, null, emptyList(), null)
             ctx.getSharedPreferences(Prefs.NAME, 0).edit().putString("sb_ch", fact.toJson()).commit()
             val expected = ctx.getString(R.string.notif_emergency_on)
             fun verify(root: View, name: String, w: Int, h: Int) {

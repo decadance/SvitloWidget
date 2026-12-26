@@ -2,17 +2,22 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services") version "4.6.0" apply false
+    id("com.google.firebase.crashlytics") version "3.0.8" apply false
 }
 
-// Release signing comes from keystore.properties (not in git). Without it, release falls back to debug signing.
+val firebase = file("google-services.json").isFile && !project.hasProperty("noFirebase") && !project.hasProperty("v2")
+if (firebase) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+
+// Release signing comes from keystore.properties (not in git). Missing credentials leave local release artifacts unsigned.
 val signing = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-// `-Pbilling`: the Play build with support purchases (Гардероб paywall, SupportStore in src/playBilling).
-// Off for now: the closed alpha has every item free, no billing library and no BILLING permission.
-val alphaOnly = project.hasProperty("alphaOnly")
-val billing = project.hasProperty("billing") || alphaOnly
+val appCode = 36
 
 android {
     namespace = "app.svitlograf"
@@ -22,9 +27,8 @@ android {
         applicationId = "app.svitlograf"
         minSdk = 26
         targetSdk = 37
-        buildConfigField("boolean", "PUBLIC_PLAY", project.hasProperty("publicPlay").toString())
-        versionCode = 29
-        versionName = "2.2.6"
+        versionCode = appCode
+        versionName = "2.3.0"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -36,24 +40,22 @@ android {
     productFlavors {
         // Sideloaded APK with self-updates from the Mac mini.
         create("github") {
+            buildConfigField("boolean", "PUBLIC_PLAY", "false")
             dimension = "dist"
             buildConfigField("String", "UPDATES_URL", "\"https://beta.decadance.me/svitlograf\"")
             buildConfigField("boolean", "DIRECT_BATTERY_REQUEST", "true")
         }
         // Google Play: no self-updates, no restricted permissions.
         create("play") {
-            buildConfigField("boolean", "ALPHA_ONLY", alphaOnly.toString())
+            buildConfigField("boolean", "PUBLIC_PLAY", "false")
             dimension = "dist"
             buildConfigField("String", "UPDATES_URL", "\"\"")
             buildConfigField("boolean", "DIRECT_BATTERY_REQUEST", "false")
         }
     }
 
-    // Ліхтарик, Іскра and the Гардероб live in src/play (code, art, rigs); the GitHub build has no mascots.
-    sourceSets.getByName("play") {
-        val store = if (billing) "src/playBilling/java" else "src/playFree/java"
-        java.directories += store
-        kotlin.directories += store
+    sourceSets.getByName("main") {
+        kotlin.directories += if (firebase) "src/connected/java" else "src/localOnly/java"
     }
 
     androidResources {
@@ -78,7 +80,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
         // `-Pproto`: a debug build that installs next to the real app, for trying prototypes on a phone.
         debug {
@@ -106,14 +108,16 @@ android {
 }
 
 dependencies {
+    if (firebase) {
+        implementation(platform("com.google.firebase:firebase-bom:34.7.0"))
+        implementation("com.google.firebase:firebase-crashlytics")
+        implementation("com.google.firebase:firebase-perf")
+        implementation("com.google.firebase:firebase-auth")
+    }
     implementation("androidx.work:work-runtime:2.11.2")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.activity:activity:1.13.0")
     implementation("com.google.android.material:material:1.14.0")
-    if (billing) {
-        "playImplementation"("com.android.billingclient:billing:9.2.1")
-    }
-
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.17")
@@ -129,8 +133,6 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1536m"
-    systemProperty("svitlograf.billing", billing.toString())
-    systemProperty("svitlograf.alphaOnly", alphaOnly.toString())
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     systemProperty("robolectric.dependency.repo.id", "gcs-central")
 }

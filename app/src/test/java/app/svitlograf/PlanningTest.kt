@@ -86,7 +86,6 @@ class PlanningTest {
         ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putBoolean(OnboardingActivity.DONE, true).apply()
         val activity = org.robolectric.Robolectric.buildActivity(HomeActivity::class.java).setup().visible()
         val home = activity.get()
-        assertEquals(home.getString(R.string.talk_setup), home.mascotLine())
         home.findViewById<android.view.View>(R.id.nav_settings).performClick()
         home.findViewById<android.view.View>(R.id.set_quiet).performClick()
         fun dialog() = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog

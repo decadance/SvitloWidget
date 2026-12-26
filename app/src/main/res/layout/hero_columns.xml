@@ -1,4 +1,4 @@
-<app.svitlograf.HeroColumns xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/hero_columns"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -82,4 +82,4 @@
             android:maxLines="1"
             android:textSize="72sp" />
     </LinearLayout>
-</app.svitlograf.HeroColumns>
+</LinearLayout>

@@ -270,7 +270,8 @@
                         android:id="@+id/btn_dtek_address"
                         style="@style/Widget.Material3Expressive.Button.TonalButton"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_marginTop="10dp"
                         android:text="@string/dtek_card_add" />
                 </LinearLayout>
@@ -325,29 +326,30 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:orientation="horizontal">
+                        android:orientation="vertical">
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_sb_map"
                             style="@style/Widget.Material3Expressive.Button.TonalButton"
-                            android:layout_width="0dp"
-                            android:layout_height="48dp"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="4dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:text="@string/sb_map" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_sb_check"
                             style="@style/Widget.Material3Expressive.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="48dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:text="@string/sb_check" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btn_sb_remove"
                             style="@style/Widget.Material3Expressive.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="48dp"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
                             android:text="@string/sb_remove"
                             android:textColor="?attr/colorError" />
                     </LinearLayout>
@@ -508,53 +510,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Prototype builds only: live notification debugging -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/debug_card"
-                style="@style/Seg"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:visibility="gone">
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <TextView style="@style/RowTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/debug_title" />
-                    <TextView android:id="@+id/debug_status" style="@style/RowSub" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_debug_soon"
-                        style="@style/Widget.Material3Expressive.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/debug_soon" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_debug_now"
-                        style="@style/Widget.Material3Expressive.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/debug_now" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_debug_end"
-                        style="@style/Widget.Material3Expressive.Button.TonalButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/debug_end" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_debug_clear"
-                        style="@style/Widget.Material3Expressive.Button.TextButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/debug_clear" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
             <!-- Widget look per size -->
             <TextView style="@style/SectionTitle" android:text="@string/section_looks" />
@@ -662,6 +618,12 @@
                 app:icon="@drawable/ic_sync"
                 app:iconGravity="textStart" />
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/about_tour"
+                style="@style/Widget.Material3Expressive.Button.TonalButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/onb_replay" />
             <TextView
                 android:id="@+id/footer"
                 android:layout_width="match_parent"
@@ -694,4 +656,22 @@
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+    <FrameLayout
+        android:id="@+id/pin_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="?attr/colorSurface"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="8dp"
+        android:visibility="gone">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/pin_widget"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="60dp"
+            android:text="@string/looks_add"
+            app:icon="@drawable/ic_add"
+            app:iconGravity="textStart"/>
+    </FrameLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

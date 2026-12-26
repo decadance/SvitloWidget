@@ -14,7 +14,7 @@ class FeedValidationTest {
     }
 
     @Test fun invalidSlotsNeverBecomePowerOn() {
-        for (value in listOf("2e", "2..5", "2-1", "-", "01", "1.", "1e+", "1e999", "1.5", "false", "null", "{}", "[]", "\"bad\"")) {
+        for (value in listOf("-1", "99", "3", "\"-1\"", "\"99\"", "2e", "2..5", "2-1", "-", "01", "1.", "1e+", "1e999", "1.5", "false", "null", "{}", "[]", "\"bad\"")) {
             reject(feed(""""00:00":$value"""))
         }
         reject(feed(""""00:00":2,"00:00":1"""))

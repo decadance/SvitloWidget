@@ -1,5 +1,8 @@
 package app.svitlograf
 
+import app.svitlograf.Diagnostics.Code as Outcome
+import app.svitlograf.Diagnostics.Stage as Step
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
@@ -377,6 +380,8 @@ object Dtek {
     fun save(ctx: Context, placeId: Int, house: House, street: Street?) =
         saveState(ctx, placeId, State(System.currentTimeMillis(), house, street?.updated, street?.via, street?.debug, null))
 
+    internal fun forgetCached(placeId: Int) { stateCache.remove(placeId) }
+
     fun clear(ctx: Context, placeId: Int) {
         stateCache.remove(placeId)
         sp(ctx).edit { remove("dtek_$placeId") }
@@ -547,7 +552,7 @@ object Dtek {
 
     /** Checks one address and stores the result. Off the main thread. */
     internal fun check(
-        ctx: Context, place: Place,
+        ctx: Context, place: Place, trace: Int = 0,
         lookup: (Context, Site, String?, String, () -> Boolean) -> Street = ::street,
     ): State? {
         val a = place.address?.takeIf { it.consented } ?: return null
@@ -555,27 +560,34 @@ object Dtek {
         if (!allowed()) return null
         val site = Site.byKey(a.site) ?: return null
         val now = System.currentTimeMillis()
+        val started = Diagnostics.clock()
+        var outcome = Outcome.OK
         val st = try {
             val r = lookup(ctx, site, a.city, a.street, ::allowed)
             val h = r.houses[a.house]
+            if (h == null) outcome = Outcome.NOT_FOUND
             State(now, h ?: House("", null, null, emptyList()), r.updated, r.via, r.debug, if (h == null) "house_not_found" else null)
         } catch (e: Exception) {
+            outcome = Diagnostics.reason(e)
             val old = state(ctx, place.id)
             State(old?.checkedAt ?: 0, old?.house, old?.updated, old?.via, e.message, e.message ?: e.javaClass.simpleName)
         }
-        if (!allowed()) return null
-        saveState(ctx, place.id, st)
+        synchronized(Prefs.placeLock) {
+            if (!allowed()) return null
+            saveState(ctx, place.id, st)
+        }
+        Diagnostics.event(ctx, Step.DTEK, outcome, trace, started)
         return st
     }
 
     /** From the periodic sync: every ~30 min, every ~15 min while an outage is on. */
-    fun syncAll(ctx: Context, force: Boolean = false) {
+    fun syncAll(ctx: Context, force: Boolean = false, trace: Int = 0) {
         val now = System.currentTimeMillis()
         Prefs(ctx).places.filter { it.address?.consented == true }.forEach { p ->
             val s = state(ctx, p.id)
             val every = if (active(ctx, p, now) != null) EVERY_ACTIVE_MS else EVERY_MS
             val due = s == null || s.error != null && now - s.checkedAt > 5 * 60_000 || now - s.checkedAt >= every
-            if (force || due) check(ctx, p)
+            if (force || due) check(ctx, p, trace)
         }
     }
 

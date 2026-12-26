@@ -50,7 +50,8 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/onb_next"
             android:layout_width="wrap_content"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
             android:minWidth="136dp"
             android:paddingStart="28dp"
             android:paddingEnd="28dp"

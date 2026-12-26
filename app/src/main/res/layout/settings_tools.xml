@@ -1,0 +1,123 @@
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+                <LinearLayout
+                    android:id="@+id/tools_menu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tools_glass"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/set_glass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone"
+                            android:text="@string/glass_title" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/edit_glass"
+                            style="@style/Widget.Material3Expressive.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone"
+                            android:text="@string/glass_edit" />
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/set_pin_nav"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:layout_marginTop="8dp"
+                            android:visibility="gone"
+                            android:saveEnabled="false"
+                            android:text="@string/pin_nav_debug" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tools_scene"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/set_meadow_demo"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="48dp"
+                            android:saveEnabled="false"
+                            android:visibility="gone"
+                            android:text="@string/meadow_demo" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/show_meadow"
+                            style="@style/Widget.Material3Expressive.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone"
+                            android:text="@string/meadow_show" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/meadow_measure"
+                            style="@style/Widget.Material3Expressive.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone"
+                            android:text="@string/meadow_measure" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tools_diagnostics"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+            <!-- Prototype builds only: live notification debugging -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/debug_card"
+                style="@style/Seg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView style="@style/RowTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/debug_title" />
+                    <TextView android:id="@+id/debug_status" style="@style/RowSub" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_debug_soon"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/debug_soon" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_debug_now"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/debug_now" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_debug_end"
+                        style="@style/Widget.Material3Expressive.Button.TonalButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/debug_end" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_debug_clear"
+                        style="@style/Widget.Material3Expressive.Button.TextButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/debug_clear" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+</merge>

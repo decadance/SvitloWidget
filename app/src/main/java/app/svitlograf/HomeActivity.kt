@@ -1,5 +1,7 @@
 package app.svitlograf
 
+import androidx.core.view.doOnPreDraw
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
@@ -62,10 +64,8 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private val sp: SharedPreferences by lazy { getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE) }
     companion object {
-        const val MASCOT_ON = "mascot_on"
     }
     /** Play build only; null in the GitHub build. */
-    private var mascot: HeroMascot? = null
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { render(); handler.postDelayed(this, 15_000) }
@@ -92,12 +92,20 @@ class HomeActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val opened = Diagnostics.clock()
+        val finishTrace = CloudReports.beginHomeDraw(applicationContext)
         setContentView(R.layout.activity_home)
+        window.decorView.doOnPreDraw {
+            window.decorView.post {
+                finishTrace?.invoke()
+                Diagnostics.event(applicationContext, Diagnostics.Stage.HOME_DRAW, Diagnostics.Code.OK,
+                    start = opened, value = Diagnostics.clock() - android.os.Process.getStartElapsedRealtime())
+            }
+        }
         prefs = Prefs(this)
         Notifier.createChannels(this)
         Sync.schedulePeriodic(this)
         if (Store.load(this) == null) Sync.now(this)
-        mascot = Mascots.create(this, findViewById(R.id.hero_frame)) { render() }
         selectFromIntent(intent)
         savedInstanceState?.let { page = it.getInt("page", page); dialTomorrow = it.getBoolean("dial"); schedTomorrow = it.getBoolean("sched"); pendingNew = it.getInt("new", -1) }
 
@@ -106,7 +114,7 @@ class HomeActivity : AppCompatActivity() {
         // Root and navigation change view types at 600dp. The selected page is saved separately.
         findViewById<View>(R.id.root).isSaveEnabled = false
         nav.isSaveFromParentEnabled = false
-        val pages = findViewById<View>(R.id.pages)
+        val pages = findViewById<EdgePages>(R.id.pages)
         if (isRail) {
             ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { root, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -116,7 +124,7 @@ class HomeActivity : AppCompatActivity() {
                 insets
             }
         } else {
-            (pages as EdgePages).follow(nav)
+            pages.follow(nav)
             val initialBottom = (nav.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
             ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -139,8 +147,30 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
+        if (glass) {
+            glassStyle = GlassStyle.load(this)
+            val root = findViewById<ViewGroup>(R.id.root)
+            Glass.install(root, nav, isRail, glassStyle)
+            if (!isRail && Build.VERSION.SDK_INT >= 33) pages.takeBackdrop(root)
+            pages.glassStyle = glassStyle
+        }
+        if (Look.load(this).live) {
+            if (isRail) protectWideCaptions()
+            meadow = MeadowView(this).also {
+                it.veil = if (glass) glassStyle[GlassSetting.VEIL] else Look.MATERIAL_VEIL
+                pages.addView(it, 0, FrameLayout.LayoutParams(-1, -1))
+            }
+        }
+        pages.bind(
+            listOf(R.id.page_now, R.id.page_schedule, R.id.page_places, R.id.page_settings),
+            prepare = { render(tabs[it].first) },
+            select = { selectTab(tabs[it].first) }
+        )
         setupNav()
+        if (BuildConfig.DEBUG) layoutInflater.inflate(R.layout.settings_tools, findViewById<LinearLayout>(R.id.settings_body), true)
         setupSettings()
+        settings = SettingsMenu(this, ::openMode)
+        settings.show(savedInstanceState?.getInt("settingsPanel") ?: R.id.settings_index)
         show(page)
 
         findViewById<MaterialButton>(R.id.btn_refresh).setOnClickListener {
@@ -185,6 +215,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
+        out.putInt("settingsPanel", settings.current)
         out.putInt("page", page); out.putBoolean("dial", dialTomorrow); out.putBoolean("sched", schedTomorrow); out.putInt("new", pendingNew)
     }
 
@@ -206,6 +237,12 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (lookChanged()) {
+            recreate()
+            return
+        }
+        settings.refresh()
+        meadow?.resume(true)
         prefs.place(pendingNew)?.let { p ->
             if (!p.configured && p.name.isBlank() && prefs.places.size > 1) removePlace(p.id)
         }
@@ -215,8 +252,15 @@ class HomeActivity : AppCompatActivity() {
         Dtek.onOpen(applicationContext)
     }
 
+    internal var diagnosticSample: FrameSample? = null
+
     override fun onPause() {
+        diagnosticSample?.finish()
+        powerTest?.stop()
+        meadowDialog?.dismiss()
+        meadow?.resume(false)
         super.onPause()
+        handler.removeCallbacks(syncAppearance)
         sp.unregisterOnSharedPreferenceChangeListener(listener)
         handler.removeCallbacks(tick)
     }
@@ -236,6 +280,23 @@ class HomeActivity : AppCompatActivity() {
     )
     /** Icons only: at large font sizes, or when the labelled pill would not fit the screen. */
     private var iconOnly = false
+    private fun protectWideCaptions() {
+        val surface = ColorUtils.setAlphaComponent(attr(com.google.android.material.R.attr.colorSurface), 218)
+        val d = resources.displayMetrics.density
+        for (id in intArrayOf(R.id.footer, R.id.places_hint)) {
+            findViewById<TextView>(id).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 18f * d
+                    setColor(surface)
+                }
+                val h = (16 * d).toInt()
+                val v = (12 * d).toInt()
+                setPadding(h, v, h, v)
+            }
+        }
+        findViewById<MaterialButton>(R.id.btn_all).backgroundTintList = ColorStateList.valueOf(surface)
+    }
+
     private val isRail: Boolean get() = findViewById<LinearLayout>(R.id.nav_tabs).orientation == LinearLayout.VERTICAL
 
     @Suppress("UNCHECKED_CAST")
@@ -245,6 +306,7 @@ class HomeActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val box = findViewById<LinearLayout>(R.id.nav_tabs)
         if (isRail) {
+            val rail = findViewById<View>(R.id.nav)
             tabs.forEach { (id, icon, label) ->
                 val item = LinearLayout(this).apply {
                     this.id = id
@@ -267,10 +329,10 @@ class HomeActivity : AppCompatActivity() {
                     addView(TextView(this@HomeActivity).apply {
                         tag = "label"
                         text = getString(label)
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
                         gravity = android.view.Gravity.CENTER
                         setTextAppearance(R.style.Type_LabelSmall)
+                        val needed = paint.measureText(text.toString()).toInt() + px(8)
+                        rail.layoutParams.width = maxOf(rail.layoutParams.width, needed.coerceAtMost(px(144)))
                     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * d).toInt() })
                 }
                 box.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -301,6 +363,11 @@ class HomeActivity : AppCompatActivity() {
 
         val nav = findViewById<View>(R.id.nav)
         val fab = findViewById<ExtendedFloatingActionButton>(R.id.fab_add)
+        fab.contentDescription = getString(R.string.add_place)
+        if (resources.configuration.screenWidthDp < 340 * resources.configuration.fontScale) {
+            fab.shrink()
+            fab.text = ""
+        }
         // Content scrolls under the pill: every page gets room for it below its last item; the FAB sits above it.
         nav.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val root = findViewById<View>(R.id.root)
@@ -331,6 +398,7 @@ class HomeActivity : AppCompatActivity() {
         val onText = attr(com.google.android.material.R.attr.colorOnSurface)
         val offFg = attr(com.google.android.material.R.attr.colorOnSurfaceVariant)
         if (isRail) {
+            val rail = findViewById<View>(R.id.nav)
             tabs.forEach { (id, _, _) ->
                 val item = box.findViewById<View>(id) ?: return@forEach
                 val active = id == page
@@ -373,6 +441,11 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun show(id: Int) {
+        if (id != R.id.nav_settings) {
+            powerTest?.stop()
+            if (settings.current != R.id.settings_index) settings.show(R.id.settings_index)
+        }
+        findViewById<EdgePages>(R.id.pages).resetSwipe()
         page = id
         findViewById<View>(R.id.page_now).visibility = if (id == R.id.nav_now) View.VISIBLE else View.GONE
         findViewById<View>(R.id.page_schedule).visibility = if (id == R.id.nav_schedule) View.VISIBLE else View.GONE
@@ -409,12 +482,24 @@ class HomeActivity : AppCompatActivity() {
         val change = snap.nextChange.takeIf { configured && scheduled != Power.UNKNOWN && !actual.offSchedule }
     }
 
-    private fun render() {
+    private var reportedSource: Diagnostics.Code? = null
+    private fun render(target: Int = page) {
         if (!::prefs.isInitialized) return
         val feed = Store.load(this)
         val now = LocalDateTime.now(KYIV)
         val d = Data(this, place, feed?.region(place.region), now)
-        when (page) {
+        val source = when {
+            d.actual.outage != null && d.actual.power == Power.OFF -> Diagnostics.Code.HOUSE
+            d.actual.since != null -> Diagnostics.Code.CHANNEL
+            d.warning != null -> Diagnostics.Code.STALE
+            d.scheduled == Power.UNKNOWN -> Diagnostics.Code.UNKNOWN
+            else -> Diagnostics.Code.SCHEDULE
+        }
+        if (reportedSource != source) {
+            reportedSource = source
+            Diagnostics.event(this, Diagnostics.Stage.DECISION, source)
+        }
+        when (target) {
             R.id.nav_now -> renderNow(d, feed)
             R.id.nav_schedule -> renderSchedule(d)
             R.id.nav_places -> renderPlaces(feed, now)
@@ -444,7 +529,10 @@ class HomeActivity : AppCompatActivity() {
                     text = p.displayName(ctx); isCheckable = true; isCheckedIconVisible = false
                     chipIcon = GradientDrawable().apply { shape = GradientDrawable.OVAL; setSize(24, 24) }
                     isChipIconVisible = true; chipIconSize = 10 * resources.displayMetrics.density
-                    setOnClickListener { prefs.selectedPlace = p.id; render() }
+                    setOnClickListener {
+                        if (glass) Glass.move(chips, places.indexOfFirst { it.id == prefs.selectedPlace }, chips.indexOfChild(this))
+                        prefs.selectedPlace = p.id; render()
+                    }
                 })
             }
         }
@@ -459,26 +547,18 @@ class HomeActivity : AppCompatActivity() {
             })
         }
 
+        if (glass) Glass.chips(chips, glassStyle)
+
         // Hero
-        val dbgTone = mascot?.debugTone
-        val toneState = dbgTone ?: d.state
+        val toneState = d.state
         val t = tone(toneState)
-        findViewById<MaterialCardView>(R.id.hero).setCardBackgroundColor(t.bg)
-        findViewById<TextView>(R.id.hero_debug).apply {
-            val on = mascot?.debugOn == true
-            visibility = if (on) View.VISIBLE else View.GONE
-            if (on) {
-                text = "DEBUG"; setTextColor(t.bg)
-                background = GradientDrawable().apply { cornerRadius = 8 * resources.displayMetrics.density; setColor(t.fg) }
-            }
-        }
-        val showMascot = mascot != null && sp.getBoolean(MASCOT_ON, true)
+        Glass.tint(findViewById(R.id.hero), t.bg, glass, glassStyle)
         findViewById<CookieView>(R.id.hero_badge).apply {
             set(t.strong, t.bg, toneState == Power.OFF)
-            visibility = if (showMascot) View.GONE else View.VISIBLE
+            visibility = View.VISIBLE
         }
         findViewById<View>(R.id.hero_text).updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            marginStart = if (showMascot) 0 else (16 * resources.displayMetrics.density).toInt()
+            marginStart = (16 * resources.displayMetrics.density).toInt()
         }
         val status = findViewById<TextView>(R.id.hero_status)
         val since = findViewById<TextView>(R.id.hero_since)
@@ -489,9 +569,6 @@ class HomeActivity : AppCompatActivity() {
         listOf(status, count).forEach { it.setTextColor(t.fg) }
         listOf(since, next).forEach { it.setTextColor(ColorUtils.setAlphaComponent(t.fg, 210)) }
         status.text = getString(when {
-            dbgTone == Power.ON -> R.string.power_on
-            dbgTone == Power.OFF -> R.string.power_off
-            dbgTone == Power.UNKNOWN -> R.string.power_unknown
             !d.configured -> R.string.v2_power_setup
             d.state == Power.UNKNOWN && d.warning != null -> R.string.unknown_state
             d.state == Power.ON -> R.string.power_on
@@ -504,16 +581,14 @@ class HomeActivity : AppCompatActivity() {
         since.text = if (start != null) getString(R.string.v2_since, start.format(hm), Widget.duration(this, kyivMillisBetween(start, d.now) / 60_000 * 60_000)) else ""
         val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
         val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
-        if (fresh && sb != null) {
-            since.text = getString(R.string.channel_status, kyivStamp(sb.checkedAt))
+        if (fresh && sb?.since != null && (d.actual.outage == null || (d.state == Power.ON) == sb.on)) {
+            since.text = getString(R.string.channel_status, sb.since.format(hm))
         } else if (d.warning == null && d.scheduled != Power.UNKNOWN && !d.actual.offSchedule) {
             val at = prefs.fetchedAt(d.region?.id, d.place.group)
             val source = if (at > 0) getString(R.string.by_schedule) + " · " + kyivStamp(at) else getString(R.string.by_schedule)
             since.text = listOf(source, since.text).filter { it.isNotEmpty() }.joinToString("\n")
         }
         since.visibility = if (since.text.isNotEmpty()) View.VISIBLE else View.GONE
-        mascot?.show(showMascot, d.configured, d.state, d.now,
-            d.actual.since ?: start, d.change, if (d.scheduled == Power.UNKNOWN) -1 else V2.offMinutes(d.snap.today), d.actual.deviation)
         val change = d.change
         if (d.warning != null) {
             next.text = listOfNotNull(d.warning.detail(this), Facts.note(this, d.actual, null, d.now)).joinToString("\n")
@@ -542,7 +617,6 @@ class HomeActivity : AppCompatActivity() {
             })
             count.visibility = View.GONE; wave.visibility = View.GONE
         }
-        if (showMascot && wave.visibility == View.GONE) wave.visibility = View.INVISIBLE
         if (sb == null) fact.visibility = View.GONE else {
             fact.text = if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
                 else if (d.actual.offSchedule) Facts.short(this, d.actual)
@@ -583,7 +657,7 @@ class HomeActivity : AppCompatActivity() {
         // Stats
         val offToday = V2.offMinutes(d.snap.today)
         val offTomorrow = d.snap.tomorrow?.let { V2.offMinutes(it) }
-        findViewById<MaterialCardView>(R.id.stat_today).setCardBackgroundColor(res(R.color.power_off_container))
+        Glass.tint(findViewById(R.id.stat_today), res(R.color.power_off_container), glass, glassStyle)
         listOf(R.id.stat_today_label, R.id.stat_today_value, R.id.stat_today_sub).forEach { findViewById<TextView>(it).setTextColor(res(R.color.power_off_on_container)) }
         findViewById<TextView>(R.id.stat_today_value).text = if (d.snap.today != null) Widget.duration(this, offToday * 60_000L) else "—"
         findViewById<TextView>(R.id.stat_today_sub).text = d.snap.today?.let { getString(R.string.v2_count, Logic.intervals(listOf(it)).size) } ?: getString(R.string.v2_unknown_yet)
@@ -668,6 +742,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun addRow(list: LinearLayout, time: String, sub: String, len: String, top: Float, bottom: Float) {
         val card = LayoutInflater.from(this).inflate(R.layout.item_v2_row, list, false) as MaterialCardView
+        if (glass) Glass.card(card, glassStyle)
         card.shapeAppearanceModel = ShapeAppearanceModel.builder()
             .setTopLeftCornerSize(top).setTopRightCornerSize(top).setBottomLeftCornerSize(bottom).setBottomRightCornerSize(bottom).build()
         card.findViewById<CookieView>(R.id.row_icon).set(res(R.color.power_off_container), res(R.color.power_off_on_container), true)
@@ -683,9 +758,20 @@ class HomeActivity : AppCompatActivity() {
         val today = d.now.toLocalDate()
         fun label(name: Int, date: java.time.LocalDate) =
             getString(name) + "\n" + date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + ", " + date.dayOfMonth + " " + date.month.getDisplayName(TextStyle.FULL, locale)
-        // Two lines: the day and its date (the button style would cut it to one).
-        findViewById<MaterialButton>(R.id.sch_today).apply { maxLines = 2; ellipsize = null; text = label(R.string.today, today) }
-        findViewById<MaterialButton>(R.id.sch_tomorrow).apply { maxLines = 2; ellipsize = null; text = label(R.string.tomorrow, today.plusDays(1)) }
+        fun dayButton(id: Int, name: Int, date: java.time.LocalDate) {
+            findViewById<MaterialButton>(id).apply {
+                val full = label(name, date)
+                val group = parent as View
+                val available = (group.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - px(48))) / 2
+                val compact = paint.measureText(full.substringAfter('\n')) + paddingStart + paddingEnd > available
+                setSingleLine(false)
+                ellipsize = null
+                contentDescription = full
+                text = if (compact) getString(name) + "\n" + date.format(DateTimeFormatter.ofPattern("dd.MM", locale)) else full
+            }
+        }
+        dayButton(R.id.sch_today, R.string.today, today)
+        dayButton(R.id.sch_tomorrow, R.string.tomorrow, today.plusDays(1))
 
         val day = if (schedTomorrow) d.snap.tomorrow else d.snap.today
         val chips = findViewById<ChipGroup>(R.id.sch_chips)
@@ -767,8 +853,14 @@ class HomeActivity : AppCompatActivity() {
             val d = Data(this, p, feed?.region(p.region), now)
             val t = tone(d.state)
             val card = LayoutInflater.from(this).inflate(R.layout.item_v2_place, list, false) as MaterialCardView
-            card.setCardBackgroundColor(t.bg)
-            card.findViewById<CookieView>(R.id.pl_badge).set(t.strong, t.bg, d.state == Power.OFF)
+            Glass.tint(card, t.bg, glass, glassStyle)
+            card.findViewById<CookieView>(R.id.pl_badge).apply {
+                if (resources.configuration.screenWidthDp < 340 * resources.configuration.fontScale) {
+                    layoutParams.width = px(34)
+                    layoutParams.height = px(34)
+                }
+                set(t.strong, t.bg, d.state == Power.OFF)
+            }
             listOf(R.id.pl_name, R.id.pl_where, R.id.pl_left, R.id.pl_until).forEach { card.findViewById<TextView>(it).setTextColor(t.fg) }
             card.findViewById<TextView>(R.id.pl_name).text = p.displayName(this)
             card.findViewById<TextView>(R.id.pl_where).text = when (d.state) {
@@ -876,6 +968,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun removePlace(id: Int) {
         prefs.deletePlace(id)
+        Previews.publish(this)
         Widget.updateAll(this)
         Alarms.reschedule(this)
         Live.refresh(this)
@@ -888,40 +981,156 @@ class HomeActivity : AppCompatActivity() {
     private fun openPlace(id: Int) = startActivity(
         Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, id).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_PLACE))
 
-    private fun openMode(mode: String) = startActivity(
+    private lateinit var settings: SettingsMenu
+    private val detail = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        if (BuildConfig.DEBUG && it.resultCode == RESULT_OK && it.data?.getBooleanExtra("tools", false) == true) {
+            openDeveloperMenu()
+        }
+    }
+
+    private fun openMode(mode: String) = detail.launch(
         Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id).putExtra(MainActivity.EXTRA_MODE, mode))
+
+    internal fun openDeveloperMenu() {
+        if (!BuildConfig.DEBUG) return
+        selectTab(R.id.nav_settings)
+        settings.show(R.id.tools_menu)
+    }
+
+    internal fun stopMeter() { powerTest?.stop() }
 
     private fun toggle(group: MaterialButtonToggleGroup, label: String, id: Int, tag: Any? = null) =
         group.addView((layoutInflater.inflate(R.layout.item_toggle, group, false) as MaterialButton).apply { this.id = id; this.tag = tag; text = label })
 
     private val minuteOptions = listOf(5, 10, 15, 30, 60)
 
-    private fun setupSettings() {
-        val theme = findViewById<MaterialButtonToggleGroup>(R.id.set_theme)
-        val themes = listOf(
-            AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM to R.string.v2_theme_system,
-            AppCompatDelegate.MODE_NIGHT_NO to R.string.v2_theme_light,
-            AppCompatDelegate.MODE_NIGHT_YES to R.string.v2_theme_dark,
-        )
-        val themeIds = themes.map { (mode, label) ->
-            View.generateViewId().also { vid -> toggle(theme, getString(label), vid, mode) }
-        }
-        val curTheme = sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        theme.check(themeIds[themes.indexOfFirst { it.first == curTheme }.coerceAtLeast(0)])
-        theme.addOnButtonCheckedListener { g, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
-            val m = g.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
-            if (m == sp.getInt(App.THEME_KEY, AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)) return@addOnButtonCheckedListener
-            sp.edit().putInt(App.THEME_KEY, m).apply()
-            AppCompatDelegate.setDefaultNightMode(m)
-        }
+    private var meadow: MeadowView? = null
+    private fun lookChanged(): Boolean {
+        val current = Look.load(this)
+        return glass != current.glass || (meadow != null) != current.live
+    }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && lookChanged()) {
+            handler.removeCallbacks(syncAppearance)
+            handler.post(syncAppearance)
+        }
+    }
+
+    private val syncAppearance = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            if (!lookChanged()) settings.refresh()
+            else recreate()
+        }
+    }
+    private var powerTest: MeadowPower? = null
+    private var meadowDialog: android.app.Dialog? = null
+    private val glass by lazy { Glass.enabled(this) }
+
+    private var glassStyle = GlassStyle()
+
+    private fun applyGlass(style: GlassStyle) {
+        val old = glassStyle
+        glassStyle = style
+        val line = old.width != style.width || old.line != style.line
+        if (line || old.alpha != style.alpha || old.tint != style.tint || old.shine != style.shine) {
+            Glass.cards(findViewById(R.id.root), style)
+            Glass.chips(findViewById(R.id.place_chips), style)
+        }
+        if (line || old.shine != style.shine || old[GlassSetting.BAR] != style[GlassSetting.BAR]) {
+            Glass.navigation(findViewById(R.id.nav), isRail, style)
+        }
+        findViewById<EdgePages>(R.id.pages).glassStyle = style
+        meadow?.veil = style[GlassSetting.VEIL]
+    }
+
+    private fun setupSettings() {
+        if (glass && BuildConfig.DEBUG) {
+            findViewById<View>(R.id.edit_glass).apply {
+                visibility = View.VISIBLE
+                setOnClickListener {
+                    powerTest?.stop()
+                    selectTab(R.id.nav_now)
+                    GlassEditor.open(this@HomeActivity, glassStyle, ::applyGlass)
+                }
+            }
+        }
+        if (meadow != null && BuildConfig.DEBUG) {
+            findViewById<MaterialSwitch>(R.id.set_meadow_demo).apply {
+                visibility = View.VISIBLE
+                setOnCheckedChangeListener { _, checked ->
+                    stopMeter()
+                    meadow?.demoStart = if (checked) SystemClock.uptimeMillis() else null
+                }
+            }
+            findViewById<TextView>(R.id.meadow_measure).apply {
+                visibility = View.VISIBLE
+                powerTest = MeadowPower(requireNotNull(meadow), this)
+            }
+            findViewById<View>(R.id.show_meadow).apply {
+                visibility = View.VISIBLE
+                setOnClickListener {
+                    powerTest?.stop()
+                    val dialog = android.app.Dialog(this@HomeActivity, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+                    val landscape = MeadowView(this@HomeActivity, clear = true).apply {
+                        demoStart = meadow?.demoStart
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                        contentDescription = getString(R.string.meadow_dismiss)
+                        setOnClickListener { dialog.dismiss() }
+                    }
+                    dialog.setContentView(landscape)
+                    dialog.setOnDismissListener {
+                        landscape.resume(false)
+                        meadowDialog = null
+                    }
+                    meadowDialog = dialog
+                    dialog.show()
+                    landscape.resume(true)
+                }
+            }
+        }
+        if (BuildConfig.DEBUG && !isRail) {
+            val bar = findViewById<View>(R.id.nav)
+            val params = bar.layoutParams as CoordinatorLayout.LayoutParams
+            val behavior = navBehavior
+            fun pin(pinned: Boolean) {
+                if (pinned) {
+                    behavior?.slideUp(bar, false)
+                    bar.translationY = 0f
+                }
+                params.behavior = if (pinned) null else behavior
+                bar.requestLayout()
+            }
+            findViewById<android.widget.CompoundButton>(R.id.set_pin_nav).apply {
+                visibility = View.VISIBLE
+                isChecked = sp.getBoolean("pin_nav_debug", false)
+                if (isChecked) pin(true)
+                setOnCheckedChangeListener { _, checked ->
+                    sp.edit().putBoolean("pin_nav_debug", checked).apply()
+                    pin(checked)
+                }
+            }
+        }
+        if (BuildConfig.DEBUG) findViewById<android.widget.CompoundButton>(R.id.set_glass).apply {
+            visibility = View.VISIBLE
+            isChecked = glass
+            isSaveEnabled = false
+            setOnCheckedChangeListener { _, enabled ->
+                if (enabled != Glass.enabled(context)) {
+                    Look.load(context).copy(glass = enabled).save(context)
+                    Widget.updateAll(applicationContext)
+                    recreate()
+                }
+            }
+        }
         val language = findViewById<MaterialButtonToggleGroup>(R.id.set_language)
         val langs = listOf("" to R.string.lang_system, "uk" to R.string.lang_uk, "en" to R.string.lang_en)
         val langIds = langs.map { (code, label) ->
             View.generateViewId().also { vid -> toggle(language, getString(label), vid, code) }
         }
         val current = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
+        language.fitLabels()
         language.check(langIds[langs.indexOfFirst { it.first == current }.coerceAtLeast(0)])
         language.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
@@ -953,26 +1162,8 @@ class HomeActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
         }
-        val m = mascot
-        if (m == null) {
-            // GitHub build: no mascot, so no switch for it; the language card closes the group.
-            val card = findViewById<MaterialCardView>(R.id.set_mascot_card)
-            findViewById<MaterialCardView>(R.id.set_language_card).shapeAppearanceModel = card.shapeAppearanceModel
-            card.visibility = View.GONE
-        } else if (BuildConfig.DEBUG) {
-            findViewById<View>(R.id.set_mascot_debug).apply { visibility = View.VISIBLE; setOnClickListener { selectTab(R.id.nav_now); m.openDebug() } }
-            findViewById<TextView>(R.id.set_mascot_debug_text).text = if (lang() == "uk") "Маскот: налагодження" else "Mascot: debug"
-        }
-        findViewById<MaterialSwitch>(R.id.set_mascot).setOnCheckedChangeListener { _, c ->
-            if (c == sp.getBoolean(MASCOT_ON, true)) return@setOnCheckedChangeListener
-            sp.edit().putBoolean(MASCOT_ON, c).apply()
-            render()
-        }
-        findViewById<View>(R.id.set_widgets).setOnClickListener { openMode(MainActivity.MODE_WIDGETS) }
-        findViewById<View>(R.id.set_about).setOnClickListener { openMode(MainActivity.MODE_ABOUT) }
         findViewById<View>(R.id.set_log).setOnClickListener {
-            AppLog.share(this)
-            renderSettings()
+            ProblemReport.open(this) { renderSettings() }
         }
         findViewById<View>(R.id.set_notif).setOnClickListener { notificationSettings(blockedChannels().firstOrNull()) }
         findViewById<View>(R.id.set_quiet).setOnClickListener {
@@ -1021,7 +1212,6 @@ class HomeActivity : AppCompatActivity() {
 
     private fun renderSettings() {
         findViewById<MaterialSwitch>(R.id.set_live).isChecked = prefs.liveUpdates
-        findViewById<MaterialSwitch>(R.id.set_mascot).isChecked = sp.getBoolean(MASCOT_ON, true)
         val allowed = Notifier.canPost(this)
         findViewById<MaterialButton>(R.id.set_quiet).text = Quiet.read(this).label(this)
         val blocked = blockedChannels()
@@ -1045,39 +1235,9 @@ class HomeActivity : AppCompatActivity() {
             add(if (at <= 0) getString(R.string.check_wait) else getString(
                 if (prefs.isStale(place.region, place.group)) R.string.tv_updated_stale else R.string.v2_updated, kyivStamp(at)))
         }.joinToString("\n")
-        findViewById<TextView>(R.id.set_about_sub).text = getString(R.string.v2_about_sub, BuildConfig.VERSION_NAME)
         findViewById<TextView>(R.id.set_log_sub).setText(
             if (AppLog.hasCrash(this)) R.string.v2_log_crash_sub else R.string.v2_log_sub,
         )
-    }
-
-    internal fun talkToMascot(wardrobe: () -> Unit) {
-        Snackbar.make(findViewById(R.id.pages), mascotLine(), Snackbar.LENGTH_LONG).apply {
-            if (!isRail) setAnchorView(findViewById<View>(R.id.nav))
-            setTextMaxLines(4)
-            setAction(R.string.wear_title) { wardrobe() }
-        }.show()
-    }
-
-    internal fun mascotLine(): String {
-        val now = LocalDateTime.now(KYIV)
-        val d = Data(this, place, Store.load(this)?.region(place.region), now)
-        if (!d.configured) return getString(R.string.talk_setup)
-        d.warning?.let { return it.detail(this) }
-        Facts.note(this, d.actual, d.snap.nextChange, now)?.let { return it }
-        if (d.snap.today == null) return getString(R.string.talk_wait)
-        val left = d.change?.let { kyivMillisBetween(now, it) }
-        if (left == null) return getString(when {
-            d.snap.tomorrow == null -> R.string.talk_tomorrow
-            d.state == Power.ON -> R.string.talk_clear
-            else -> R.string.no_change
-        })
-        if (left < 60_000) return getString(if (d.state == Power.ON) R.string.talk_charge else R.string.talk_soon)
-        val duration = Widget.duration(this, left)
-        val lines = mutableListOf(getString(if (d.state == Power.ON) R.string.talk_on else R.string.talk_off, duration))
-        if (d.state == Power.ON && left <= 30 * 60_000) lines.add(getString(R.string.talk_charge))
-        if (d.snap.tomorrow == null && now.hour >= 17) lines.add(getString(R.string.talk_tomorrow))
-        return lines.random()
     }
 
     private fun share() {
@@ -1099,7 +1259,7 @@ class HomeActivity : AppCompatActivity() {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                     startActivity(Intent.createChooser(send, null))
                 } else {
-                    ScheduleCard.share(this, where(d), days, d.warning?.detail(this), mascot?.shareArt())
+                    ScheduleCard.share(this, where(d), days, d.warning?.detail(this), null)
                 }
             }.show()
     }

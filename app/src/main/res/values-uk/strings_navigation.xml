@@ -1,0 +1,32 @@
+<resources>
+    <string name="ui_size">Розмір</string>
+    <string name="ui_variant">Вигляд</string>
+    <string name="ui_address_example">м. Київ, просп. Володимира Івасюка, 125-Б</string>
+    <string name="ui_sample">Тестова адреса</string>
+    <string name="ui_preview_note">Це перегляд. Зміни не буде збережено.</string>
+    <string name="ui_params">Параметри</string>
+    <string name="ui_help">Допомога та підтримка</string>
+    <string name="ui_info">Довідка</string>
+    <string name="ui_notify">Сповіщення</string>
+    <string name="ui_dev">Розробка · Debug</string>
+    <string name="ui_tools">Інструменти</string>
+    <string name="ui_screens">Перевірка екранів</string>
+    <string name="ui_user">Налаштування користувача</string>
+    <string name="ui_intro">Онбординг</string>
+    <string name="ui_first">Перший запуск без скидання</string>
+    <string name="ui_scenes">Живі фони</string>
+    <string name="ui_scene_help">Луг і час доби</string>
+    <string name="ui_scene_enable">Увімкнути живе тло</string>
+    <string name="ui_glass">Скло й навігація</string>
+    <string name="ui_glass_help">Прозорість, тинт і рамка</string>
+    <string name="ui_diag">Діагностика</string>
+    <string name="ui_sources">Стан джерел</string>
+    <string name="ui_none">Перевірок ще не було</string>
+    <string name="ui_failed">Помилка</string>
+    <string name="ui_ok">Успішно</string>
+    <string name="ui_faq">Поширені запитання</string>
+    <string name="ui_faq_widget">Чому віджет не оновлюється?</string>
+    <string name="ui_faq_widget_answer">Перевірте інтернет і час оновлення в розділі «Про застосунок». У розділі «Сповіщення» перевірте обмеження фонової роботи.</string>
+    <string name="ui_classic">Змінює типовий вигляд наявних віджетів цього розміру.</string>
+    <string name="ui_tools_addr">Діагностика ДТЕК на екрані адреси</string>
+</resources>

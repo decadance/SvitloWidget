@@ -18,6 +18,23 @@ object SourceHealth {
         }
     }
 
+    /** Export only fixed stage names and outcome codes, never URLs, channel IDs or exception text. */
+    fun summary(ctx: Context): String {
+        val sp = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
+        return listOf("feed", "coverage", "worker").mapNotNull { id ->
+            val item = runCatching { JSONObject(sp.getString("health_$id", null) ?: return@mapNotNull null) }.getOrNull()
+                ?: return@mapNotNull null
+            if (System.currentTimeMillis() - item.optLong("at") !in 0 until Diagnostics.KEEP_MS) return@mapNotNull null
+            val outcome = when {
+                item.optBoolean("ok") -> "ok"
+                item.optString("error") == "stale_day" -> "stale_day"
+                item.optString("error") == "missing_or_stale" -> "missing_or_stale"
+                else -> "failed"
+            }
+            "$id $outcome ${item.optLong("at")}"
+        }.joinToString("\n")
+    }
+
     @Synchronized
     fun record(ctx: Context, id: String, ok: Boolean, via: String, error: String? = null) {
         val sp = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)

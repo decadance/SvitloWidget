@@ -8,6 +8,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.install(this)
+        CloudReports.resumeMonitoring(this)
+        Prefs(this).removeOrphans()
         DynamicColors.applyToActivitiesIfAvailable(this)
         // 2.0: light / dark / system theme chosen in Settings.
         AppCompatDelegate.setDefaultNightMode(

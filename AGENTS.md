@@ -4,11 +4,11 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- Current GitHub release: **2.2.6** (versionCode **29**), tag `v2.2.6`, `svitlograf-2.2.6.apk` (SHA-256 `f1ad2ef2bafe4093abc07c0a6398f317630de112a035792838162bfdeb9207c4`), 2026-12-23.
-- Play 2.2.6 uses code **29** for closed Alpha and **30** for Production after approval of 2.2.5. Reserve code **31** or higher for the next release.
+- GitHub release target: **2.3.0** (versionCode **36**), tag `v2.3.0`, APK `svitlograf-2.3.0.apk`.
+- Reserve code 37 or higher for subsequent updates.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
-- Google Play: account `decadance-dev`, app `app.svitlograf`. Codes 27 and 28 were used for Play billing builds. Production 2.2.5 (28) submitted for review on 2026-12-21. Use `-PalphaOnly` for closed Alpha (free wardrobe, lifetime grants, no checkout). Never promote the Alpha bundle to Production. Use the public billing sources and `-Pbilling -PpublicPlay` for Production. Play notes use the `<uk>` tag.
+- Both public flavors are free. The production Play release is built separately. Do not ship the store-compatible test flavor to production.
 
 ---
 
@@ -59,12 +59,10 @@ HomeActivity.kt                 2.0 main screen: Зараз / Графік / А�
 OnboardingActivity.kt           2.0 first-run tour, shown once to everyone (also to people updating from 1.x)
 V2Widgets.kt, V2Views.kt        2.0 widgets (Стан і відлік, Коло доби, Найближчі відключення, Усі адреси) and in-app views
 Actual.kt                       SvitloBot fact vs schedule: Deviation, Facts.resolve/note ("не за графіком")
-HeroMascot.kt                   Interface for the mascot in the Зараз card; Mascots.create is per flavor
-app/src/github/                 Installer.kt (FileProvider + system installer), extra permissions, Mascots.kt stub (no mascots)
-app/src/play/                   Installer.kt stub (no self-updates); Ліхтарик & Іскра: MascotView/Rig/Face, IskraRig/Face,
-                                WardrobeSheet/Thumbs, Unlocks, SupportSheet, Mascots.kt, their art (res/drawable-nodpi) and rigs (res/raw)
-app/src/playFree/, playBilling/ SupportStore: stub (default) or Play Billing (`-Pbilling`)
-app/src/testPlay/               Mascot/Іскра/Unlocks tests (Play only)
+MeadowView.kt                   Live Meadow and solar cycle for phone and tablet
+app/src/github/                 Self-updates and system installer
+app/src/play/                   Installer stub for store-compatible testing
+app/src/connected/, localOnly/  Optional diagnostics with or without local Firebase configuration
 app/src/androidTest/            QaDeviceTest: UiAutomator tests for a phone (`am instrument`, see docs/qa)
 app/src/main/res/layout/        widget.xml (classic), widget_hero.xml, widget_c<size><a|b|c>.xml (compact looks),
                                 widget_preview_<preset>.xml (static picker previews), widget_row.xml, activity_*.xml, item_*.xml
@@ -131,8 +129,7 @@ keystore.properties.example     Template for local signing config
 | `UPDATES_URL` | `https://beta.decadance.me/svitlograf` | empty → updates off |
 | Extra permissions | `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, FileProvider | none of these |
 | Battery | direct exemption request | opens battery settings list |
-| Mascots (2.0) | none: no Ліхтарик/Іскра, no Гардероб, no art in the APK | Ліхтарик, Іскра, Гардероб (`src/play`) |
-| Purchases | none | none by default; `-Pbilling` adds Play Billing (`support_49/99/199`) and turns the Гардероб paywall on (`Unlocks.PAYWALL_ENABLED = SupportStore.CAN_SELL`) |
+| Live backgrounds | Meadow | Meadow |
 
 ---
 
@@ -235,9 +232,7 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 - Widget, notifications, receivers and workers must use `context.localized()`, never the raw context, or the language falls back to the system one. The same goes for `android:text` in widget layouts: the launcher resolves it in the system language, so every visible widget text is set in code (`LanguageTest.widgetHeadersFollowAppLanguage`).
 - Text in the widget must not wrap unexpectedly at large font scales: keep `maxLines` on single-line views, measure multi-line text with `StaticLayout`, update `WidgetFit` and its test together.
 - Keep the `play` flavor free of `REQUEST_INSTALL_PACKAGES`, `USE_EXACT_ALARM` and the direct battery request; Play policy rejects them for this kind of app.
-- 2.0 closed alpha: build Play **without** `-Pbilling` (no `com.android.vending.BILLING` in the AAB, so Play shows no in-app purchases). Check with `aapt2 dump badging`. The GitHub APK must have no `mascot_*`/`iskra_*` drawables (`aapt2 dump resources`).
 - `-Pv2` (debug) still installs `app.svitlograf.v2` next to the real app, for trying things on a phone.
-- The Зараз mascot's box (`Mascots.kt` `fit()`) ends above the fact chip, the wave and always the buttons, and its size is clamped to ≥1 px before comparing, or the card relayouts forever. `MascotFitTest` (testPlay) sweeps every state × SvitloBot × character × item × uk/en × 360/412 dp × font 1.0/1.3.
 - No change before midnight with tomorrow unpublished says «До кінця доби · завтра ще невідомо» (`until_eod`, short `v2_until_eod_short`); «Без змін до кінця графіка» (`no_change`) only when tomorrow is published. `QaWidgetMatrixTest` has `OFF_TO_END`/`ON_TO_END`.
 - On the owner's Windows PC Java can't open its NIO pipe in `%TEMP%` ("Unable to establish loopback connection"), so Gradle won't start: run it with `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\Users\decadance\.udstmp`.
 - An outage that reaches midnight of the last known day is `Interval.open`: never show its end ("24:00") or count down to it (`OpenEndTest`, 11.12.2026 Odesa 3.2).
@@ -288,3 +283,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 2.2.3 | 26 | GPV fallback for DTEK schedules, blurred status and navigation edges on phones |
 | 2.2.4 | 29 | GitHub only. Superseded by 2.2.6 with the same code and fixes |
 | 2.2.6 | 29 | GitHub and Alpha. Full emergency warnings, better text fit on small widgets and clearer schedule labels |
+| 2.3.0 | 36 | Material 3 Expressive, Glass, Meadow, schedule and widget fixes, optional diagnostics |

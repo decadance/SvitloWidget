@@ -1,0 +1,21 @@
+<resources>
+    <string name="look_title">Appearance</string>
+    <string name="look_style">Interface style</string>
+    <string name="look_material">Material 3 Expressive</string>
+    <string name="look_reset">Reset</string>
+    <string name="look_live">Live background · Meadow</string>
+    <string name="look_hint_full">The scene follows the time of day. Preview day or night here.</string>
+    <string name="look_plain">No background</string>
+    <string name="look_preview">Full screen</string>
+    <string name="look_close">Close</string>
+    <string name="look_address">Home · 3.1</string>
+    <string name="look_power">Power is on</string>
+    <string name="look_until">Until 18:00 as scheduled</string>
+    <string name="look_return">Scheduled until 21:30</string>
+    <string name="look_always">Always free</string>
+    <string name="look_core">Schedules, addresses, alerts and widgets work the same for everyone.</string>
+    <string name="look_ads">Svitlograf will never show ads.</string>
+    <string name="look_tour">Make Svitlograf yours</string>
+    <string name="look_tour_free">Choose Material 3 Expressive or Glass. Both work with or without the Meadow background.</string>
+    <string name="look_applied">Appearance saved</string>
+</resources>

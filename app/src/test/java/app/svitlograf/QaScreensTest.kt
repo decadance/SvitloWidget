@@ -64,7 +64,7 @@ class QaScreensTest {
             LocalDateTime.now(KYIV).minusMinutes(30), null, null, emptyList(), null).toJson()).commit()
     }
 
-    private fun idle() = runCatching { ShadowLooper.idleMainLooper() }.onFailure { findings += "looper: ${it.stackTraceToString().take(600)}" }
+    private fun idle() = runCatching { ShadowLooper.idleMainLooper() }.onFailure { findings += "looper after ${log.lastOrNull()}: ${it.stackTraceToString().take(600)}" }
 
     private fun name(v: View) = if (v.id == View.NO_ID) v.javaClass.simpleName else runCatching { v.resources.getResourceEntryName(v.id) }.getOrDefault("#${v.id}")
 
@@ -138,7 +138,10 @@ class QaScreensTest {
             idle()
             crawlDialog(t, 0)
             checkStarted(t, act)
-            if (act.isFinishing || act.isDestroyed) {
+            if (act !== c.get() && !c.get().isDestroyed && !c.get().isFinishing) {
+                // Robolectric keeps the recreated activity in the same controller.
+                open()
+            } else if (act.isFinishing || act.isDestroyed) {
                 log += "$t → activity closed, reopening"
                 runCatching { c.pause().stop().destroy() }
                 c = make(); open()

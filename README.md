@@ -24,6 +24,7 @@ Android-віджет із графіком стабілізаційних від
 - Попереджає про екстрені відключення, коли графіки не діють.
 - Світла й темна тема, кольори Material You зі шпалер (Android 12+), дизайн Material 3 Expressive.
 - Українська та англійська мови, вибір мови в застосунку.
+- Material 3 Expressive і Скло з живим тлом «Луг» або без нього.
 - Оновлення прямо в застосунку (версія з GitHub).
 
 **Встановлення**
@@ -59,6 +60,7 @@ An Android home-screen widget showing the rolling power outage schedule for your
 - Warns about emergency outages, when schedules don't apply.
 - Light and dark themes, Material You colours from your wallpaper (Android 12+), Material 3 Expressive design.
 - Ukrainian and English, with an in-app language switch.
+- Material 3 Expressive and Glass with an optional live Meadow background.
 - In-app updates (GitHub build).
 
 **Install**
@@ -93,15 +95,17 @@ Two flavors:
 | Flavor | For | Differences |
 |---|---|---|
 | `github` | sideloaded APK | Self-updates from the Mac mini, `USE_EXACT_ALARM`, direct battery-exemption request |
-| `play` | Google Play (AAB) | No self-updates, exact alarms only if the user allows them, battery settings list instead of the direct request |
+| `play` | Store-compatible test build | No self-updates, exact alarms only if the user allows them, battery settings list instead of the direct request |
 
 ```sh
 ./gradlew testGithubDebugUnitTest testPlayDebugUnitTest   # tests + renders in app/build/renders
 ./gradlew assembleGithubRelease                            # APK for sideloading / updates
-./gradlew bundlePlayRelease                                # AAB for Google Play
+./gradlew bundlePlayRelease                                # Store-compatible test bundle
 ```
 
-Release signing reads `keystore.properties` (see `keystore.properties.example`). Without it the release build is signed with the debug key. The keystore is not in the repository.
+Release signing reads `keystore.properties` (see `keystore.properties.example`). Without it the release build is unsigned. The keystore is not in the repository.
+
+Both public flavors are free. The production store bundle is maintained separately. Without a local app/google-services.json, builds use local diagnostics only. Never commit the Firebase configuration or signing keys.
 
 ## Updates (GitHub build)
 
@@ -113,10 +117,6 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 ```
 
 The script refuses Play builds and APKs signed with any key other than the release key. Run it on the Mac mini itself with `SVITLO_UPDATES_HOST=local`.
-
-## Google Play
-
-Store listing text, graphics and Play Console answers: [`docs/play/listing.md`](docs/play/listing.md).
 
 Min Android 8.0 (API 26), target Android 17 (API 37). Package: `app.svitlograf`.
 

@@ -99,12 +99,12 @@ object V2Widgets {
         return build(ctx, kind, place, w, h, now, prefs, Store.load(ctx), 0)
     }
 
-    fun build(ctx: Context, kind: Kind, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews =
+    fun build(ctx: Context, kind: Kind, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int, previewPlaces: List<Place>? = null): RemoteViews =
         when (kind) {
-            Kind.STATUS -> status(ctx, place, w, h, now, prefs, feed, widgetId)
+            Kind.STATUS -> status(ctx, place, w, h, now, feed, widgetId, (previewPlaces ?: prefs.places).size > 1)
             Kind.DAY -> day(ctx, place, w, h, now, feed, widgetId)
-            Kind.NEXT -> next(ctx, place, w, h, now, prefs, feed, widgetId)
-            Kind.PLACES -> places(ctx, w, h, now, prefs, feed, widgetId)
+            Kind.NEXT -> next(ctx, place, w, h, now, feed, widgetId, (previewPlaces ?: prefs.places).size > 1)
+            Kind.PLACES -> places(ctx, w, h, now, previewPlaces ?: prefs.places, feed, widgetId)
         }
 
     // --- helpers ---
@@ -117,7 +117,7 @@ object V2Widgets {
         val warning = snap.warning
         val scheduled = if (configured) snap.power else Power.UNKNOWN
         /** A fresh SvitloBot fact wins over the schedule; then there is no schedule countdown. */
-        val actual = Facts.of(ctx, place, scheduled, configured)
+        val actual = Facts.of(ctx, place, scheduled, configured, now.atZone(KYIV).toInstant().toEpochMilli())
         val state = actual.power
         val next = snap.nextChange.takeIf { configured && warning == null && snap.power != Power.UNKNOWN && !actual.offSchedule }
         val note = Facts.note(ctx, actual, snap.nextChange.takeIf { configured }, now)
@@ -182,11 +182,12 @@ object V2Widgets {
 
     // --- Status: the hero card ---
 
-    private fun status(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+    private fun status(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, feed: Feed?, widgetId: Int, multi: Boolean): RemoteViews {
         val s = S(ctx, place, feed, now)
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_status)
         val fg = s.pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface)
-        v.setInt(android.R.id.background, "setBackgroundResource", s.pick(R.drawable.v2w_bg_on, R.drawable.v2w_bg_off, R.drawable.v2w_bg_unknown))
+        v.setInt(android.R.id.background, "setBackgroundResource", if (Glass.enabled(ctx)) s.pick(R.drawable.glass_on, R.drawable.glass_off, R.drawable.glass_unknown)
+            else s.pick(R.drawable.v2w_bg_on, R.drawable.v2w_bg_off, R.drawable.v2w_bg_unknown))
         v.setImageViewResource(R.id.badge, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
         color(v, ctx, R.id.status, "setTextColor", fg)
         color(v, ctx, R.id.sub, "setTextColor", fg)
@@ -204,7 +205,6 @@ object V2Widgets {
         // Off schedule: the stretch is the fact's, not the schedule's.
         val start = if (!s.configured || s.warning != null) null else if (s.actual.offSchedule) s.actual.since
             else V2.stretchStart(V2.withYesterday(ctx, s.region?.id, place?.group, s.days, now), now)
-        val multi = prefs.places.size > 1
         val name = place?.displayName(ctx).takeIf { multi }
         val since = start?.let { ctx.getString(R.string.v2_since, formatHm(it.hour, it.minute), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
         v.setTextViewText(R.id.sub, listOfNotNull(name, since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
@@ -215,7 +215,7 @@ object V2Widgets {
             // The status already says "Немає графіка"; the long wording doesn't fit a narrow card.
             s.configured && s.state == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
             // Same for "until midnight · tomorrow unknown": a narrow card keeps "until midnight".
-            s.configured && s.next == null && s.snap.tomorrow == null && w < 300 -> nextLabel(ctx, s, short = true)
+            s.configured && s.next == null && s.snap.tomorrow == null && w < 300 * fontScale -> nextLabel(ctx, s, short = true)
             else -> nextLabel(ctx, s, short = false)
         })
         v.fitEmergency(ctx, R.id.next, emergency, w - 32, 13, wrap)
@@ -226,7 +226,7 @@ object V2Widgets {
         val roomy = fontScale <= 1.15f || w >= 340
         // The chip shares the status line: only on wide cards.
         if (sb == null || h < 150 || !roomy || w < 260) v.setViewVisibility(R.id.fact, View.GONE) else {
-            val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
+            val fresh = Facts.fresh(sb, now.atZone(KYIV).toInstant().toEpochMilli()) != null
             v.setTextViewText(R.id.fact, if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
                 !fresh -> R.string.v2_fact_unknown
                 sb.on == true -> R.string.v2_fact_on
@@ -287,6 +287,7 @@ object V2Widgets {
     private fun day(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, feed: Feed?, widgetId: Int): RemoteViews {
         val s = S(ctx, place, feed, now)
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_day)
+        v.setInt(android.R.id.background, "setBackgroundResource", if (Glass.enabled(ctx)) R.drawable.glass_surface else R.drawable.v2w_surface)
         val minDim = minOf(w, h)
         val density = ctx.resources.displayMetrics.density
         val size = (minDim * density).toInt().coerceAtLeast(8)
@@ -396,13 +397,14 @@ object V2Widgets {
 
     // --- Next: upcoming outages ---
 
-    private fun next(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+    private fun next(ctx: Context, place: Place?, w: Int, h: Int, now: LocalDateTime, feed: Feed?, widgetId: Int, multiple: Boolean): RemoteViews {
         val s = S(ctx, place, feed, now)
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_next)
+        v.setInt(android.R.id.background, "setBackgroundResource", if (Glass.enabled(ctx)) R.drawable.glass_surface else R.drawable.v2w_surface)
         val title = ctx.getString(R.string.v2_upcoming)
         v.setTextViewText(R.id.title, when {
             s.warning != null -> ctx.getString(s.warning.short)
-            prefs.places.size > 1 && place != null -> "${place.displayName(ctx)} · $title"
+            multiple && place != null -> "${place.displayName(ctx)} · $title"
             else -> title
         })
         v.fitEmergency(ctx, R.id.title, s.warning?.emergency == true, w - 30, 15)
@@ -464,10 +466,10 @@ object V2Widgets {
      * Every address, sized to fit: full rows if they all fit, else dense one-line rows, else dense rows in two columns
      * (on a wide widget). Only if even that is too tall are the last addresses left out.
      */
-    private fun places(ctx: Context, w: Int, h: Int, now: LocalDateTime, prefs: Prefs, feed: Feed?, widgetId: Int): RemoteViews {
+    private fun places(ctx: Context, w: Int, h: Int, now: LocalDateTime, all: List<Place>, feed: Feed?, widgetId: Int): RemoteViews {
         val v = RemoteViews(ctx.packageName, R.layout.widget_v2_places)
+        v.setInt(android.R.id.background, "setBackgroundResource", if (Glass.enabled(ctx)) R.drawable.glass_surface else R.drawable.v2w_surface)
         v.removeAllViews(R.id.rows)
-        val all = prefs.places
         val avail = h - 16
         val full = 62; val dense = 44
         val n = all.size.coerceAtLeast(1)
@@ -480,13 +482,18 @@ object V2Widgets {
             val s = S(ctx, p, feed, now)
             val row = RemoteViews(ctx.packageName, if (mode == 0) R.layout.widget_v2_place_row else R.layout.widget_v2_place_row_compact)
             val fg = s.pick(R.color.power_on_on_container, R.color.power_off_on_container, R.color.w_on_surface)
-            row.setInt(R.id.row, "setBackgroundResource", s.pick(R.drawable.v2w_row_on, R.drawable.v2w_row_off, R.drawable.v2w_row_unknown))
+            row.setInt(R.id.row, "setBackgroundResource", if (Glass.enabled(ctx)) s.pick(R.drawable.glass_pill_on, R.drawable.glass_pill_off, R.drawable.glass_pill_unknown)
+                else s.pick(R.drawable.v2w_row_on, R.drawable.v2w_row_off, R.drawable.v2w_row_unknown))
             row.setImageViewResource(R.id.badge, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
             row.setTextViewText(R.id.name, p.displayName(ctx))
             countdown(row, R.id.countdown, now, s.next)
             if (mode == 0) {
                 listOf(R.id.name, R.id.where, R.id.countdown, R.id.until).forEach { color(row, ctx, it, "setTextColor", fg) }
                 row.setTextViewText(R.id.where, if (s.configured) statusText(ctx, s) + (p.group?.let { " · " + ctx.getString(R.string.group_lower, it) } ?: "") else ctx.getString(R.string.place_not_set))
+                // "Not configured" is already shown on the right. Keep the whole
+                // address column for the name if the longer explanation won't fit.
+                val narrow = w < 260 * ctx.resources.configuration.fontScale
+                row.setViewVisibility(R.id.where, if (!s.configured && narrow) View.GONE else View.VISIBLE)
                 row.setTextViewText(R.id.until, if (s.next != null) nextLabel(ctx, s, short = true) else shortState(ctx, s))
             } else {
                 listOf(R.id.name, R.id.countdown, R.id.until).forEach { color(row, ctx, it, "setTextColor", fg) }

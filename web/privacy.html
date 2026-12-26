@@ -4,22 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Світлограф — політика конфіденційності · Privacy policy</title>
+<link rel="icon" type="image/svg+xml" href="assets/bolt.svg">
+<meta name="description" content="Як Світлограф працює з адресами, звітами й технічними даними. Як видалити звіт. Privacy policy and data removal.">
 <style>
-  :root { --bg: #fdf8fd; --fg: #1d1b20; --muted: #49454f; --accent: #6750a4; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #141218; --fg: #e6e0e9; --muted: #cac4d0; --accent: #d0bcff; } }
+  :root { --bg: #f6faf6; --fg: #112f2b; --muted: #455e59; --accent: #00695c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0c1918; --fg: #e7f7f0; --muted: #c0d4cc; --accent: #8ee6ce; } }
   body { background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; }
   main { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; }
   h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
   h2 { font-size: 20px; margin: 32px 0 8px; }
   p, li { color: var(--muted); }
-  a { color: var(--accent); }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+  nav {display:flex; flex-wrap:wrap; gap: .5rem 1.3rem; padding:1rem 0}
+  h2, h1 {scroll-margin-top:1rem}
+  body {overflow-wrap:anywhere}
   .lang { margin-top: 48px; padding-top: 24px; border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
+  body { overflow-wrap:anywhere }
+  h1 { letter-spacing:-.04em }
+  @media(prefers-color-scheme:light){:root{--bg:#fafaf3;--fg:#102f28;--accent:#095a45}}
+
+  nav{align-items:center}
+  nav a{display:inline-flex;align-items:center;min-height:44px}
+  nav .brand{font-weight:750;color:var(--fg);font-size:22px;gap:8px;text-decoration:none;letter-spacing:-.04em}
+  h1{font-size:clamp(32px,5vw,44px);line-height:1.08;margin-top:20px}
+  h2{font-size:23px;letter-spacing:-.03em}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+  body{font-size:17px}
+  main{padding-top:8px}
+  footer{display:flex;flex-wrap:wrap;gap:1rem 2rem;padding-top:1rem}
 </style>
 </head>
 <body>
 <main>
-  <h1>Світлограф: політика конфіденційності</h1>
-  <p>Оновлено 21 грудня 2026 року.</p>
+  <nav><a class="brand" href="index.html"><img width="36" height="36" src="assets/bolt.svg" alt="">Світлограф</a><a href="faq.html">Часті запитання</a><a href="#removal">Видалення даних</a><a href="#policy-en" lang="en">English</a></nav>
+  <h1 id="policy-uk">Політика конфіденційності</h1>
+  <p>Оновлено 26 грудня 2026 року.</p>
 
   <h2>Коротко</h2>
   <p>Світлограф працює без реєстрації та реклами. Ви можете користуватися графіками без точної адреси. Для перевірки аварій за будинком застосунок надсилає частину адреси безпосередньо ДТЕК.</p>
@@ -34,10 +53,10 @@
 
   <h2>Мережеві запити</h2>
   <ul>
-    <li>Раз на 15 хвилин застосунок завантажує загальний файл з графіками всіх регіонів з GitHub (raw.githubusercontent.com). Запит однаковий для всіх користувачів і не містить ваших адрес чи черги. Для резервних графіків можливі окремі запити за регіоном до GitHub, дзеркала jsDelivr, gpv-ua.com та API YASNO (app.yasno.ua), а для Волині — до api-voe-poweron.inneti.net і energy.volyn.ua.</li>
-    <li>Версія з Google Play перевіряє покупки й промокоди Гардероба через Google Play. Застосунок підтверджує отримання покупки за допомогою її токена й зберігає стан доступу на пристрої для роботи без інтернету. Оплату обробляє Google Play. Застосунок не отримує реквізитів картки.</li>
+    <li>Застосунок планує фонову перевірку приблизно кожні 15 хвилин. Android може відкласти її. Застосунок завантажує загальний файл з графіками всіх регіонів з GitHub (raw.githubusercontent.com). Запит однаковий для всіх користувачів і не містить ваших адрес чи черги. Для резервних графіків можливі окремі запити за регіоном до GitHub, дзеркала jsDelivr, gpv-ua.com та API YASNO (app.yasno.ua), а для Волині — до api-voe-poweron.inneti.net і energy.volyn.ua.</li>
+    <li>Версія з Google Play перевіряє покупки й промокоди для додаткових краєвидів і гардероба через Google Play. Застосунок підтверджує отримання покупки за допомогою її токена й зберігає стан доступу на пристрої для роботи без інтернету. Оплату обробляє Google Play. Застосунок не отримує реквізитів картки.</li>
     <li>Версія, встановлена не з Google Play, раз на кілька годин перевіряє наявність оновлення на beta.decadance.me.</li>
-    <li>Якщо ви обрали канал СвітлоБота, раз на 15 хвилин застосунок відкриває публічну сторінку цього каналу в Telegram (t.me). Мапу СвітлоБота (svitlobot.in.ua) застосунок відкриває, тільки коли ви самі натискаєте «Вибрати на мапі».</li>
+    <li>Якщо ви обрали канал СвітлоБота, під час оновлення застосунок відкриває публічну сторінку цього каналу в Telegram (t.me). Мапу СвітлоБота (svitlobot.in.ua) застосунок відкриває, тільки коли ви самі натискаєте «Вибрати на мапі».</li>
     <li>З версії 2.2.0 перевірки ДТЕК починаються лише за вашою згодою для конкретної адреси. Для раніше збережених адрес перевірки призупинено до надання згоди. Коли ви вибираєте вулицю, застосунок надсилає її назву й за потреби населений пункт на сайт ДТЕК вашого регіону (dtek-kem.com.ua, dtek-krem.com.ua, dtek-oem.com.ua або dtek-dnem.com.ua), щоб отримати список будинків та інформацію про аварії. Номер будинку звіряється на пристрої. Після збереження адреси запити повторюються під час відкриття застосунку й у фоновому режимі приблизно раз на 30 хвилин, а під час аварії — раз на 15 хвилин.</li>
   </ul>
   <p>Як і будь-який сервер, ці сервіси бачать IP-адресу пристрою під час запиту. Ми не використовуємо ці дані для ідентифікації.</p>
@@ -48,7 +67,24 @@
   <p>Мапа також завантажує дані з OpenFreeMap, бібліотеки з unpkg і ресурси Cloudflare для захисту та оцінки роботи сайту. Ці сервіси отримують IP-адресу й технічні відомості про запит. Строки зберігання даних визначають власники сервісів. Щоб не завантажувати мапу, можна вставити посилання на публічний канал вручну.</p>
 
   <h2>Коли ви ділитеся даними</h2>
-  <p>Графік для надсилання містить назву адреси, регіон, чергу та інтервали. Журнал зберігає події запуску та технічні відомості про збої. Старі записи поступово видаляються. Звіт може містити модель пристрою, версії Android і застосунку, параметри екрана, типи помилок і стек викликів. Застосунок не надсилає звіти автоматично. Ви самі вибираєте застосунок і отримувача через меню Android.</p>
+  <p>Текст графіка для надсилання містить назву місця, регіон, чергу й інтервали. Зображення графіка містить регіон, чергу й інтервали. Назви місць і стан можуть відображатися у віджетах, ярликах і сповіщеннях Android. На пристрої зберігаються до 128 технічних подій і запис останнього збою. Події старші за 72 години вилучаються під час наступного запису чи перегляду журналу. Звіт може містити ваш опис, модель пристрою, версії Android і застосунку, параметри екрана, результати перевірок джерел, оновлень віджетів і сповіщень, тип помилки та стек викликів. За вашим запитом протягом 30 секунд вимірюємо час процесора та кількість повільних кадрів на головному екрані. Перед надсиланням можна прибрати діагностику й переглянути текст. Не додавайте особисту інформацію до опису.</p>
+  <p>«Поділитися» відкриває меню Android для вибору отримувача. У версії з Firebase кнопка «Надіслати» створює або використовує гостьовий обліковий запис Firebase Authentication і надсилає текст, категорію, тип збірки, версію формату та час до бази Cloud Firestore у Варшаві (Польща). Отримувач — команда Світлографа. Щоб обмежити частоту запитів, окремо зберігаємо гостьовий ідентифікатор, номер і час останнього звіту. Гостьовий вхід не вимагає електронної пошти або номера телефону. Видалення застосунку не видаляє вже надіслані звіти.</p>
+  <p>Під час гостьового входу Firebase Authentication використовує IP-адресу для захисту від зловживань. Performance Monitoring у разі ввімкнення використовує IP-адресу, щоб визначити країну, а також може отримувати дані про використання процесора й пам’яті.</p>
+  <p>Окремо ви можете дозволити Google Firebase Crashlytics і Performance Monitoring автоматично отримувати технічні дані, зокрема ідентифікатори встановлення, модель пристрою, версії системи й застосунку, помилки, стек викликів, відомості про запуск і відображення екранів. Дані про збій можуть містити контекст дій у застосунку. Цей параметр вимкнений за замовчуванням. Ви можете змінити його у формі «Повідомити про проблему». Перезапустіть застосунок, щоб зміна набула повної дії. <a href="https://firebase.google.com/support/privacy">Як Firebase обробляє дані</a>.</p>
+
+  <h2 id="removal">Зберігання та видалення даних</h2>
+  <p>Для надісланих звернень і записів про частоту надсилання в Firestore наш орієнтир становить 90 днів. Система формує список старих записів для перевірки. Оператор окремо підтверджує видалення, тому записи можуть зберігатися довше. Ця процедура не видаляє гостьові облікові записи Firebase Authentication і не поширюється на дані Crashlytics чи Performance Monitoring.</p>
+  <h3>Строки зберігання у Firebase</h3>
+  <p>Для інших сервісів Google діють <a href="https://firebase.google.com/support/privacy">окремі строки зберігання Firebase</a>. Вони не залежать від того, коли ми видалимо звіт із Firestore.</p>
+  <ul>
+    <li>Firebase Authentication зберігає IP-адреси в журналах кілька тижнів. Інші дані гостьового входу залишаються до запиту розробника на видалення відповідного користувача. Після запиту Google видаляє їх із робочих систем і резервних копій протягом 180 днів.</li>
+    <li>Crashlytics починає видаляти стеки викликів і пов’язані ідентифікатори через 90 днів.</li>
+    <li>Performance Monitoring починає видаляти події, пов’язані з IP-адресою, через 30 днів. Для даних про швидкодію, пов’язаних зі встановленням, та знеособлених показників цей строк становить 60 днів.</li>
+  </ul>
+  <h3>Як звернутися щодо видалення</h3>
+  <p>Для запитів щодо даних Світлографа достатньо електронного листа. Застосунок для цього не потрібен. У версії 2.3.0 можна також відкрити форму повідомлення про проблему й вибрати «Запросити видалення даних». Відкриється інструкція. Після натискання «Створити лист» перевірте чернетку й надішліть її самостійно.</p>
+  <p>Щоб попросити видалити звіт, напишіть на <a href="mailto:viodance@gmail.com">viodance@gmail.com</a>. Вкажіть приблизний час, дату, часовий пояс і категорію звернення. Не надсилайте адресу будинку чи платіжні дані. Якщо цих відомостей недостатньо, щоб упізнати звіт, ми попросимо уточнення. Адреса електронної пошти буде видима одержувачу листа.</p>
+  <p>Запити перевіряємо вручну. Після підтвердження видаляємо відповідний звіт, пов’язані робочі нотатки та запис обмеження частоти, якщо він досі стосується цього звіту. Якщо ви хочете видалити інші дані, вкажіть які. Окремо перевіримо, чи можемо знайти їх і підтвердити належність вам. Очищення сховища застосунку в Android видаляє локальні адреси й налаштування, але не звіти у Firebase. Листування щодо запиту зберігається окремо від звіту.</p>
 
   <h2>Дозволи</h2>
   <p>Сповіщення — щоб повідомити про новий графік і нагадати перед відключенням. Точні будильники — щоб нагадування приходили вчасно. Запуск після перезавантаження — щоб відновити нагадування.</p>
@@ -59,12 +95,13 @@
   <h2>Контакти</h2>
   <p>Розробник — decadance-dev. Питання: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
 
-  <div class="lang">
-    <h1>Svitlograf: privacy policy</h1>
-    <p>Updated 21 December 2026.</p>
+  <div class="lang" lang="en">
+    <nav><a href="#policy-uk" lang="uk">Українська</a><a href="#removal-en">Data removal</a></nav>
+    <h1 id="policy-en">Svitlograf privacy policy</h1>
+    <p>Updated 26 December 2026.</p>
 
     <h2>In short</h2>
-    <p>Svitlograf has no accounts or ads. You can use group schedules without entering an exact address. Checking for building outages sends part of the address directly to DTEK.</p>
+    <p>Svitlograf does not require registration and has no ads. You can use group schedules without entering an exact address. Checking for building outages sends part of the address directly to DTEK.</p>
 
     <h2>Data on your device</h2>
     <ul>
@@ -76,10 +113,10 @@
 
     <h2>Network requests</h2>
     <ul>
-      <li>Every 15 minutes the app downloads one shared file with the schedules of all regions from GitHub (raw.githubusercontent.com). The request is the same for every user and contains none of your addresses or groups. Backup requests may identify the selected region on GitHub, its jsDelivr mirror, gpv-ua.com, or the YASNO API (app.yasno.ua). The app uses api-voe-poweron.inneti.net and energy.volyn.ua for Volyn.</li>
-      <li>The Google Play build checks wardrobe purchases and promo codes with Google Play. It uses the purchase token to acknowledge purchases and stores access status on the device for offline use. Google Play handles payments. The app does not receive card details.</li>
+      <li>The app schedules background checks about every 15 minutes. Android may defer them. It downloads one shared file with the schedules of all regions from GitHub (raw.githubusercontent.com). The request is the same for every user and contains none of your addresses or groups. Backup requests may identify the selected region on GitHub, its jsDelivr mirror, gpv-ua.com, or the YASNO API (app.yasno.ua). The app uses api-voe-poweron.inneti.net and energy.volyn.ua for Volyn.</li>
+      <li>The Google Play build checks purchases and promo codes for additional scenery and wardrobe items with Google Play. It uses the purchase token to acknowledge purchases and stores access status on the device for offline use. Google Play handles payments. The app does not receive card details.</li>
       <li>The version installed outside Google Play checks beta.decadance.me for updates every few hours.</li>
-      <li>If you picked a SvitloBot channel, every 15 minutes the app opens that channel's public page on Telegram (t.me). The SvitloBot map (svitlobot.in.ua) opens only when you tap "Pick on map".</li>
+      <li>If you picked a SvitloBot channel, the app checks that channel's public page on Telegram (t.me). The SvitloBot map (svitlobot.in.ua) opens only when you tap "Pick on map".</li>
       <li>Starting with version 2.2.0, DTEK checks require your consent for each address. Checks for previously saved addresses are paused until you agree. When you select a street, the app sends its name and, where required, the town to your regional DTEK site (dtek-kem.com.ua, dtek-krem.com.ua, dtek-oem.com.ua or dtek-dnem.com.ua) to fetch a list of buildings and outage details. The building number is matched locally. After you save the address, the app repeats the check on opening and in the background about every 30 minutes, or every 15 minutes during an outage.</li>
     </ul>
     <p>Like any server, these services see the device's IP address during a request. We don't use it to identify anyone.</p>
@@ -90,7 +127,24 @@
     <p>The map also loads map data from OpenFreeMap, libraries from unpkg and Cloudflare resources for security and performance measurement. These services receive your IP address and technical request details. Each service sets its own retention periods. To avoid loading the map, paste a public channel link manually.</p>
 
     <h2>When you share data</h2>
-    <p>A shared schedule includes the place label, region, group and intervals. The local log records app launches and technical details of crashes. Older entries are rotated out. A report may include your device model, Android and app versions, screen settings, exception types and stack frames. Reports are never uploaded automatically. You choose the app and recipient through the Android share menu.</p>
+    <p>A shared schedule includes the region, group and intervals. The text version also includes the place label. Android widgets, shortcuts and notifications may display labels and status. Up to 128 technical events and the most recent crash record are kept locally. Events older than 72 hours are removed at the next log write or review. A report may include your description, device model, Android and app versions, display settings, source checks, widget and notification outcomes, exception types and stack frames. On request, the app measures process CPU time and slow frames on the main screen for up to 30 seconds. You can omit diagnostics and review the text. Please leave personal details out of the description.</p>
+    <p>Share lets you choose a recipient through Android. On builds with Firebase, Send creates or reuses a Firebase Authentication guest account and submits the reviewed text, category, build variant, schema version and timestamp to the Svitlograf team via Cloud Firestore in Warsaw, Poland. A separate rate-limit record links the guest identifier to the last report ID and submission time. No phone number or email address is required. Uninstalling the app does not remove submitted reports.</p>
+    <p>Firebase Authentication uses IP addresses for abuse prevention during guest sign-in. If enabled, Performance Monitoring uses IP addresses to identify the country of origin and may collect CPU and memory usage.</p>
+    <p>Separately, you can allow Google Firebase Crashlytics and Performance Monitoring to receive technical information automatically. This can include installation identifiers, device model, system and app versions, exceptions, stack traces, startup and screen rendering metrics. Crash details may contain context about your actions. Monitoring is off by default. Change it in Report a problem and restart the app for full effect. <a href="https://firebase.google.com/support/privacy">Firebase privacy and data handling</a>.</p>
+
+    <h2 id="removal-en">Data storage and removal</h2>
+    <p>Our target for submitted reports and rate-limit records in Firestore is 90 days. The system lists older records for review. An operator confirms removal separately, so records may remain longer. This procedure does not delete Firebase Authentication guest accounts or cover Crashlytics or Performance Monitoring data.</p>
+    <h3>Firebase retention periods</h3>
+    <p>Google applies <a href="https://firebase.google.com/support/privacy">separate Firebase retention periods</a> to other services. Removing a Firestore report does not change these periods.</p>
+    <ul>
+      <li>Firebase Authentication logs IP addresses for a few weeks. Other guest authentication data remains until the developer requests deletion of that user. Google removes this data from live and backup systems within 180 days of the request.</li>
+      <li>Crashlytics begins deleting stack traces and associated identifiers after 90 days.</li>
+      <li>Performance Monitoring begins deleting events linked to IP addresses after 30 days and installation-linked and de-identified performance data after 60 days.</li>
+    </ul>
+    <h3>How to request removal</h3>
+    <p>You can request deletion of Svitlograf data by email even without the app. In version 2.3.0 you can also open Report a problem and choose Request data deletion. Read the instructions, select Draft email and review the message before sending it yourself.</p>
+    <p>To request report removal, email <a href="mailto:viodance@gmail.com">viodance@gmail.com</a> with the approximate date, time, time zone and category. Please omit home addresses and payment details. We may ask for clarification if we cannot identify your report. The recipient will see your email address.</p>
+    <p>We review requests manually. Once verified, we remove the matched report, related support notes and any rate record still associated with this report. For other data, tell us what you want removed. We will check separately whether we can locate it and verify it belongs to you. Clearing app storage in Android removes local addresses and settings but leaves Firebase reports in place. Email correspondence about requests is separate from the report.</p>
 
     <h2>Permissions</h2>
     <p>Notifications, to tell you about a new schedule and remind you before an outage. Exact alarms, so reminders arrive on time. Run at startup, to restore reminders after a reboot.</p>
@@ -101,6 +155,7 @@
     <h2>Contact</h2>
     <p>Developer: decadance-dev. Questions: <a href="mailto:viodance@gmail.com">viodance@gmail.com</a></p>
   </div>
+<footer><a href="index.html">На головну</a><a href="#policy-uk">Українська ↑</a><a lang="en" href="#policy-en">English ↑</a></footer>
 </main>
 </body>
 </html>

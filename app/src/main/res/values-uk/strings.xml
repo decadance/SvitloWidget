@@ -490,9 +490,9 @@
     <string name="onb_dtek_title">Аварії за точною адресою</string>
     <string name="onb_dtek_sub">Додайте будинок, щоб бачити очікуваний час відновлення світла. Для перевірок Світлограф надсилає ДТЕК вулицю та, за потреби, населений пункт.</string>
     <string name="onb_dtek_button">Вказати точну адресу</string>
-    <string name="v2_log_send">Надіслати лог</string>
-    <string name="v2_log_sub">Поділитися технічним логом для звіту про помилку</string>
-    <string name="v2_log_crash_sub">Виявлено збій — натисніть, щоб надіслати лог</string>
+    <string name="v2_log_send">Повідомити про проблему</string>
+    <string name="v2_log_sub">Перегляньте звіт або виміряйте швидкодію</string>
+    <string name="v2_log_crash_sub">Стався збій. Перегляньте звіт</string>
     <string name="warn_old">⚠ Застаріло</string>
     <string name="warn_emergency">⚠ Екстрені відключення</string>
     <string name="warn_schedule">Графік може не діяти</string>
@@ -556,5 +556,84 @@
     <string name="card_on">Світло є</string>
     <string name="card_fail">Не вдалося надіслати зображення. Спробуйте текст.</string>
     <string name="card_download">Завантажуйте Світлограф у Google Play</string>
-    <string name="alpha_promo">Тестували альфа-версію? Активуйте безкоштовний код за посиланням у Google Play і натисніть «Відновити покупки». Платити не потрібно.</string>
+    <string name="glass_title">Скло</string>
+    <string name="glass_summary">Скляні картки й віджети. Вимкніть для Material 3 Expressive.</string>
+    <string name="pin_nav_debug">Закріпити нижню панель (налагодження)</string>
+    <string name="meadow_demo">Доба за 60 секунд (налагодження)</string>
+    <string name="meadow_show">Переглянути краєвид</string>
+    <string name="meadow_dismiss">Торкніться, щоб закрити краєвид</string>
+    <string name="meadow_measure">Порівняти споживання · 90 с</string>
+    <string name="meadow_unavailable">Від’єднайте зарядку, вимкніть деморежим і енергозбереження та увімкніть анімації.</string>
+    <string name="meadow_still">Без руху · %1$d с · Зупинити</string>
+    <string name="meadow_running">З рухом · %1$d с · Зупинити</string>
+    <string name="meadow_result">Телефон · без руху %1$d мА, з рухом %2$d мА</string>
+    <string name="glass_edit">Налаштувати скло (налагодження)</string>
+    <string name="glass_clear">Прозорість скла</string>
+    <string name="glass_color">Насиченість кольору стану</string>
+    <string name="glass_veil">Пелена на краєвиді</string>
+    <string name="glass_edge">Контур</string>
+    <string name="glass_width">Товщина лінії</string>
+    <string name="glass_line">Непрозорість лінії</string>
+    <string name="glass_shine">Відблиск на краю</string>
+    <string name="glass_bar">Панель</string>
+    <string name="glass_bar_clear">Прозорість панелі</string>
+    <string name="glass_blur">Розмиття під панеллю</string>
+    <string name="glass_bend">Заломлення під панеллю</string>
+    <string name="glass_copy">Копіювати код</string>
+    <string name="glass_copied">Налаштування скла скопійовано</string>
+    <string name="glass_import">Імпорт</string>
+    <string name="glass_import_title">Імпорт налаштувань скла</string>
+    <string name="glass_import_hint">Вставте код SG1</string>
+    <string name="glass_invalid">Перевірте, чи код SG1 містить усі дев’ять значень і чи вони правильні.</string>
+    <string name="glass_apply">Застосувати</string>
+    <string name="glass_more">Поділитися, відновити або скинути</string>
+    <string name="glass_share">Поділитися кодом</string>
+    <string name="glass_undo">Повернути значення до редагування</string>
+    <string name="glass_reset">Стандартні значення</string>
+    <string name="glass_percent">%1$d%%</string>
+    <string name="glass_dp">%1$.1f dp</string>
+    <string name="scene_meadow">Луг</string>
+    <string name="scene_day">День</string>
+    <string name="scene_night">Ніч</string>
+    <string name="scene_on">Є світло</string>
+    <string name="scene_off">Без світла</string>
+    <string name="diag_category">Що не так?</string>
+    <string name="diag_note">Що й коли сталося? Чого ви очікували?</string>
+    <string name="diag_privacy">Не вказуйте адресу й контакти. Ви зможете переглянути текст та вибрати отримувача. Автоматично нічого не надсилається.</string>
+    <string name="diag_attach">Додати дані про пристрій, останні перевірки, швидкодію та помилки</string>
+    <string name="diag_measure">Виміряти за 30 секунд</string>
+    <string name="diag_measure_info">Перед описом проблеми запустіть вимірювання й повторіть дії, які спричиняють затримку. Форма закриється. Поверніться сюди, щоб переглянути результат.</string>
+    <string name="diag_preview">Переглянути звіт</string>
+    <string name="diag_edit">Змінити</string>
+    <string name="diag_share">Поділитися…</string>
+    <string name="diag_empty">Опишіть проблему або додайте діагностику.</string>
+    <string name="diag_error">Не вдалося підготувати звіт або поділитися ним. Спробуйте ще раз.</string>
+    <string name="diag_started">Вимірювання почалося. Повторіть дії, які спричиняють затримку.</string>
+    <string name="diag_finished">Готово. Результат у розділі «Повідомити про проблему».</string>
+    <string-array name="diag_categories">
+        <item>Графік або стан світла</item>
+        <item>Мережа або оновлення</item>
+        <item>Фонова робота чи сповіщення</item>
+        <item>Віджет</item>
+        <item>Швидкодія або затримки</item>
+        <item>Збій застосунку</item>
+        <item>Інше</item>
+    </string-array>
+    <string name="cloud_send">Надіслати</string>
+    <string name="cloud_sending">Надсилаємо…</string>
+    <string name="cloud_sent">Звіт отримано. Дякуємо!</string>
+    <string name="cloud_failed">Доставку не підтверджено. Перевірте мережу або скористайтеся кнопкою «Поділитися».</string>
+    <string name="cloud_denied">Звіт відхилено. Зачекайте хвилину або скористайтеся кнопкою «Поділитися».</string>
+    <string name="cloud_monitor">Моніторинг збоїв і швидкодії</string>
+    <string name="cloud_optional">За бажанням. Для надсилання звіту вмикати моніторинг не потрібно.</string>
+    <string name="cloud_consent">Дозволити Google Firebase Crashlytics і Performance Monitoring автоматично збирати технічні дані? До них належать ідентифікатори встановлення, дані про пристрій і застосунок, помилки, стек викликів, швидкість запуску та відображення екранів. Відомості про збої можуть містити дані про ваші дії. Вимкнути моніторинг можна тут. Зміни повністю діятимуть після перезапуску застосунку.</string>
+    <string name="cloud_accept">Дозволити моніторинг</string>
+    <string name="cloud_settings_error">Не вдалося змінити налаштування. Перезапустіть застосунок і перевірте ще раз.</string>
+    <string name="cloud_privacy">Не вказуйте адресу й контакти. Після перегляду «Надіслати» відкриє гостьовий сеанс і передасть звіт Світлографу через Google Firebase у Варшаві. «Поділитися» дозволяє вибрати іншого отримувача.</string>
+    <string name="report_removal">Запросити видалення даних</string>
+    <string name="report_removal_info">Напишіть на %1$s. Для видалення звіту вкажіть приблизну дату, час, часовий пояс і категорію. Ми перевіряємо запити вручну й можемо попросити уточнення. Не вказуйте домашню адресу, паролі чи платіжні дані. Одержувач бачитиме вашу електронну адресу.\n\nДля інших даних уточніть, що саме видалити. Щоб стерти локальні дані, очистьте сховище застосунку в Android. Це також видалить збережені адреси й налаштування. Надіслані звіти залишаться.</string>
+    <string name="report_email">Створити лист</string>
+    <string name="report_subject">Світлограф · Видалення даних</string>
+    <string name="report_request">Прошу видалити такі дані зі Світлографа\n\nЩо потрібно видалити\n\nДля звіту вкажіть приблизну дату, час, часовий пояс і категорію\n</string>
+    <string name="report_manual">Не вдалося відкрити пошту. Скопіюйте адресу й напишіть нам вручну.</string>
 </resources>

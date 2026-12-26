@@ -197,7 +197,12 @@ object Held {
             val old = oldBody?.let { runCatching { JSONObject(it) }.getOrNull() }
             val held = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() else null
             val res = next(old, oldAt, held, JSONObject(newBody), today)
-            if (res.length() == 0) f.delete() else f.writeText(JSONObject().put("regions", res).toString())
+            if (res.length() == 0) f.delete() else {
+                val tmp = File(ctx.filesDir, "held.json.tmp")
+                tmp.writeText(JSONObject().put("regions", res).toString())
+                tmp.replaceCache(f)
+            }
+            cache = null
         }
     }
 

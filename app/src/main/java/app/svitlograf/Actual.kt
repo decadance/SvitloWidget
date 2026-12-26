@@ -35,13 +35,22 @@ object Facts {
      */
     const val OVERRIDE_MS = 40 * 60_000L
 
+    // A successful page reload does not make an old channel event new.
+    const val EVENT_MS = 24 * 60 * 60_000L
+
+    internal fun expiresAt(fact: Svitlobot.State): Long {
+        val event = fact.since?.atZone(KYIV)?.toInstant()?.toEpochMilli() ?: return 0L
+        return minOf(fact.checkedAt + OVERRIDE_MS, event + EVENT_MS)
+    }
+
     private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     /** The fact's on/off if it is fresh enough to trust, else null (then only the schedule counts). */
     fun fresh(fact: Svitlobot.State?, nowMs: Long): Boolean? {
         val on = fact?.on ?: return null
-        val age = nowMs - fact.checkedAt
-        return if (fact.checkedAt > 0 && age in 0 until OVERRIDE_MS) on else null
+        if (fact.checkedAt <= 0 || nowMs - fact.checkedAt !in 0 until OVERRIDE_MS) return null
+        val event = fact.since?.atZone(KYIV)?.toInstant()?.toEpochMilli() ?: return null
+        return on.takeIf { event <= fact.checkedAt && nowMs - event in 0 until EVENT_MS }
     }
 
     fun resolve(scheduled: Power, fact: Svitlobot.State?, nowMs: Long): Actual {
@@ -64,7 +73,9 @@ object Facts {
     fun resolve(scheduled: Power, fact: Svitlobot.State?, outage: Dtek.House?, nowMs: Long): Actual {
         val base = resolve(scheduled, fact, nowMs)
         val h = outage ?: return base
-        if (fresh(fact, nowMs) == true) return Actual(scheduled, Power.ON, base.deviation, base.since, h)
+        if (base.power == Power.ON && base.since != null && (h.start == null || base.since.isAfter(h.start))) {
+            return Actual(scheduled, Power.ON, base.deviation, base.since, h)
+        }
         return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h)
     }
 

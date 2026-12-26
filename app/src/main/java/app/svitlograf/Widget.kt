@@ -79,14 +79,14 @@ open class Widget : AppWidgetProvider() {
 
     override fun onEnabled(ctx: Context) {
         Sync.schedulePeriodic(ctx)
-        Sync.now(ctx)
+        Sync.now(ctx, "widget_request")
         Previews.publish(ctx)
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             ACTION_REFRESH -> {
-                Sync.now(ctx)
+                Sync.now(ctx, "widget_request")
                 updateAll(ctx)
             }
             // Result of requestPinAppWidget from the app: bind the new widget to the chosen address.
@@ -290,7 +290,7 @@ open class Widget : AppWidgetProvider() {
             val configured = region != null && group != null
             val snap = prefs.displaySnapshot(region, group, now)
             // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
-            val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
+            val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured, now.atZone(KYIV).toInstant().toEpochMilli())
             // Big widgets: the countdown as the hero (look 0) or in a pill (look 1).
             val heroStyle = style(Compact.Bucket.S43) == 0
             val density = ctx.resources.displayMetrics.density
@@ -454,8 +454,7 @@ open class Widget : AppWidgetProvider() {
             if (fact == null) {
                 v.setViewVisibility(R.id.fact, View.GONE)
             } else {
-                val current = fact.on != null && fact.since != null &&
-                    System.currentTimeMillis() - fact.checkedAt < Svitlobot.FRESH_MS
+                val current = Facts.fresh(fact, now.atZone(KYIV).toInstant().toEpochMilli()) != null
                 // The status already follows a fresh fact: name the mismatch instead of a red warning.
                 val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on && !actual.offSchedule
                 val text = if (actual.offSchedule) "· " + Facts.short(ctx, actual) else if (!current) ctx.getString(R.string.fact_unknown) else {
@@ -573,6 +572,7 @@ open class Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.upcoming, if (showList) View.VISIBLE else View.GONE)
             v.setViewVisibility(R.id.spacer, if (showList) View.VISIBLE else View.GONE)
 
+            v.setInt(android.R.id.background, "setBackgroundResource", if (Glass.enabled(ctx)) R.drawable.glass_surface else R.drawable.widget_bg)
             // android.R.id.background lets Android 12+ animate the app opening out of the widget.
             v.setOnClickPendingIntent(android.R.id.background, prep.openPi)
             v.setOnClickPendingIntent(R.id.refresh, prep.refreshPi)

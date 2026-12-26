@@ -14,7 +14,6 @@ import java.time.format.DateTimeFormatter
 object AppLog {
     private const val FILE_NAME = "svitlograf.log"
     private const val CRASH_FLAG = "log_has_crash"
-    private const val MAX_BYTES = 256 * 1024L
     private const val SHARE_CHARS = 32_000
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
     private val lock = Any()
@@ -35,7 +34,13 @@ object AppLog {
             }
             prev?.uncaughtException(thread, throwable)
         }
-        runCatching { writeSync(ctx, "I", "App", "Start ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.FLAVOR}/${BuildConfig.BUILD_TYPE}") }
+        runCatching {
+            val previous = File(ctx.filesDir, FILE_NAME)
+            if (previous.exists() && System.currentTimeMillis() - previous.lastModified() !in 0 until Diagnostics.KEEP_MS) {
+                previous.delete()
+                clearCrashFlag(ctx)
+            }
+        }
     }
 
     fun hasCrash(context: Context): Boolean =
@@ -45,23 +50,28 @@ object AppLog {
         context.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putBoolean(CRASH_FLAG, false).apply()
     }
 
-    fun share(context: Context) {
-        val text = buildReport(context)
+    fun share(context: Context, text: String = buildReport(context)) {
         val intent = Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, "Svitlograf ${BuildConfig.VERSION_NAME} log")
             .putExtra(Intent.EXTRA_TEXT, text)
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.v2_log_send)))
-        clearCrashFlag(context)
     }
 
     fun buildReport(context: Context): String {
         val file = File(context.filesDir, FILE_NAME)
         val tail = synchronized(lock) {
-            if (!file.exists()) "(log is empty)"
+            if (!file.exists() || System.currentTimeMillis() - file.lastModified() !in 0 until Diagnostics.KEEP_MS) "(log is empty)"
             else file.readText().let { if (it.length > SHARE_CHARS) "…\n" + it.takeLast(SHARE_CHARS) else it }
         }
-        return "${deviceHeader(context)}\n\n${safeLog(tail)}"
+        val anrs = if (Build.VERSION.SDK_INT >= 30) runCatching {
+            val exits = context.getSystemService(android.app.ActivityManager::class.java)
+                .getHistoricalProcessExitReasons(null, 0, 8)
+            val count = exits.count { it.reason == android.app.ApplicationExitInfo.REASON_ANR &&
+                System.currentTimeMillis() - it.timestamp in 0 until Diagnostics.KEEP_MS }
+            if (count > 0) "Recent ANR exits: " + count else ""
+        }.getOrDefault("") else ""
+        return listOf(deviceHeader(context), SourceHealth.summary(context), anrs, Diagnostics.report(context), safeLog(tail)).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
     // Also filter reports written by older builds.
@@ -80,12 +90,8 @@ object AppLog {
     private fun writeSync(context: Context, level: String, tag: String, msg: String) {
         synchronized(lock) {
             val file = File(context.filesDir, FILE_NAME)
-            if (file.exists() && file.length() > MAX_BYTES) {
-                val kept = runCatching { file.readText().takeLast((MAX_BYTES / 2).toInt()) }.getOrDefault("")
-                file.writeText(kept)
-            }
             val line = "${LocalDateTime.now().format(fmt)} [$level/$tag] $msg\n"
-            file.appendText(line)
+            file.writeText(line.take(SHARE_CHARS))
         }
     }
 }

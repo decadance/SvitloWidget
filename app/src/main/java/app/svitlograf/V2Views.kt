@@ -364,17 +364,31 @@ class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     override fun onDraw(c: Canvas) {
         val hh = hourH(); val top0 = dp(8f)
         fun y(h: Float) = top0 + h * hh
-        val barL = dp(48f); val cardL = dp(72f); val right = width.toFloat()
-        t.typeface = V2.sans(600); t.textSize = sp(12f); t.color = textColor; t.textAlign = Paint.Align.LEFT
+        t.typeface = V2.sans(600); t.textSize = minOf(sp(12f), dp(16f)); t.color = textColor; t.textAlign = Paint.Align.LEFT
+        val barL = maxOf(dp(48f), t.measureText("00:00") + dp(10f))
+        val cardL = barL + dp(24f); val right = width.toFloat()
+        val markerY = nowH?.let { y(it) }
+        // At a block boundary the floating time would cover the interval or its status.
+        // Move the clock into the gutter and leave the text column clear in that case.
+        val inGutter = markerY != null && (markerY < dp(32f) || blocks.any {
+            markerY >= y(it.from) && markerY <= minOf(y(it.to), y(it.from) + dp(68f)) + dp(28f)
+        } || fact != null)
         p.color = gridColor; p.strokeWidth = dp(1f)
         val ty = t.textSize / 3
         for (h in 0..24) {
             val yy = top0 + h * hh
-            c.drawText(V2.hourColons[h], 0f, yy + ty, t)
+            if (!inGutter || kotlin.math.abs(yy - (markerY ?: 0f)) > dp(23f))
+                c.drawText(V2.hourColons[h], 0f, yy + ty, t)
             c.drawLine(barL, yy, right, yy, p)
         }
         val pad2 = dp(2f); val barW = dp(14f); val r7 = dp(7f); val r20 = dp(20f)
-        val h52 = dp(52f); val h18 = dp(18f); val x16 = cardL + dp(16f)
+        val h18 = dp(18f); val x16 = cardL + dp(16f)
+        val available = (right - x16 - dp(10f)).coerceAtLeast(1f)
+        fun fitted(text: String, size: Float) {
+            t.textSize = size
+            val width = t.measureText(text)
+            if (width > available) t.textSize = size * available / width
+        }
         val sp16 = sp(16f); val sp13 = sp(13f); val d12 = dp(12f); val d16 = dp(16f)
         val bold = V2.sans(700); val med = V2.sans(500)
         for (bi in blocks.indices) {
@@ -386,12 +400,19 @@ class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
             rect.set(cardL, a, right, e); c.drawRoundRect(rect, r20, r20, p)
             val h = e - a
             t.color = if (b.off) offFg else onFg
-            if (h >= h52) {
-                t.textSize = sp16; t.typeface = bold; c.drawText(b.time, x16, a + d12 + sp16, t)
-                t.textSize = sp13; t.typeface = med; c.drawText(b.label, x16, a + d16 + sp16 + sp13 + pad2, t)
+            if (h >= d16 + sp16 + sp13 * 1.4f) {
+                t.typeface = bold
+                fitted(b.time, sp16)
+                c.drawText(b.time, x16, a + d12 + sp16, t)
+                t.typeface = med
+                fitted(b.label, sp13)
+                c.drawText(b.label, x16, a + d16 + sp16 + sp13 + pad2, t)
             } else if (h >= h18) {
-                t.textSize = sp13; t.typeface = bold
-                c.drawText(b.time + "  ·  " + b.label.substringAfter("· "), x16, a + h / 2 + sp13 / 3, t)
+                t.textSize = minOf(sp13, h * .75f); t.typeface = bold
+                val summary = b.time + "  ·  " + b.label.substringAfter("· ")
+                val line = if (t.measureText(summary) <= available) summary else b.time
+                fitted(line, t.textSize)
+                c.drawText(line, x16, a + h / 2 + t.textSize / 3, t)
             }
         }
         fact?.let { dv ->
@@ -424,18 +445,26 @@ class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
             while (label.length > 4 && t.measureText(label) > maxW) label = label.dropLast(2).trimEnd() + "…"
             if (boxH >= dp(26f)) c.drawText(label, x16, a + minOf(boxH / 2 + sp13 / 3, dp(14f) + sp13), t)
         }
-        nowH?.let { n ->
-            val yy = y(n)
+        markerY?.let { yy ->
             p.color = handColor; p.strokeWidth = dp(3f)
-            c.drawLine(dp(40f), yy, right, yy, p)
+            c.drawLine(barL - dp(8f), yy, if (inGutter) cardL else right, yy, p)
             p.style = Paint.Style.FILL
-            p.color = bgColor; c.drawCircle(dp(41f), yy, dp(9f), p)
-            p.color = handColor; c.drawCircle(dp(41f), yy, dp(6f), p)
-            t.textSize = sp(12f); t.typeface = bold
-            val tw = t.measureText(nowLabel)
-            rect.set(right - tw - dp(16f), yy - dp(22f), right, yy - dp(4f))
+            t.typeface = bold
+            t.textSize = minOf(sp(12f), dp(15f))
+            val label = if (inGutter) nowLabel.substringAfterLast(' ') else nowLabel
+            val half = t.textSize / 2 + dp(5f)
+            if (inGutter) {
+                val mid = yy.coerceIn(half, height - half)
+                rect.set(0f, mid - half, barL + dp(4f), mid + half)
+                t.textAlign = Paint.Align.CENTER
+            } else {
+                p.color = bgColor; c.drawCircle(barL - dp(7f), yy, dp(9f), p)
+                p.color = handColor; c.drawCircle(barL - dp(7f), yy, dp(6f), p)
+                rect.set(right - t.measureText(label) - dp(16f), yy - 2 * half - dp(4f), right, yy - dp(4f))
+            }
             c.drawRoundRect(rect, dp(8f), dp(8f), p)
-            t.color = bgColor; c.drawText(nowLabel, rect.left + dp(8f), rect.bottom - dp(5f), t)
+            t.color = bgColor
+            c.drawText(label, if (inGutter) rect.centerX() else rect.left + dp(8f), rect.centerY() - (t.ascent() + t.descent()) / 2, t)
         }
     }
 }

@@ -1,0 +1,33 @@
+<resources>
+    <string name="ui_size">Size</string>
+    <string name="ui_variant">Style</string>
+    <string name="ui_address_example">Kyiv, Volodymyra Ivasiuka Avenue, 125-B</string>
+    <string name="ui_sample">Sample address</string>
+    <string name="ui_preview_note">Preview only. No changes will be saved.</string>
+    <string name="ui_params">Preferences</string>
+    <string name="ui_help">Help and support</string>
+    <string name="ui_info">Help</string>
+    <string name="ui_notify">Notifications</string>
+    <string name="ui_dev">Developer tools · Debug</string>
+    <string name="ui_tools">Tools</string>
+    <string name="ui_screens">Screen previews</string>
+    <string name="ui_user">User settings</string>
+    <string name="ui_intro">Onboarding</string>
+    <string name="ui_first">First launch without resetting data</string>
+    <string name="ui_scenes">Live backgrounds</string>
+    <string name="ui_scene_help">Meadow and time of day</string>
+    <string name="ui_scene_enable">Enable a live background</string>
+    <string name="ui_glass">Glass and navigation</string>
+    <string name="ui_glass_help">Transparency, tint and outline</string>
+    <string name="ui_diag">Diagnostics</string>
+    <string name="ui_sources">Source status</string>
+    <string name="ui_none">No checks yet</string>
+    <string name="ui_failed">Failed</string>
+    <string name="ui_ok">OK</string>
+    <string name="ui_faq">Frequently asked questions</string>
+    <string name="ui_faq_widget">Why is the widget out of date?</string>
+    <string name="ui_faq_widget_answer">Check your connection and the last update in About. Open Notifications to check background restrictions.</string>
+    <string name="ui_classic">Changes the default for existing widgets of this size.</string>
+    <string name="ui_tools_addr">Show DTEK diagnostics on the address screen</string>
+    <item type="id" name="onb_address_button" />
+</resources>

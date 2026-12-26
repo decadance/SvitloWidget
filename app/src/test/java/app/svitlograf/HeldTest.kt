@@ -56,12 +56,17 @@ class HeldTest {
         assertEquals(0, Held.next(JSONObject(without("odeska-oblast")), 5000, held, JSONObject(sample), day).length())
     }
 
+    private fun current(text: String): String {
+        val now = LocalDate.now(KYIV)
+        return text.replace("2026-11-05", now.plusDays(1).toString()).replace("2026-11-04", now.toString())
+    }
+
     @Test fun storeShowsHeldRegionWithItsOwnTime() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val feed = File(ctx.filesDir, "feed.json")
-        feed.writeText(sample)
+        feed.writeText(current(sample))
         Held.update(ctx, sample, 1234, without("odeska-oblast", "kyiv"))
-        feed.writeText(without("odeska-oblast", "kyiv"))
+        feed.writeText(current(without("odeska-oblast", "kyiv")))
         val prefs = Prefs(ctx)
         prefs.fetchedAt = 5678
 
@@ -74,7 +79,7 @@ class HeldTest {
         assertTrue(prefs.isStale("odeska-oblast"))
 
         Held.update(ctx, without("odeska-oblast", "kyiv"), 5678, sample)
-        feed.writeText(sample)
+        feed.writeText(current(sample))
         assertFalse(File(ctx.filesDir, "held.json").exists())
         assertNull(Held.heldAt(ctx, "odeska-oblast"))
         assertEquals(5678, prefs.fetchedAt("odeska-oblast"))
@@ -124,15 +129,15 @@ class HeldTest {
     @Test fun staleOnlyForTheGroupThatLostDays() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val cut = lacking("kyiv", "1.1")
-        File(ctx.filesDir, "feed.json").writeText(cut)
-        Held.update(ctx, sample, 1234, cut, day)
+        File(ctx.filesDir, "feed.json").writeText(current(cut))
+        Held.update(ctx, current(sample), 1234, current(cut), LocalDate.now(KYIV))
         val prefs = Prefs(ctx)
         prefs.fetchedAt = System.currentTimeMillis()
         assertTrue(prefs.isStale("kyiv", "1.1"))
         assertEquals(1234, prefs.fetchedAt("kyiv", "1.1"))
         assertFalse(prefs.isStale("kyiv", "1.2"))
         assertFalse(Held.isWhole(ctx, "kyiv"))
-        assertTrue(Store.load(ctx)!!.region("kyiv")!!.days("1.1").any { it.date == day })
+        assertTrue(Store.load(ctx)!!.region("kyiv")!!.days("1.1").any { it.date == LocalDate.now(KYIV) })
     }
 
     @Test fun feedStillDatedYesterdayIsFrozen() {

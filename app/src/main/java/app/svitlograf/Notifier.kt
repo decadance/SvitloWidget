@@ -32,6 +32,15 @@ object Notifier {
     private const val ID_EMERGENCY = 3_000
     private const val ID_UPDATE = 4_000
 
+    fun clearPlace(ctx: Context, old: Place, places: List<Place>) {
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        manager.cancel(7000 + old.id)
+        for (s in Schedules.followed(places).filter { it.key == old.scheduleKey }) {
+            manager.cancel(ID_CHANGES + s.places.minOf { it.id })
+            s.places.filter { it.notifyBefore }.minOfOrNull { it.id }?.let { manager.cancel(ID_REMIND + it) }
+        }
+    }
+
     fun createChannels(context: Context) {
         val ctx = context.localized()
         val nm = ctx.getSystemService(NotificationManager::class.java)

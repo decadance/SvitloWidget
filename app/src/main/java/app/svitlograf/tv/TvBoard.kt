@@ -199,7 +199,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         val factView = root.findViewById<TextView>(R.id.tv_fact)
         val fact = Svitlobot.state(ctx, p.channel)
         if (fact == null) factView.visibility = View.INVISIBLE else {
-            val current = fact.on != null && fact.since != null && System.currentTimeMillis() - fact.checkedAt < Svitlobot.FRESH_MS
+            val current = Facts.fresh(fact, System.currentTimeMillis()) != null
             val mismatch = current && s.power != Power.UNKNOWN && (s.power == Power.ON) != fact.on
             val t = if (!current) ctx.getString(R.string.fact_unknown) else ctx.getString(
                 if (fact.on == true) R.string.fact_on else R.string.fact_off,

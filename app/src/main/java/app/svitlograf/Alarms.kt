@@ -1,5 +1,8 @@
 package app.svitlograf
 
+import app.svitlograf.Diagnostics.Code as Outcome
+import app.svitlograf.Diagnostics.Stage as Step
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -22,8 +25,26 @@ import java.util.concurrent.TimeUnit
 
 class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
-        val ok = Store.sync(applicationContext)
-        Updates.checkInBackground(applicationContext)
+        val ctx = applicationContext
+        val trace = Diagnostics.newRun()
+        val started = Diagnostics.clock()
+        val trigger = when {
+            "widget_request" in tags -> Step.WIDGET_REQUEST
+            "system_request" in tags -> Step.BOOT
+            "foreground_request" in tags -> Step.REQUEST
+            else -> Step.PERIODIC
+        }
+        Diagnostics.event(ctx, trigger, Outcome.START, trace)
+        val ok = try {
+            Store.sync(ctx, trace)
+        } catch (e: Exception) {
+            Diagnostics.event(ctx, Step.WORKER, Diagnostics.reason(e), trace, started, runAttemptCount.toLong())
+            SourceHealth.record(ctx, "worker", false, "sync")
+            throw e
+        }
+        SourceHealth.record(ctx, "worker", ok, "sync")
+        Diagnostics.event(ctx, Step.WORKER, if (ok) Outcome.OK else Outcome.RETRY, trace, started, runAttemptCount.toLong())
+        Updates.checkInBackground(ctx)
         return if (ok) Result.success() else Result.retry()
     }
 }
@@ -39,8 +60,9 @@ object Sync {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("sync", ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
-    fun now(ctx: Context) {
+    fun now(ctx: Context, trigger: String = "foreground_request") {
         val req = OneTimeWorkRequestBuilder<SyncWorker>()
+            .addTag(trigger)
             .setConstraints(net)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
             .apply {
@@ -96,9 +118,14 @@ object Alarms {
         val debug = (if (BuildConfig.DEBUG) prefs.debugOutage else null)
             ?.let { listOf(it.start, it.end) }.orEmpty().map { it.plusSeconds(1) }.filter { it.isAfter(now) }
         // WorkManager may not run offline. Expire the displayed schedule even without a sync.
-        val expiry = places.filter { it.configured }.mapNotNull {
-            val at = prefs.fetchedAt(it.region, it.group) + STALE_MS + 1_000
-            if (at > System.currentTimeMillis()) java.time.Instant.ofEpochMilli(at).atZone(KYIV).toLocalDateTime() else null
+        val clock = System.currentTimeMillis()
+        val expiry = places.filter { it.configured }.flatMap { p ->
+            val feedExpiry = prefs.fetchedAt(p.region, p.group) + STALE_MS
+            val channel = Svitlobot.state(ctx, p.channel)?.let { Facts.expiresAt(it) }
+            val house = if (p.address?.consented == true) Dtek.state(ctx, p.id)?.checkedAt?.plus(Dtek.FRESH_MS) else null
+            listOfNotNull(feedExpiry, channel, house).filter { it > clock }.map {
+                java.time.Instant.ofEpochMilli(it + 1_000L).atZone(KYIV).toLocalDateTime()
+            }
         }
         val quiet = if (prefs.liveUpdates) Quiet.read(ctx).nextBoundary(java.time.ZonedDateTime.now()) else null
         at(ctx, (switches + expiry + live + debug + listOfNotNull(quiet) + midnight).min(), pi(ctx, 1, ACTION_TICK))
@@ -132,31 +159,50 @@ object Alarms {
         if (prefs.lastReminded(key) == startMs) return
         // Only remind if the outage is still in the current schedule.
         val region = Store.load(ctx)?.region(s.region) ?: return
-        if (prefs.warning(region, s.group) != null) return
+        if (prefs.warning(region, s.group) != null) {
+            Diagnostics.event(ctx, Step.ALARM, Outcome.STALE)
+            return
+        }
         val iv = Logic.intervals(region.days(s.group))
             .firstOrNull { it.start.atZone(KYIV).toInstant().toEpochMilli() == startMs } ?: return
         val mins = reminderMinutes(startMs - System.currentTimeMillis(), prefs.minutesBefore) ?: return
         // Consume suppressed reminders too: reschedule() would otherwise retry every two seconds.
         prefs.setLastReminded(key, startMs)
-        val eligible = s.matching(ctx, Power.ON) ?: return
-        Notifier.reminder(ctx, eligible, iv, mins, places.size > 1)
+        val eligible = s.matching(ctx, Power.ON)
+        val sent = eligible != null && Notifier.reminder(ctx, eligible, iv, mins, places.size > 1)
+        Diagnostics.event(ctx, Step.ALARM, if (sent) Outcome.OK else Outcome.SUPPRESSED)
     }
 }
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        val pending = goAsync()
+        executor.execute {
+            try {
+                handle(ctx.applicationContext, intent)
+            } finally {
+                pending?.finish()
+            }
+        }
+    }
+
+    private fun handle(ctx: Context, intent: Intent) {
         when (intent.action) {
             Alarms.ACTION_REMIND -> Alarms.onRemind(ctx, intent)
             Live.ACTION_DISMISS -> Live.onDismiss(ctx, intent)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
                 Sync.schedulePeriodic(ctx)
-                Sync.now(ctx)
+                Sync.now(ctx, "system_request")
             }
         }
         Widget.updateAll(ctx)
         Live.refresh(ctx)
         Shortcuts.update(ctx)
         Alarms.reschedule(ctx)
+    }
+
+    companion object {
+        private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 }

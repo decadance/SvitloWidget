@@ -492,9 +492,9 @@
     <string name="onb_dtek_title">Breakdowns at your building</string>
     <string name="onb_dtek_sub">Add a building to see estimated restoration times. Svitlograf sends the street and, where required, the town to DTEK for outage checks.</string>
     <string name="onb_dtek_button">Add exact address</string>
-    <string name="v2_log_send">Send log</string>
-    <string name="v2_log_sub">Share technical log to report a bug</string>
-    <string name="v2_log_crash_sub">Crash detected — tap to send log</string>
+    <string name="v2_log_send">Report a problem</string>
+    <string name="v2_log_sub">Review a report or measure performance</string>
+    <string name="v2_log_crash_sub">Crash detected. Review the report</string>
     <string name="warn_old">⚠ Outdated</string>
     <string name="warn_emergency">⚠ Emergency outages</string>
     <string name="warn_schedule">Schedule may not apply</string>
@@ -558,5 +558,84 @@
     <string name="card_on">Power on</string>
     <string name="card_fail">Could not share the image. Try sharing text.</string>
     <string name="card_download">Get Svitlograf on Google Play</string>
-    <string name="alpha_promo">Alpha tester? Redeem your free link in Google Play, then tap Restore purchases. No payment is needed.</string>
+    <string name="glass_title">Glass</string>
+    <string name="glass_summary">Glass cards and widgets. Turn off for Material 3 Expressive.</string>
+    <string name="pin_nav_debug">Pin bottom bar (debug)</string>
+    <string name="meadow_demo">Day in 60 seconds (debug)</string>
+    <string name="meadow_show">Preview landscape</string>
+    <string name="meadow_dismiss">Tap to close the landscape</string>
+    <string name="meadow_measure">Compare power use · 90 s</string>
+    <string name="meadow_unavailable">Disconnect power, turn off demo and battery saver, and enable animations.</string>
+    <string name="meadow_still">Still · %1$d s · Stop</string>
+    <string name="meadow_running">Animated · %1$d s · Stop</string>
+    <string name="meadow_result">Phone · still %1$d mA, animated %2$d mA</string>
+    <string name="glass_edit">Adjust glass (debug)</string>
+    <string name="glass_clear">Glass transparency</string>
+    <string name="glass_color">Status tint</string>
+    <string name="glass_veil">Landscape veil</string>
+    <string name="glass_edge">Outline</string>
+    <string name="glass_width">Line width</string>
+    <string name="glass_line">Line opacity</string>
+    <string name="glass_shine">Edge highlight</string>
+    <string name="glass_bar">Navigation</string>
+    <string name="glass_bar_clear">Bar transparency</string>
+    <string name="glass_blur">Bar blur</string>
+    <string name="glass_bend">Bar refraction</string>
+    <string name="glass_copy">Copy code</string>
+    <string name="glass_copied">Glass settings copied</string>
+    <string name="glass_import">Import</string>
+    <string name="glass_import_title">Import glass settings</string>
+    <string name="glass_import_hint">Paste the SG1 code</string>
+    <string name="glass_invalid">Check the whole SG1 code and all nine values.</string>
+    <string name="glass_apply">Apply</string>
+    <string name="glass_more">Share, restore or reset</string>
+    <string name="glass_share">Share code</string>
+    <string name="glass_undo">Restore settings from before editing</string>
+    <string name="glass_reset">Reset to defaults</string>
+    <string name="glass_percent">%1$d%%</string>
+    <string name="glass_dp">%1$.1f dp</string>
+    <string name="scene_meadow">Meadow</string>
+    <string name="scene_day">Day</string>
+    <string name="scene_night">Night</string>
+    <string name="scene_on">Lights on</string>
+    <string name="scene_off">Blackout</string>
+    <string name="diag_category">What went wrong?</string>
+    <string name="diag_note">What happened, when, and what did you expect?</string>
+    <string name="diag_privacy">Leave out your address and contact details. You can review the text and choose who receives it. Nothing is sent automatically.</string>
+    <string name="diag_attach">Include device details, recent checks, performance and errors</string>
+    <string name="diag_measure">Measure for 30 seconds</string>
+    <string name="diag_measure_info">Before writing your report, start a measurement and reproduce the slowdown. Leaving this screen closes the form. Return here to review the results.</string>
+    <string name="diag_preview">Review report</string>
+    <string name="diag_edit">Edit</string>
+    <string name="diag_share">Share via…</string>
+    <string name="diag_empty">Describe the problem or include diagnostics.</string>
+    <string name="diag_error">Could not prepare or share the report. Please try again.</string>
+    <string name="diag_started">Measurement started. Reproduce the slowdown now.</string>
+    <string name="diag_finished">Done. Open Report a problem to review the results.</string>
+    <string-array name="diag_categories">
+        <item>Schedule or power status</item>
+        <item>Network or refresh</item>
+        <item>Background updates or alerts</item>
+        <item>Widget</item>
+        <item>Speed or stuttering</item>
+        <item>App crash</item>
+        <item>Other</item>
+    </string-array>
+    <string name="cloud_send">Send</string>
+    <string name="cloud_sending">Sending…</string>
+    <string name="cloud_sent">Report received. Thank you!</string>
+    <string name="cloud_failed">Delivery unconfirmed. Check your connection or use Share.</string>
+    <string name="cloud_denied">Report declined. Wait a minute or use Share.</string>
+    <string name="cloud_monitor">Crash and performance monitoring</string>
+    <string name="cloud_optional">Optional. This setting is independent of sending a report.</string>
+    <string name="cloud_consent">Allow Google Firebase Crashlytics and Performance Monitoring to collect technical data automatically, including installation identifiers, device and app details, exceptions, stack traces, screen rendering and startup metrics? Crash details may contain information about what you were doing. You can turn this off here. Changes take full effect on the next app start.</string>
+    <string name="cloud_accept">Allow monitoring</string>
+    <string name="cloud_settings_error">Could not change monitoring settings. Restart the app and check again.</string>
+    <string name="cloud_privacy">Leave out your address and contacts. After review, Send creates a guest session and sends the report to Svitlograf via Google Firebase in Warsaw. Share lets you choose a recipient instead.</string>
+    <string name="report_removal">Request data deletion</string>
+    <string name="report_removal_info">Email %1$s to request deletion. For a report, include the approximate date, time, time zone and category. We review requests manually and may need more details. Omit home addresses, passwords and payment details. The recipient will see your email address.\n\nFor other data, tell us what you want removed. To erase local data, clear app storage in Android. This also removes saved addresses and settings. It does not delete submitted reports.</string>
+    <string name="report_email">Draft email</string>
+    <string name="report_subject">Svitlograf · Data deletion</string>
+    <string name="report_request">Please delete the following data from Svitlograf\n\nData to remove\n\nFor a report, approximate date, time, time zone and category\n</string>
+    <string name="report_manual">No email app opened. Copy the address and write to us manually.</string>
 </resources>

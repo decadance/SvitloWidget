@@ -80,18 +80,6 @@ class QaDeviceTest {
         shot("schedule_today")
     }
 
-    @Test fun wardrobeOpensWearsAndCloses() {
-        launchHome()
-        val mascot = wait(res("hero_mascot"), 3_000) ?: return // the mascot can be turned off in settings
-        mascot.click()
-        need(res("snackbar_action"), "wardrobe action").click()
-        need(By.text(ctx.localized().getString(R.string.wear_title)).pkg(pkg), "wardrobe")
-        shot("wardrobe")
-        dev.pressBack()
-        need(res("nav_now"), "home after the sheet")
-        assertEquals(pkg, dev.currentPackageName)
-    }
-
     @Test fun newAddressThatIsLeftEmptyIsRemoved() {
         val before = Prefs(ctx).places.size
         launchHome()

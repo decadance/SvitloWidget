@@ -1,5 +1,8 @@
 package app.svitlograf
 
+import app.svitlograf.Diagnostics.Code as Outcome
+import app.svitlograf.Diagnostics.Stage as Step
+
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -54,9 +57,7 @@ class Prefs(private val ctx: Context) {
 
     fun place(id: Int): Place? = places.firstOrNull { it.id == id }
 
-    private fun savePlaces(list: List<Place>) = sp.edit { putString("places", Place.listToJson(list)) }
-
-    fun addPlace(name: String = ""): Place {
+    fun addPlace(name: String = ""): Place = synchronized(placeLock) {
         val current = places
         val next = sp.getInt("next_place_id", 1)
         val p = Place(next, name, null, null)
@@ -67,16 +68,64 @@ class Prefs(private val ctx: Context) {
         return p
     }
 
-    fun updatePlace(p: Place) = savePlaces(places.map { if (it.id == p.id) p else it })
+    fun updatePlace(p: Place) = changePlace(p.id, p)
 
-    /** Removes a place; widgets showing it fall back to the first remaining one. Keeps at least one place. */
-    fun deletePlace(id: Int) {
-        val rest = places.filter { it.id != id }
-        if (rest.isEmpty()) return
+    fun deletePlace(id: Int) = changePlace(id, null)
+
+    private fun changePlace(id: Int, next: Place?) = synchronized(placeLock) {
+        val all = places
+        val old = all.firstOrNull { it.id == id } ?: return
+        if (next == null && all.size == 1) return
+        val rest = all.mapNotNull { if (it.id == id) next else it }
+        val lostChannel = old.channel?.takeIf { name -> rest.none { it.channel == name } }
+        val lostKey = old.scheduleKey?.takeIf { key -> rest.none { it.scheduleKey == key } }
+        val clearHouse = next == null || old.address != next.address
+        val keys = if (next == null || old.name != next.name) sp.all else emptyMap()
         sp.edit {
             putString("places", Place.listToJson(rest))
-            sp.all.keys.filter { it.startsWith("widget_") && sp.getInt(it, -1) == id }.forEach { remove(it) }
-            if (selectedPlace == id) putInt("selected_place", rest.first().id)
+            if (clearHouse) remove("dtek_$id")
+            if (lostChannel != null) remove("sb_$lostChannel")
+            if (lostKey != null) {
+                remove("seen_$lostKey")
+                remove("reminded_$lostKey")
+                remove("live_dismissed_$lostKey")
+            }
+            if (old.region != null && rest.none { it.region == old.region }) remove("emergency_${old.region}")
+            if (next == null && selectedPlace == id) putInt("selected_place", rest.first().id)
+            for ((key, value) in keys) {
+                if (next == null && key.startsWith("widget_") && value == id) remove(key)
+                if (key.startsWith("preview_sig") || key.startsWith("preview_at") || key == "shortcuts_sig") remove(key)
+            }
+        }
+        placesCache = null
+        if (clearHouse) Dtek.forgetCached(id)
+        if (lostChannel != null) Svitlobot.forgetCached(lostChannel)
+        if (next == null) Notifier.clearPlace(ctx, old, all)
+    }
+
+    /** Sweep results left by older releases, retaining data shared by active places. */
+    fun removeOrphans() = synchronized(placeLock) {
+        if (!sp.contains("places") || sp.getBoolean("place_cleanup_1", false)) return
+        val active = places
+        val ids = active.filter { it.address?.consented == true }.map { it.id }
+        val channels = active.mapNotNull { it.channel }
+        val schedules = active.mapNotNull { it.scheduleKey }
+        val keys = sp.all.keys
+        sp.edit {
+            for (key in keys) when {
+                key.startsWith("dtek_") -> key.removePrefix("dtek_").toIntOrNull()?.let {
+                    if (it !in ids) { remove(key); Dtek.forgetCached(it) }
+                }
+                key.startsWith("sb_") && key.removePrefix("sb_") !in channels -> {
+                    remove(key)
+                    Svitlobot.forgetCached(key.removePrefix("sb_"))
+                }
+                key.startsWith("seen_") && key.removePrefix("seen_") !in schedules -> remove(key)
+                key.startsWith("reminded_") && key.removePrefix("reminded_") !in schedules -> remove(key)
+                key.startsWith("live_dismissed_") && key.removePrefix("live_dismissed_") !in schedules -> remove(key)
+                key.startsWith("emergency_") && active.none { "emergency_${it.region}" == key } -> remove(key)
+            }
+            putBoolean("place_cleanup_1", true)
         }
     }
 
@@ -143,9 +192,16 @@ class Prefs(private val ctx: Context) {
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
     /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
-    fun isStale(region: String?, group: String? = null): Boolean = heldAt(region, group) != null ||
-        Backup.fetchedAt(ctx, region, group) == 0L ||
-        fetchedAt(region, group).let { it > 0 && System.currentTimeMillis() - it > STALE_MS }
+    fun isStale(region: String?, group: String? = null): Boolean {
+        val backup = Backup.fetchedAt(ctx, region, group)
+        val at = when {
+            backup != null -> backup
+            region == Volyn.ID && volynFetchedAt > 0 -> volynFetchedAt
+            Held.heldAt(ctx, region, group) != null || Store.staleMainCache(ctx) -> return true
+            else -> fetchedAt
+        }
+        return backup == 0L || at > 0 && System.currentTimeMillis() - at !in 0..STALE_MS
+    }
 
     /** When the held data shown for [region] / [group] was last seen; null when it isn't held ([Held]). */
     fun heldAt(region: String?, group: String? = null): Long? =
@@ -265,6 +321,7 @@ class Prefs(private val ctx: Context) {
 
     companion object {
         const val NAME = "svitlograf"
+        internal val placeLock = Any()
         @Volatile private var placesCache: Pair<String, List<Place>>? = null
     }
 }
@@ -322,14 +379,22 @@ object Store {
         class Failed(val error: String) : Result()
     }
 
-    fun fetch(ctx: Context, get: (String, String?) -> Net.Reply = { url, tag -> Net.get(url, etag = tag) }): Result {
+    fun fetch(ctx: Context, trace: Int = Diagnostics.newRun(), get: (String, String?) -> Net.Reply = { url, tag -> Net.get(url, etag = tag) }): Result {
         val prefs = Prefs(ctx)
         val dst = file(ctx)
         val tmp = File(ctx.filesDir, "feed.json.tmp")
         val host = Net.host(SOURCE_URL)
+        var step = Step.CACHE
+        var started = Diagnostics.clock()
         return try {
-            val tag = if (dst.exists() && storedDay(ctx) != null && loadMain(ctx) != null) prefs.etag else null
+            val previousDay = loadMain(ctx)?.day
+            val tag = if (previousDay != null) prefs.etag else null
+            step = Step.NETWORK
+            started = Diagnostics.clock()
             val reply = get(SOURCE_URL, tag)
+            Diagnostics.event(ctx, step, if (reply.code == 304) Outcome.NOT_MODIFIED else Outcome.OK, trace, started)
+            step = Step.CACHE
+            started = Diagnostics.clock()
             val now = System.currentTimeMillis()
             if (reply.code == HttpURLConnection.HTTP_NOT_MODIFIED) {
                 require(tag != null)
@@ -337,8 +402,13 @@ object Store {
                 Result.Unchanged
             } else {
                 val old = if (dst.exists()) dst.readText() else null
-                val (feed, day) = parseFresh(reply.body, old)
+                step = Step.PARSER
+                started = Diagnostics.clock()
+                val (feed, day) = parseFresh(reply.body, old, previousDay)
                 require(day <= LocalDate.now(KYIV)) { "future feed" }
+                Diagnostics.event(ctx, step, Outcome.OK, trace, started)
+                step = Step.CACHE
+                started = Diagnostics.clock()
                 tmp.writeText(reply.body)
                 Held.update(ctx, old, prefs.fetchedAt, reply.body)
                 tmp.replaceCache(dst)
@@ -346,8 +416,18 @@ object Store {
                 merged = null
                 if (frozen(day)) prefs.etag = reply.etag else prefs.recordFetch(reply.etag, now)
                 Result.Updated(feed)
-            }.also { SourceHealth.record(ctx, "feed", true, host) }
+            }.also {
+                val frozen = mainFrozen(ctx)
+                val delta = loadMain(ctx)?.day?.let { it.toEpochDay() - LocalDate.now(KYIV).toEpochDay() }
+                Diagnostics.event(ctx, Step.CACHE, when {
+                    delta == null -> Outcome.MISSING
+                    frozen -> Outcome.STALE
+                    else -> Outcome.OK
+                }, trace, started, delta ?: 0L)
+                SourceHealth.record(ctx, "feed", !frozen, host, if (frozen) "stale_day" else null)
+            }
         } catch (e: Exception) {
+            Diagnostics.event(ctx, step, Diagnostics.reason(e), trace, started)
             tmp.delete()
             val msg = e.message ?: e.javaClass.simpleName
             prefs.lastError = msg
@@ -356,53 +436,93 @@ object Store {
         }
     }
 
-    private val dayRe = Regex("\"date_today\"\\s*:\\s*\"(\\d{4}-\\d{2}-\\d{2})\"")
-
-    /** The feed's own "date_today"; null when it has none. */
-    fun feedDay(text: String): LocalDate? = dayRe.find(text)?.groups?.get(1)?.value?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    fun feedDay(text: String): LocalDate? = runCatching { Parser.parse(text).day }.getOrNull()
 
     /** Parses a feed and refuses one undated or older than the stored feed, so a lagging mirror can't replace it. */
     internal fun parseFresh(body: String, stored: String?, storedDay: LocalDate? = stored?.let { feedDay(it) }): Pair<Feed, LocalDate> {
         val feed = Parser.parseNetwork(body)
-        val day = feedDay(body)
+        val day = feed.day
         if (storedDay != null && (day == null || day < storedDay)) error("stale feed ${day ?: "no date"} < $storedDay")
         require(feed.regions.isNotEmpty() && day != null) { "empty or undated feed" }
+        require(feed.regions.any { r -> r.emergency || r.groups.values.any { days -> days.any { it.date == day } } }) {
+            "no current schedules"
+        }
         return feed to day
     }
 
     fun frozen(day: LocalDate?, today: LocalDate = LocalDate.now(KYIV)): Boolean = day != null && day < today
 
-    private fun storedDay(ctx: Context): LocalDate? = runCatching {
-        file(ctx).bufferedReader().use { r -> CharArray(400).let { feedDay(String(it, 0, r.read(it).coerceAtLeast(0))) } }
-    }.getOrNull()
+    internal fun staleMainCache(ctx: Context): Boolean {
+        val f = file(ctx)
+        val stamp = stamp(f)
+        return stamp != 0L && loadMain(f, stamp)?.day != LocalDate.now(KYIV)
+    }
 
-    /** The stored feed is still dated yesterday or earlier: its pipeline stalled. */
-    fun mainFrozen(ctx: Context): Boolean = frozen(storedDay(ctx))
+    fun mainFrozen(ctx: Context): Boolean = loadMain(ctx)?.day != LocalDate.now(KYIV)
 
     @Synchronized
-    fun sync(ctx: Context): Boolean {
-        val res = fetch(ctx)
+    fun sync(ctx: Context, trace: Int = Diagnostics.newRun()): Boolean {
+        val res = fetch(ctx, trace)
         val main = loadMain(ctx)
         val isFrozen = mainFrozen(ctx)
         var volyn = false
-        val volynThread = Thread { volyn = runCatching { Volyn.sync(ctx, main) }.getOrDefault(false) }.apply { start() }
+        val backupStart = Diagnostics.clock()
+        val volynThread = Thread {
+            volyn = runCatching { Volyn.sync(ctx, main) }.onSuccess {
+                Diagnostics.event(ctx, Step.VOLYN, if (it) Outcome.UPDATED else Outcome.UNCHANGED, trace, backupStart)
+            }.onFailure { Diagnostics.event(ctx, Step.VOLYN, Outcome.FAILED, trace, backupStart) }.getOrDefault(false)
+        }.apply { start() }
         val backup = runCatching { Backup.refresh(ctx, main, isFrozen || res is Result.Failed) }
             .getOrElse {
                 SourceHealth.record(ctx, "backup", false, "local", it.javaClass.simpleName)
                 Backup.Refresh(false, false)
             }
+        Diagnostics.event(ctx, Step.BACKUP, when {
+            backup.covered -> Outcome.BACKUP
+            backup.changed -> Outcome.UPDATED
+            isFrozen || res is Result.Failed -> Outcome.MISSING
+            else -> Outcome.UNCHANGED
+        }, trace, backupStart)
         volynThread.join()
         if (backup.changed) merged = null
         if (res is Result.Updated || volyn || backup.changed) load(ctx)?.let { announce(ctx, it) }
-        val dtekThread = Thread { runCatching { Dtek.syncAll(ctx) } }.apply { start() }
-        Svitlobot.syncAll(ctx)
+        val dtekThread = Thread {
+            runCatching { Dtek.syncAll(ctx, trace = trace) }
+                .onFailure { Diagnostics.event(ctx, Step.DTEK, Outcome.FAILED, trace) }
+        }.apply { start() }
+        Svitlobot.syncAll(ctx, trace)
         dtekThread.join()
-        Widget.updateAll(ctx)
-        Live.refresh(ctx)
+        Diagnostics.measure(ctx, Step.WIDGETS, trace) { Widget.updateAll(ctx) }
+        Diagnostics.measure(ctx, Step.LIVE, trace) { Live.refresh(ctx) }
         Shortcuts.update(ctx)
         Previews.publish(ctx)
         Alarms.reschedule(ctx)
-        return res !is Result.Failed || backup.covered
+        val current = load(ctx)
+        val today = LocalDate.now(KYIV)
+        val prefs = Prefs(ctx)
+        val followed = Schedules.followed(prefs.places)
+        val covered = followed.all { s ->
+            val r = current?.region(s.region)
+            r != null && !prefs.isStale(s.region, s.group) && (r.emergency || r.days(s.group).any { it.date == today })
+        }
+        Diagnostics.event(ctx, Step.COVERAGE, when {
+            followed.isEmpty() -> Outcome.SKIPPED
+            covered -> Outcome.OK
+            else -> Outcome.MISSING
+        }, trace)
+        for (item in followed) {
+            val source = when {
+                prefs.isStale(item.region, item.group) -> Outcome.STALE
+                Backup.fetchedAt(ctx, item.region, item.group) != null -> Outcome.BACKUP
+                item.region == Volyn.ID && main?.region(item.region) == null -> Outcome.VOLYN
+                current?.region(item.region) == null -> Outcome.MISSING
+                else -> Outcome.MAIN
+            }
+            Diagnostics.event(ctx, Step.DECISION, source, trace)
+        }
+        SourceHealth.record(ctx, "coverage", covered, "merged", if (covered) null else "missing_or_stale")
+        return covered && (res !is Result.Failed && !isFrozen || backup.covered ||
+            followed.isNotEmpty() && followed.all { it.region == Volyn.ID })
     }
 
     private fun announce(ctx: Context, feed: Feed) {
@@ -412,7 +532,7 @@ object Store {
         val multi = places.size > 1
         for (s in Schedules.followed(places)) {
             val region = feed.region(s.region) ?: continue
-            if (Backup.fetchedAt(ctx, s.region, s.group) == 0L) continue
+            if (prefs.isStale(s.region, s.group)) continue
             val seen = prefs.seen(s.region, s.group)
             val wantChanges = s.places.any { it.notifyChanges }
             if (seen != null && wantChanges) {
@@ -424,7 +544,7 @@ object Store {
         }
         for (regionId in places.filter { it.configured && it.notifyChanges }.mapNotNull { it.region }.distinct()) {
             val region = feed.region(regionId) ?: continue
-            if (Backup.fetchedAt(ctx, regionId) == 0L) continue
+            if (prefs.isStale(regionId)) continue
             if (region.emergency != prefs.emergencySeen(regionId)) Notifier.emergency(ctx, region, region.emergency)
             prefs.setEmergencySeen(regionId, region.emergency)
         }

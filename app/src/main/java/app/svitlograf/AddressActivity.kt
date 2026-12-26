@@ -279,10 +279,10 @@ class AddressActivity : AppCompatActivity() {
     }
 
     private fun showDebug() {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG || !getSharedPreferences(Prefs.NAME, 0).getBoolean("debug_dtek", false)) return
         val s = Dtek.state(this, placeId)
         val last = lastStreet
-        findViewById<TextView>(R.id.addr_debug).text = buildString {
+        findViewById<TextView>(R.id.addr_debug).apply { visibility = View.VISIBLE }.text = buildString {
             if (last != null) append("this screen: via ${last.via}; ${last.debug}; houses ${last.houses.size}; DTEK updated ${last.updated}\n")
             if (s != null) append("saved: checked ${java.text.DateFormat.getTimeInstance().format(java.util.Date(s.checkedAt))}, via ${s.via}; ${s.debug}; error ${s.error}")
         }

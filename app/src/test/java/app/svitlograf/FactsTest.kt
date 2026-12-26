@@ -9,10 +9,22 @@ import java.time.LocalDateTime
 
 class FactsTest {
     private val nowMs = 1_800_000_000_000L
-    private val since = LocalDateTime.of(2026, 12, 12, 14, 20)
+    private val since = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(nowMs), KYIV).minusHours(1)
 
     private fun fact(on: Boolean?, ageMin: Long = 5) =
         Svitlobot.State("ch", "Ch", nowMs - ageMin * 60_000, on, since, null, null, emptyList(), null)
+
+    @Test fun readingTheSameOldEventDoesNotRenewIt() {
+        fun at(event: LocalDateTime?) = Svitlobot.State("ch", "Ch", nowMs, true, event, null, null, emptyList(), null)
+        assertNull(Facts.fresh(at(since.minusDays(7)), nowMs))
+        assertNull(Facts.fresh(at(since.minusHours(23)), nowMs))
+        assertNull(Facts.fresh(at(since.plusHours(2)), nowMs))
+        assertNull(Facts.fresh(at(null), nowMs))
+        assertEquals(true, Facts.fresh(at(since.minusHours(22)), nowMs))
+        for (age in listOf(40L, 59L, 60L)) assertNull(Facts.fresh(fact(true, age), nowMs))
+        val newer = Dtek.House("Аварія", since.plusMinutes(1), null, emptyList())
+        assertEquals(Power.OFF, Facts.resolve(Power.ON, fact(true), newer, nowMs).power)
+    }
 
     @Test fun onBySchedule_onByFact() {
         val a = Facts.resolve(Power.ON, fact(true), nowMs)

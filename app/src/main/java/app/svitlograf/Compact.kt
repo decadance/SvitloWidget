@@ -62,11 +62,12 @@ object Compact {
         val ctx = context.localized()
         val d = ctx.resources.displayMetrics.density
         val v = RemoteViews(ctx.packageName, layout)
+        val glass = Glass.enabled(ctx)
         val group = place?.group
         val configured = region != null && group != null
         val snap = prefs.displaySnapshot(region, group, now)
         // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
-        val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured)
+        val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured, now.atZone(KYIV).toInstant().toEpochMilli())
         val state = actual.power
         fun pick(on: Int, off: Int, unknown: Int) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
 
@@ -183,23 +184,30 @@ object Compact {
             v.setImageViewResource(R.id.icon, android.R.drawable.ic_dialog_alert)
         } else v.setImageViewResource(R.id.icon, icon)
         when (layout) {
+            R.layout.widget_c11b, R.layout.widget_c22a ->
+                v.setImageViewResource(R.id.circle_bg, if (glass) R.drawable.glass_circle else R.drawable.c_circle)
+            R.layout.widget_c41b ->
+                v.setInt(android.R.id.background, "setBackgroundResource", if (glass) R.drawable.glass_transparent else 0)
             R.layout.widget_c11a -> v.setColorStateList(R.id.countdown, "setTextColor", onContainer)
             R.layout.widget_c11c -> {
-                v.setInt(android.R.id.background, "setBackgroundResource", pick(R.drawable.c_tile_on, R.drawable.c_tile_off, R.drawable.c_tile_unknown))
+                v.setInt(android.R.id.background, "setBackgroundResource", if (glass) pick(R.drawable.glass_on, R.drawable.glass_off, R.drawable.glass_unknown) else pick(R.drawable.c_tile_on, R.drawable.c_tile_off, R.drawable.c_tile_unknown))
                 v.setColorStateList(R.id.verb, "setTextColor", onContainer)
                 v.setColorStateList(R.id.at, "setTextColor", onContainer)
             }
             R.layout.widget_c21c -> {
-                v.setInt(android.R.id.background, "setBackgroundResource", pick(R.drawable.c_pill_on, R.drawable.c_pill_off, R.drawable.c_pill_unknown))
+                v.setInt(android.R.id.background, "setBackgroundResource", if (glass) pick(R.drawable.glass_pill_on, R.drawable.glass_pill_off, R.drawable.glass_pill_unknown) else pick(R.drawable.c_pill_on, R.drawable.c_pill_off, R.drawable.c_pill_unknown))
                 v.setInt(R.id.dot, "setBackgroundResource", pick(R.drawable.c_dot_on, R.drawable.c_dot_off, R.drawable.c_dot_unknown))
                 v.setColorStateList(R.id.until, "setTextColor", onContainer)
                 v.setColorStateList(R.id.countdown, "setTextColor", onContainer)
             }
             R.layout.widget_c22c -> {
-                v.setInt(R.id.chip, "setBackgroundResource", pick(R.drawable.c_pill_on, R.drawable.c_pill_off, R.drawable.c_pill_unknown))
+                v.setInt(android.R.id.background, "setBackgroundResource", if (glass) R.drawable.glass_surface else R.drawable.widget_bg)
+                v.setInt(R.id.chip, "setBackgroundResource", if (glass) pick(R.drawable.glass_pill_on, R.drawable.glass_pill_off, R.drawable.glass_pill_unknown) else pick(R.drawable.c_pill_on, R.drawable.c_pill_off, R.drawable.c_pill_unknown))
                 v.setColorStateList(R.id.status, "setTextColor", onContainer)
             }
+            else -> v.setInt(android.R.id.background, "setBackgroundResource", if (glass) R.drawable.glass_surface else R.drawable.widget_bg)
         }
+        if (layout == R.layout.widget_c11a) v.setInt(R.id.shape_bg, "setImageAlpha", if (glass) 210 else 255)
 
         // Drawn parts: masks tinted by the layout, like the classic timeline.
         val nowH = if (snap.today != null) now.hour + now.minute / 60f + now.second / 3600f else null

@@ -51,7 +51,7 @@ object Previews {
             val snap = prefs.displaySnapshot(region, place.group, now)
             // An app update clears generated previews: a new build (version or install time) republishes at once.
             val build = "${BuildConfig.VERSION_CODE}-" + runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-            val sig = listOf(build, "${PICKER_W}x$PICKER_H", place.id, place.name, place.group, ctx.lang(), snap.power, snap.warning?.short, snap.today?.signature, snap.tomorrow?.signature)
+            val sig = listOf(build, Glass.enabled(ctx), "${PICKER_W}x$PICKER_H", place.id, place.name, place.group, ctx.lang(), snap.power, snap.warning?.short, snap.today?.signature, snap.tomorrow?.signature)
                 .joinToString("|")
             val mgr = ctx.getSystemService(AppWidgetManager::class.java)
             Widget.providers.filterNot { it in Widget.hidden }.forEach { cls ->

@@ -57,13 +57,18 @@ class OnboardingActivity : AppCompatActivity() {
     private var page = 0
     private var regions: List<RegionData> = emptyList()
 
-    private val place: Place get() = prefs.place(prefs.selectedPlace) ?: prefs.places.first()
+    private val previewOnly by lazy { BuildConfig.DEBUG && intent.getBooleanExtra("preview_new", false) }
+    private var sample = Place(-1, "", null, null)
+    private var sampleAddress = ""
+    private var sampleMinutes = 15
+    private var sampleLive = false
+    private val place: Place get() = if (previewOnly) sample else prefs.place(prefs.selectedPlace) ?: prefs.places.first()
     private val d get() = resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
     private fun attr(id: Int) = MaterialColors.getColor(this, id, 0)
     private fun lang() = resources.configuration.locales[0].language.let { if (it == "uk") "uk" else "en" }
     /** Someone updating from 1.x: an address is already set up. The tour then shows their settings as they are. */
-    private val upgrade by lazy { prefs.places.any { it.configured } }
+    private val upgrade by lazy { !previewOnly && prefs.places.any { it.configured } }
 
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (page == PAGES - 1) show(page, null) }
 
@@ -72,6 +77,12 @@ class OnboardingActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_onboarding)
         prefs = Prefs(this)
+        if (previewOnly && savedInstanceState != null) with(savedInstanceState) {
+            sample = Place(-1, getString("sampleName").orEmpty(), getString("sampleRegion"), getString("sampleGroup"))
+            sampleAddress = getString("sampleAddress").orEmpty()
+            sampleMinutes = getInt("sampleMinutes", 15)
+            sampleLive = getBoolean("sampleLive")
+        }
         stage = findViewById(R.id.onb_stage)
         next = findViewById(R.id.onb_next)
         dots = findViewById(R.id.onb_dots)
@@ -80,7 +91,7 @@ class OnboardingActivity : AppCompatActivity() {
             v.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = bars.bottom)
             insets
         }
-        if (Store.load(this) == null) Sync.now(this)
+        if (!previewOnly && Store.load(this) == null) Sync.now(this)
         findViewById<View>(R.id.onb_skip).setOnClickListener { done() }
         next.setOnClickListener { if (page < PAGES - 1) show(page + 1, true) else done() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -97,11 +108,19 @@ class OnboardingActivity : AppCompatActivity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putInt("page", page)
+        if (previewOnly) {
+            out.putString("sampleName", sample.name)
+            out.putString("sampleRegion", sample.region)
+            out.putString("sampleGroup", sample.group)
+            out.putString("sampleAddress", sampleAddress)
+            out.putInt("sampleMinutes", sampleMinutes)
+            out.putBoolean("sampleLive", sampleLive)
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (page == PAGES - 1 || page == 1) show(page, null)
+        if (page == PAGES - 1 || page == 1 || page == 5) show(page, null)
     }
 
     private val swipe by lazy {
@@ -126,6 +145,7 @@ class OnboardingActivity : AppCompatActivity() {
     private fun done() {
         stage.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         hideKeyboard()
+        if (previewOnly) return finish()
         getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit().putBoolean(DONE, true).apply()
         Widget.updateAll(this)
         finish()
@@ -192,7 +212,7 @@ class OnboardingActivity : AppCompatActivity() {
                 extra.addView(callout(R.drawable.ic_v2_schedule, null, R.string.onb_m3, R.string.onb_m3_sub))
             }
             3 -> {
-                art.addView(preview(V2Widgets.Kind.PLACES, 330, (prefs.places.size.coerceIn(1, 4) * 62 + 16).coerceAtLeast(96)))
+                art.addView(preview(V2Widgets.Kind.PLACES, 330, (if (previewOnly) 96 else (prefs.places.size.coerceIn(1, 4) * 62 + 16).coerceAtLeast(96))))
                 title.setText(R.string.onb_tabs_title)
                 body.setText(R.string.onb_tabs_body)
                 extra.addView(callout(R.drawable.ic_v2_schedule, null, R.string.onb_t1, R.string.onb_t1_sub))
@@ -203,33 +223,53 @@ class OnboardingActivity : AppCompatActivity() {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val w = contentDp()
                 row.addView(preview(V2Widgets.Kind.DAY, 160, 160, (w - 12) * 2 / 5))
-                row.addView(preview(V2Widgets.Kind.NEXT, 250, 170, (w - 12) * 3 / 5).apply {
+                val nextWidth = if (resources.configuration.fontScale > 1.2f) 300 else 250
+                row.addView(preview(V2Widgets.Kind.NEXT, nextWidth, 170, (w - 12) * 3 / 5).apply {
                     (layoutParams as LinearLayout.LayoutParams).marginStart = dp(12)
                 })
                 art.addView(row)
                 title.setText(R.string.onb_widgets_title)
                 body.setText(R.string.onb_widgets_body)
                 extra.addView(MaterialButton(this).apply {
+                    minimumHeight = dp(56)
                     setText(R.string.onb_add_status)
                     setIconResource(R.drawable.ic_add)
-                    setOnClickListener { pinStatus() }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+                    onCommit { pinStatus() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                    minimumHeight = dp(56)
                     setText(R.string.onb_all_widgets)
-                    setOnClickListener {
+                    onCommit {
                         startActivity(Intent(this@OnboardingActivity, MainActivity::class.java)
                             .putExtra(MainActivity.EXTRA_PLACE, place.id).putExtra(MainActivity.EXTRA_MODE, MainActivity.MODE_WIDGETS))
                     }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(8) })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            }
+            5 -> {
+                art.addView(lookBanner(), FrameLayout.LayoutParams(-1, dp(152)))
+                title.setText(R.string.look_tour)
+                body.setText(R.string.look_tour_free)
+                extra.addView(callout(R.drawable.ic_v2_schedule, null, R.string.look_always, R.string.look_core))
+                extra.addView(caption(R.string.look_ads, 15, true).apply { setPadding(0, dp(12), 0, dp(12)) })
+                extra.addView(action(R.string.look_title).apply {
+                    onCommit { startActivity(Intent(this@OnboardingActivity, AppearanceActivity::class.java)) }
+                }, -1, -2)
             }
             else -> {
                 art.addView(badge(R.drawable.ic_v2_bell), FrameLayout.LayoutParams(dp(88), dp(88)))
                 title.setText(R.string.onb_final_title)
-                body.text = getString(R.string.onb_rem_body, prefs.minutesBefore)
+                body.text = getString(R.string.onb_rem_body, if (previewOnly) sampleMinutes else prefs.minutesBefore)
                 reminders(extra)
             }
         }
         return v
+    }
+
+    private fun View.onCommit(action: () -> Unit) {
+        setOnClickListener {
+            if (previewOnly) android.widget.Toast.makeText(context, R.string.ui_preview_note, android.widget.Toast.LENGTH_SHORT).show()
+            else action()
+        }
     }
 
     private fun contentDp(): Int {
@@ -299,7 +339,10 @@ class OnboardingActivity : AppCompatActivity() {
         val inner = FrameLayout(this)
         var h = dp(hDp)
         runCatching {
-            val rv = V2Widgets.build(this, kind, place, wDp, hDp, LocalDateTime.now(KYIV), prefs, Store.load(this), 0)
+            val shown = if (previewOnly && sample.name.isBlank())
+                sample.copy(name = getString(R.string.place_default, 1)) else place
+            val rv = V2Widgets.build(this, kind, shown, wDp, hDp, LocalDateTime.now(KYIV), prefs, Store.load(this), 0,
+                previewPlaces = if (previewOnly) listOf(shown) else null)
             val content = rv.apply(applicationContext, inner)
             content.measure(View.MeasureSpec.makeMeasureSpec(dp(wDp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             h = maxOf(h, content.measuredHeight)
@@ -334,6 +377,7 @@ class OnboardingActivity : AppCompatActivity() {
             fun save() {
                 val n = text.toString().trim()
                 if (n == place.name) return
+                if (previewOnly) { sample = sample.copy(name = n); return }
                 prefs.updatePlace(place.copy(name = n))
                 Widget.updateAll(this@OnboardingActivity); Shortcuts.update(this@OnboardingActivity); Live.refresh(this@OnboardingActivity)
             }
@@ -366,12 +410,12 @@ class OnboardingActivity : AppCompatActivity() {
             label(extra, R.string.group_offline, 8)
             extra.addView(MaterialButton(this).apply {
                 setText(R.string.retry)
-                setOnClickListener { Sync.now(this@OnboardingActivity) }
+                onCommit { Sync.now(this@OnboardingActivity) }
             })
         } else if (region != null) {
             extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 setText(R.string.group_help)
-                setOnClickListener { groupHelp(region.id) }
+                onCommit { groupHelp(region.id) }
             })
         }
         showResult(v)
@@ -411,11 +455,32 @@ class OnboardingActivity : AppCompatActivity() {
         if (p.region != null && Dtek.Site.of(p.region) == null) return
         extra.addView(callout(R.drawable.ic_v2_bolt, null, R.string.onb_dtek_title, R.string.onb_dtek_sub).apply { setPadding(0, dp(20), 0, dp(8)) })
         extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = p.address?.label() ?: getString(R.string.onb_dtek_button)
+            id = R.id.onb_address_button
+            isSingleLine = false
+            ellipsize = null
+            maxLines = Int.MAX_VALUE
+            minHeight = dp(56)
+            setPaddingRelative(dp(18), dp(13), dp(18), dp(13))
+            gravity = Gravity.CENTER
+            text = (if (previewOnly) sampleAddress.takeIf { it.isNotBlank() } else p.address?.label()) ?: getString(R.string.onb_dtek_button)
             setOnClickListener {
+                if (previewOnly) {
+                    val field = android.widget.EditText(context).apply {
+                        setText(sampleAddress.ifBlank { getString(R.string.ui_address_example) })
+                        setPadding(dp(24), dp(12), dp(24), dp(12))
+                    }
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+                        .setTitle(R.string.ui_sample).setView(field)
+                        .setPositiveButton(android.R.string.ok) { _, _ ->
+                            val label = field.text.toString().trim()
+                            sampleAddress = label
+                            text = if (label.isBlank()) getString(R.string.onb_dtek_button) else label
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                    return@setOnClickListener
+                }
                 startActivity(Intent(this@OnboardingActivity, AddressActivity::class.java).putExtra(AddressActivity.EXTRA_PLACE, place.id))
             }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     /** Once region and queue are set: a line saying so and the live status card for this address. */
@@ -433,6 +498,7 @@ class OnboardingActivity : AppCompatActivity() {
     }
 
     private fun changed(p: Place) {
+        if (previewOnly) { sample = p; return }
         prefs.updatePlace(p)
         Store.reseed(this, p)
         if (p.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000) Sync.now(this)
@@ -474,11 +540,16 @@ class OnboardingActivity : AppCompatActivity() {
             minuteIds[m] = vid
             minutes.addView((layoutInflater.inflate(R.layout.item_toggle, minutes, false) as MaterialButton).apply { id = vid; tag = m; text = getString(R.string.minutes_fmt, m) })
         }
-        val curMin = if (prefs.minutesBefore in minuteIds) prefs.minutesBefore else 15
+        val curMin = if (previewOnly) sampleMinutes else if (prefs.minutesBefore in minuteIds) prefs.minutesBefore else 15
         minuteIds[curMin]?.let { minutes.check(it) }
         minutes.addOnButtonCheckedListener { g, id, checked ->
             if (!checked) return@addOnButtonCheckedListener
             val m = g.findViewById<View>(id)?.tag as? Int ?: return@addOnButtonCheckedListener
+            if (previewOnly) {
+                sampleMinutes = m
+                stage.getChildAt(0)?.findViewById<TextView>(R.id.onb_body)?.text = getString(R.string.onb_rem_body, m)
+                return@addOnButtonCheckedListener
+            }
             if (m == prefs.minutesBefore) return@addOnButtonCheckedListener
             prefs.minutesBefore = m
             Alarms.reschedule(this)
@@ -488,14 +559,16 @@ class OnboardingActivity : AppCompatActivity() {
 
         val needNotif = Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         val needExact = !Alarms.canExact(this)
-        val gap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(12) }
+        val gap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
         if (needNotif) extra.addView(MaterialButton(this).apply {
+            minimumHeight = dp(56)
             setText(R.string.allow_notifications); setIconResource(R.drawable.ic_v2_bell)
-            setOnClickListener { askNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            onCommit { askNotif.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }, LinearLayout.LayoutParams(gap).apply { topMargin = dp(24) })
         if (needExact && Build.VERSION.SDK_INT >= 31) extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            minimumHeight = dp(56)
             setText(R.string.allow_exact)
-            setOnClickListener { runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri())) } }
+            onCommit { runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri())) } }
         }, LinearLayout.LayoutParams(gap).apply { if (!needNotif) topMargin = dp(24) })
         if (!needNotif && !needExact) extra.addView(callout(R.drawable.ic_v2_bell, null, R.string.onb_rem_ok, R.string.onb_rem_ok_sub).apply { setPadding(0, dp(24), 0, 0) })
         live(extra)
@@ -516,6 +589,7 @@ class OnboardingActivity : AppCompatActivity() {
                 g.addView((layoutInflater.inflate(R.layout.item_toggle, g, false) as MaterialButton).apply { id = vid; tag = i; setText(l) })
             }
         }
+        g.fitLabels()
         ids.getOrNull(checked)?.let { g.check(it) }
         g.addOnButtonCheckedListener { grp, id, on ->
             if (!on) return@addOnButtonCheckedListener
@@ -531,7 +605,7 @@ class OnboardingActivity : AppCompatActivity() {
         val tags = listOf("", "uk", "en")
         val current = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore('-')
         extra.addView(toggles(listOf(R.string.lang_system, R.string.lang_uk, R.string.lang_en), tags.indexOf(current).coerceAtLeast(0)) {
-            AppLanguage.set(this, tags[it])
+            if (!previewOnly) AppLanguage.set(this, tags[it])
         })
     }
 
@@ -545,6 +619,7 @@ class OnboardingActivity : AppCompatActivity() {
         val sp = getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE)
         val cur = modes.indexOf(sp.getInt(App.THEME_KEY, modes[0])).coerceAtLeast(0)
         extra.addView(toggles(listOf(R.string.v2_theme_system, R.string.v2_theme_light, R.string.v2_theme_dark), cur) {
+            if (previewOnly) return@toggles
             sp.edit().putInt(App.THEME_KEY, modes[it]).apply()
             androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(modes[it])
         })
@@ -558,8 +633,9 @@ class OnboardingActivity : AppCompatActivity() {
             addView(TextView(this@OnboardingActivity).apply { setText(R.string.onb_live_sub); setTextAppearance(R.style.Type_BodyMedium); setTextColor(attr(com.google.android.material.R.attr.colorOnSurfaceVariant)) })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(16) })
         row.addView(com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            isChecked = prefs.liveUpdates
+            isChecked = if (previewOnly) sampleLive else prefs.liveUpdates
             setOnCheckedChangeListener { _, c ->
+                if (previewOnly) { sampleLive = c; return@setOnCheckedChangeListener }
                 if (c == prefs.liveUpdates) return@setOnCheckedChangeListener
                 prefs.liveUpdates = c
                 Live.refresh(this@OnboardingActivity)
@@ -575,6 +651,6 @@ class OnboardingActivity : AppCompatActivity() {
     companion object {
         /** A 2.0 key of its own: an earlier test build's flag must not skip the tour. */
         const val DONE = "onboarding_v2_done"
-        private const val PAGES = 6
+        private const val PAGES = 7
     }
 }

@@ -1,5 +1,8 @@
 package app.svitlograf
 
+import app.svitlograf.Diagnostics.Code as Outcome
+import app.svitlograf.Diagnostics.Stage as Step
+
 import android.content.Context
 import androidx.core.content.edit
 import org.json.JSONObject
@@ -314,7 +317,9 @@ object Svitlobot {
         }
     }
 
-    fun check(ctx: Context, name: String, place: Place?): State {
+    fun check(ctx: Context, name: String, place: Place?, trace: Int = 0): State {
+        val started = Diagnostics.clock()
+        var failure: Outcome? = null
         val now = System.currentTimeMillis()
         val state = try {
             val ch = parseChannel(name, fetch(name))
@@ -329,6 +334,7 @@ object Svitlobot {
                 )
             }
         } catch (e: Exception) {
+            failure = Diagnostics.reason(e)
             // Keep the last known state, only note the error.
             val old = state(ctx, name)
             State(
@@ -336,12 +342,17 @@ object Svitlobot {
                 old?.candidates.orEmpty(), e.message ?: e.javaClass.simpleName,
             )
         }
+        Diagnostics.event(ctx, Step.CHANNEL, failure ?: when {
+            state.on == null -> Outcome.NO_EVENT
+            Facts.fresh(state, System.currentTimeMillis()) == null -> Outcome.STALE
+            else -> Outcome.OK
+        }, trace, started)
         return record(ctx, state)
     }
 
-    @Synchronized
-    internal fun record(ctx: Context, next: State): State {
+    internal fun record(ctx: Context, next: State): State = synchronized(Prefs.placeLock) {
         val name = next.name
+        if (Prefs(ctx).places.none { it.channel == name }) return next
         val old = state(ctx, name)
         if (old != null && (next.checkedAt < old.checkedAt ||
                 (next.since != null && old.since != null && next.since < old.since))) return old
@@ -351,6 +362,7 @@ object Svitlobot {
         ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putString("sb_$name", saved.toJson()) }
         if (old?.on != null && next.on != null && old.on != next.on && next.error == null &&
             old.since != null && next.since != null && next.since > old.since &&
+            Facts.fresh(next, System.currentTimeMillis()) != null &&
             kyivMillisBetween(next.since, LocalDateTime.now(KYIV)) in 0..60 * 60_000L) {
             for (p in Prefs(ctx).places) {
                 if (p.channel == name && (if (next.on) p.notifyOn else p.notifyOff))
@@ -362,6 +374,8 @@ object Svitlobot {
 
     private val stateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, State?>>()
 
+    internal fun forgetCached(name: String) { stateCache.remove(name) }
+
     fun state(ctx: Context, name: String?): State? {
         if (name == null) return null
         val raw = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).getString("sb_$name", null) ?: return null
@@ -371,24 +385,22 @@ object Svitlobot {
     }
 
     /** Called from the periodic sync: one request per distinct channel. */
-    fun syncAll(ctx: Context) {
+    fun syncAll(ctx: Context, trace: Int = 0) {
         val places = Prefs(ctx).places
         val channels = places.mapNotNull { it.channel }.distinct()
         if (channels.size <= 1) {
-            channels.forEach { name -> check(ctx, name, places.firstOrNull { it.channel == name }) }
+            channels.forEach { name -> check(ctx, name, places.firstOrNull { it.channel == name }, trace) }
             return
         }
         val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(4, channels.size))
         try {
             channels.map { name ->
                 val place = places.firstOrNull { it.channel == name }
-                pool.submit { check(ctx, name, place) }
+                pool.submit { check(ctx, name, place, trace) }
             }.forEach { runCatching { it.get() } }
         } finally {
             pool.shutdown()
         }
     }
 
-    /** Fact older than this is not shown as current. */
-    const val FRESH_MS = 60 * 60_000L
 }

@@ -1,0 +1,3 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/w_track" android:alpha="0.83" />
+</selector>

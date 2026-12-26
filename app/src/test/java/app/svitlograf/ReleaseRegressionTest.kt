@@ -53,7 +53,7 @@ class ReleaseRegressionTest {
         val p = home.copy(channel = "sample")
         val group = Schedules.followed(listOf(p)).single()
         for (age in listOf(0L, Facts.OVERRIDE_MS + 1)) {
-            val state = Svitlobot.State("sample", "", System.currentTimeMillis() - age, false, null, null, null, emptyList(), null)
+            val state = Svitlobot.State("sample", "", System.currentTimeMillis() - age, false, LocalDateTime.now(KYIV).minusHours(1), null, null, emptyList(), null)
             ctx.getSharedPreferences(Prefs.NAME, 0).edit().putString("sb_sample", state.toJson()).commit()
             assertEquals(age == 0L, group.matching(ctx, Power.ON) == null)
         }

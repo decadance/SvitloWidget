@@ -42,7 +42,7 @@ class RegionData(
     val sortedGroups: List<String> by lazy { groups.keys.sortedWith(GroupOrder) }
 }
 
-class Feed(val regions: List<RegionData>) {
+class Feed(val regions: List<RegionData>, val day: LocalDate? = null) {
     private val byId = HashMap<String, RegionData>(regions.size * 2).apply {
         for (r in regions) put(r.id, r)
     }
@@ -192,6 +192,7 @@ object Parser {
             skipWs()
             expect('{')
             var regions: List<RegionData>? = null
+            var day: LocalDate? = null
             skipWs()
             if (peek() != '}') {
                 while (true) {
@@ -199,10 +200,16 @@ object Parser {
                     skipWs()
                     expect(':')
                     skipWs()
-                    if (key == "regions") {
-                        regions = readRegions()
-                    } else {
-                        skipValue()
+                    when (key) {
+                        "date_today" -> {
+                            if (day != null || peek() != '"') throw JSONException("Invalid feed date")
+                            day = parseDateCached(readString(), dates) ?: throw JSONException("Invalid feed date")
+                        }
+                        "regions" -> {
+                            if (regions != null) throw JSONException("Duplicate regions")
+                            regions = readRegions()
+                        }
+                        else -> skipValue()
                     }
                     skipWs()
                     if (consume(',')) {
@@ -213,7 +220,9 @@ object Parser {
                 }
             }
             finishDocument()
-            return Feed(regions ?: throw JSONException("No value for regions"))
+            val data = regions ?: throw JSONException("No value for regions")
+            if (strict && data.distinctBy { it.id }.size != data.size) throw JSONException("Duplicate region")
+            return Feed(data, day)
         }
 
         fun parseHeld(): Map<String, Held.Entry> {
@@ -415,6 +424,7 @@ object Parser {
             var nameEn: String? = null
             var emergency = false
             var groups: Map<String, List<DaySlots>> = emptyMap()
+            var hasSchedule = false
             skipWs()
             if (peek() != '}') {
                 while (true) {
@@ -423,11 +433,18 @@ object Parser {
                     expect(':')
                     skipWs()
                     when (key) {
-                        "cpu" -> id = readOptString() ?: ""
+                        "cpu" -> {
+                            if (strict && (id.isNotEmpty() || peek() != '"')) throw JSONException("Invalid region")
+                            id = readOptString() ?: ""
+                        }
                         "name_ua" -> nameUk = readOptString()
                         "name_en" -> nameEn = readOptString()
                         "emergency" -> emergency = readOptBoolean()
-                        "schedule" -> groups = readSchedule()
+                        "schedule" -> {
+                            if (strict && hasSchedule) throw JSONException("Duplicate schedule")
+                            hasSchedule = true
+                            groups = readSchedule()
+                        }
                         else -> skipValue()
                     }
                     skipWs()
@@ -435,6 +452,9 @@ object Parser {
                 }
             }
             expect('}')
+            if (strict && (id.isBlank() || !emergency && groups.values.none { it.isNotEmpty() })) {
+                throw JSONException("Unusable region")
+            }
             return RegionData(id, nameUk ?: id, nameEn ?: id, emergency, groups)
         }
 
@@ -450,6 +470,7 @@ object Parser {
                     expect(':')
                     skipWs()
                     if (peek() == '{') {
+                        if (strict && (g.isBlank() || g in groups)) throw JSONException("Invalid group")
                         groups[g] = readGroupDays()
                     } else {
                         skipValue()
@@ -474,6 +495,7 @@ object Parser {
                     skipWs()
                     val date = parseDateCached(d, dates)
                     if (date != null && peek() == '{') {
+                        if (strict && days.any { it.date == date }) throw JSONException("Duplicate day")
                         days.add(DaySlots(date, readSlots()))
                     } else {
                         skipValue()
@@ -549,6 +571,7 @@ object Parser {
             val c = peek()
             if (c in '0'..'9' && pos + 1 < len && isDelim(s[pos + 1])) {
                 pos++
+                if (c !in '0'..'2') throw JSONException("Unknown slot at $pos")
                 return c != '1'
             }
             val raw = if (c == '"') readString() else {
@@ -557,7 +580,7 @@ object Parser {
                 s.substring(start, pos)
             }
             val value = raw.toDoubleOrNull()
-            if (value == null || !value.isFinite() || value % 1 != 0.0) {
+            if (value != 0.0 && value != 1.0 && value != 2.0) {
                 throw JSONException("Invalid slot at $pos")
             }
             return value != 1.0

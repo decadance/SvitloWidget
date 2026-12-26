@@ -1,0 +1,16 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <size android:width="100dp" android:height="100dp" />
+            <solid android:color="@color/glass_w_surface" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="oval">
+            <size android:width="100dp" android:height="100dp" />
+            <gradient android:angle="315" android:startColor="#42FFFFFF"
+                android:centerColor="#03FFFFFF" android:endColor="#1FFFFFFF" />
+            <stroke android:width="0.5dp" android:color="#52FFFFFF" />
+        </shape>
+    </item>
+</layer-list>
