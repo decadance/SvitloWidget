@@ -15,28 +15,32 @@ object Backup {
     private const val OE = "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/"
     private const val DTEK = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/"
 
-    class Source(val url: String, val id: String, val uk: String, val en: String, val poltava: Boolean = false)
+    class Source(
+        val url: String, val id: String, val uk: String, val en: String,
+        val regionId: String, val poltava: Boolean = false,
+    )
 
     val SOURCES = listOf(
-        Source(DTEK + "kyiv-region.json", "kiivska-oblast", "Київська область", "Kyiv Region"),
-        Source(DTEK + "odesa.json", "odeska-oblast", "Одеська область", "Odesa Region"),
-        Source(DTEK + "dnipro.json", "dnipropetrovska-oblast", "Дніпропетровська область", "Dnipropetrovsk Region"),
-        Source(DTEK + "kyiv.json", "kyiv", "Київ", "Kyiv"),
-        Source(DTEK + "dnipro.json", "dnipro-dnem", "м. Дніпро (ДнЕМ)", "Dnipro City (DNEM)"),
-        Source("https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json", "dnipro-cek", "м. Дніпро (ЦЕК)", "Dnipro City (CEK)"),
-        Source(OE + "Lvivoblenerho.json", "lvivska-oblast", "Львівська область", "Lviv Region"),
-        Source(OE + "Poltavaoblenergo.json", "poltavska-oblast", "Полтавська", "Poltava", poltava = true),
-        Source(OE + "Cherkasyoblenergo.json", "cherkaska-oblast", "Черкаська область", "Cherkasy Region"),
-        Source(OE + "Chernihivoblenergo.json", "chernihivska-oblast", "Чернігівська область", "Chernihiv Region"),
-        Source(OE + "Kharkivoblenerho.json", "kharkivska-oblast", "Харківська область", "Kharkiv Region"),
-        Source(OE + "Khmelnytskoblenerho.json", "khmelnytska-oblast", "Хмельницька область", "Khmelnytskyi Region"),
-        Source(OE + "Prykarpattiaoblenerho.json", "ivano-frankivska-oblast", "Івано-Франківська область", "Ivano-Frankivsk Region"),
-        Source(OE + "Rivneoblenergo.json", "rivnenska-oblast", "Рівненська область", "Rivne Region"),
-        Source(OE + "Ternopiloblenerho.json", "ternopilska-oblast", "Тернопільська область", "Ternopil Region"),
-        Source(OE + "Zakarpattiaoblenerho.json", "zakarpatska-oblast", "Закарпатська область", "Zakarpattia Region"),
-        Source(OE + "Zaporizhzhiaoblenergo.json", "zaporizka-oblast", "Запорізька область", "Zaporizhzhia Region"),
-        Source(OE + "Zhytomyroblenergo.json", "zhytomyrska-oblast", "Житомирська область", "Zhytomyr Region"),
-        Source("https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json", "vinnitska-oblast", "Вінницька область", "Vinnytsia Region"),
+        Source(Chernivtsi.URL, Chernivtsi.ID, "Чернівецька область", "Chernivtsi Region", "chernivtsi"),
+        Source(DTEK + "kyiv-region.json", "kiivska-oblast", "Київська область", "Kyiv Region", "kyiv-region"),
+        Source(DTEK + "odesa.json", "odeska-oblast", "Одеська область", "Odesa Region", "odesa"),
+        Source(DTEK + "dnipro.json", "dnipropetrovska-oblast", "Дніпропетровська область (ДТЕК)", "Dnipropetrovsk Region (DTEK)", "dnipro"),
+        Source(DTEK + "kyiv.json", "kyiv", "Київ", "Kyiv", "kyiv"),
+        Source(DTEK + "dnipro.json", "dnipro-dnem", "м. Дніпро (ДТЕК ДнЕМ)", "Dnipro City (DTEK DNEM)", "dnipro"),
+        Source("https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json", "dnipro-cek", "Дніпропетровська область (ЦЕК)", "Dnipropetrovsk Region (CEK)", "dnipro"),
+        Source(OE + "Lvivoblenerho.json", "lvivska-oblast", "Львівська область", "Lviv Region", "Lviv"),
+        Source(OE + "Poltavaoblenergo.json", "poltavska-oblast", "Полтавська", "Poltava", "Poltava", poltava = true),
+        Source(OE + "Cherkasyoblenergo.json", "cherkaska-oblast", "Черкаська область", "Cherkasy Region", "Cherkasy"),
+        Source(OE + "Chernihivoblenergo.json", "chernihivska-oblast", "Чернігівська область", "Chernihiv Region", "Chernihivoblenergo"),
+        Source(OE + "Kharkivoblenerho.json", "kharkivska-oblast", "Харківська область", "Kharkiv Region", "Kharkiv"),
+        Source(OE + "Khmelnytskoblenerho.json", "khmelnytska-oblast", "Хмельницька область", "Khmelnytskyi Region", "Khmelnytskoblenerho"),
+        Source(OE + "Prykarpattiaoblenerho.json", "ivano-frankivska-oblast", "Івано-Франківська область", "Ivano-Frankivsk Region", "Ivano-Frankivsk"),
+        Source(OE + "Rivneoblenergo.json", "rivnenska-oblast", "Рівненська область", "Rivne Region", "Rivne"),
+        Source(OE + "Ternopiloblenerho.json", "ternopilska-oblast", "Тернопільська область", "Ternopil Region", "Ternopil"),
+        Source(OE + "Zakarpattiaoblenerho.json", "zakarpatska-oblast", "Закарпатська область", "Zakarpattia Region", "Uzhhorod"),
+        Source(OE + "Zaporizhzhiaoblenergo.json", "zaporizka-oblast", "Запорізька область", "Zaporizhzhia Region", "Zaporizhzhia"),
+        Source(OE + "Zhytomyroblenergo.json", "zhytomyrska-oblast", "Житомирська область", "Zhytomyr Region", "Zhytomyr"),
+        Source("https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json", "vinnitska-oblast", "Вінницька область", "Vinnytsia Region", "vinnytsia"),
     )
 
     private val HOUR_KEYS = Array(24) { (it + 1).toString() }
@@ -126,12 +130,16 @@ object Backup {
         val now = System.currentTimeMillis()
         val deadline = System.nanoTime() + 24_000_000_000L
         val known = Held.merge(base, Held.load(ctx))
-        val needed = SOURCES.filter { s ->
+        val missing = SOURCES.filter { s ->
             val region = base?.region(s.id)
             val groups = followed[s.id].orEmpty()
-            if (groups.isEmpty()) region == null && s.id !in prior && (!stale || base == null && followed.isEmpty())
-            else stale || groups.any { g -> region?.days(g).orEmpty().none { it.date == today } }
-        }.sortedByDescending { it.id in followed }
+            groups.isNotEmpty() && (stale || region?.emergency != true && groups.any { g -> region?.days(g).orEmpty().none { it.date == today } })
+        }
+        val checks = SOURCES.filter { s ->
+            s.id in followed && s !in missing && base?.region(s.id)?.emergency == false &&
+                (s.poltava || s.regionId == "dnipro" && s.id != "dnipro-cek")
+        }
+        val needed = missing + checks
         val mirrors by lazy {
             Net.feedMirrors().firstNotNullOfOrNull { url ->
                 SourceHealth.attempt(ctx, "feed", url) {
@@ -148,17 +156,42 @@ object Backup {
             try {
                 val jobs = needed.map { s -> Callable {
                     val groups = followed[s.id].orEmpty()
+                    if (s in checks) {
+                        val url = if (s.poltava) checkNotNull(Gpv.url(s.id)) else s.url
+                        return@Callable SourceHealth.attempt(ctx, s.id, url) {
+                            val body = get(url, deadline)
+                            if (!s.poltava) return@attempt regionalFact(s, JSONObject(body), today, now, false)
+                            val check = Gpv.convert(s, body, today, now)
+                            require(check.optBoolean("emergency") || groups.all { group ->
+                                check.getJSONObject("conditional").has(group) ||
+                                    check.getJSONObject("schedule").optJSONObject(group)?.has(today.toString()) == true
+                            })
+                            check
+                        }
+                    }
                     fun validate(entry: JSONObject): JSONObject {
+                        require(entry.getString("cpu") == s.id)
                         val schedule = entry.getJSONObject("schedule")
-                        if (!entry.optBoolean("emergency")) {
+                        val ids = QueueCatalog.groups(null, s.id)
+                        require(schedule.keys().asSequence().all { it in ids })
+                        if (!entry.optBoolean("emergency") && (entry.optJSONObject("conditional")?.length() ?: 0) == 0) {
                             require(schedule.keys().asSequence().any { schedule.getJSONObject(it).has(today.toString()) })
-                            require(groups.all { schedule.optJSONObject(it)?.has(today.toString()) == true }) { "missing group" }
+                            require(groups.any { schedule.optJSONObject(it)?.has(today.toString()) == true }) { "missing group" }
                         }
                         return entry
                     }
+                    if (s.id == Chernivtsi.ID) return@Callable Chernivtsi.fetch(ctx, today, now) { get(it, deadline) }
                     val yasno = Yasno.Region.of(s.id)?.let { r ->
                         SourceHealth.attempt(ctx, s.id, r.url) {
                             validate(Yasno.convert(r, JSONObject(get(r.url, deadline)), today, now))
+                        }
+                    }
+                    if (s.id == "dnipro-dnem" && yasno != null && !yasno.optBoolean("emergency")) {
+                        val notice = SourceHealth.attempt(ctx, s.id, s.url) {
+                            regionalFact(s, JSONObject(get(s.url, deadline)), today, now, false)
+                        }
+                        if (notice?.optBoolean("emergency") == true) {
+                            yasno.put("conditional", JSONObject().apply { for (g in groups) put(g, true) })
                         }
                     }
                     val gpv = Gpv.url(s.id)
@@ -167,33 +200,29 @@ object Backup {
                     val regional = yasno ?: sources.firstNotNullOfOrNull { url ->
                         SourceHealth.attempt(ctx, s.id, url) {
                             if (url == gpv) return@attempt validate(Gpv.convert(s, get(url, deadline), today, now))
-                            val raw = JSONObject(get(url, deadline))
-                            val status = raw.optJSONObject("lastUpdateStatus")
-                            require(status == null || status.optBoolean("ok")) { "failed scrape" }
-                            val entry = convert(s, raw, null, today, now)
-                            val timestamp = status?.getString("at") ?: raw.optString("lastUpdated").takeIf { it.isNotEmpty() }
-                            if (timestamp != null) {
-                                val at = Instant.parse(timestamp).toEpochMilli()
-                                require(at in 1..now)
-                                entry.put("source_at", at).put("fetched_at", at)
-                            } else if (url != s.url) entry.put("fetched_at", 0L)
-                            validate(entry.put("cdn", url != s.url))
+                            validate(regionalFact(s, JSONObject(get(url, deadline)), today, now, url != s.url))
                         }
+                    }
+                    if (regional != null && (regional.optJSONObject("conditional")?.length() ?: 0) > 0) {
+                        return@Callable regional.put("checked_at", regional.optLong("checked_at", now))
                     }
                     val days = regional?.getJSONObject("schedule")
                     val tomorrow = today.plusDays(1).toString()
                     val incomplete = days == null || (groups.ifEmpty { days.keys().asSequence().toList() })
                         .any { days.optJSONObject(it)?.has(tomorrow) != true }
                     val fromCdn = regional?.optBoolean("cdn") == true
-                    val shared = if (incomplete || fromCdn) mirrors?.get(s.id)?.optJSONObject("schedule") else null
+                    val mirror = if (incomplete || fromCdn) mirrors?.get(s.id) else null
+                    val shared = mirror?.optJSONObject("schedule")
                     if (regional == null && shared == null) return@Callable null
                     val entry = regional ?: JSONObject().put("schedule", JSONObject()).put("fetched_at", 0L)
+                        .put("emergency", mirror?.optBoolean("emergency") == true)
                     val gaps = JSONObject()
-                    if (shared != null) for (g in shared.keys()) {
+                    if (shared != null && !entry.optBoolean("emergency")) for (g in shared.keys()) {
+                        if (g !in QueueCatalog.groups(null, s.id)) continue
                         val schedule = entry.getJSONObject("schedule")
                         val dst = schedule.optJSONObject(g) ?: JSONObject().also { schedule.put(g, it) }
                         val src = shared.getJSONObject(g)
-                        for (d in src.keys()) if (fromCdn || !dst.has(d)) {
+                        for (d in src.keys()) if (!dst.has(d)) {
                             dst.put(d, src.getJSONObject(d))
                             gaps.put("$g/$d", true)
                         }
@@ -212,7 +241,22 @@ object Backup {
         val out = linkedMapOf<String, JSONObject>()
         for (s in SOURCES) {
             val prev = prior[s.id]
-            val candidate = candidates[s.id]
+            val result = candidates[s.id]
+            if (result != null) {
+                val doubtful = result.optJSONObject("conditional")?.keys()?.asSequence()?.toMutableSet() ?: mutableSetOf<String>()
+                if (s in checks) {
+                    if (result.optBoolean("emergency")) doubtful.addAll(followed.getValue(s.id))
+                    if (s.poltava) for (g in followed.getValue(s.id)) {
+                        val alt = result.getJSONObject("schedule").optJSONObject(g)?.optJSONObject(today.toString()) ?: continue
+                        val mainDay = base?.region(s.id)?.days(g)?.find { it.date == today } ?: continue
+                        if ((0 until SLOTS).any { (alt.getInt(SLOT_HM[it]) != 1) != mainDay.off[it] }) doubtful += g
+                    }
+                }
+                prefs.setDisputed(s.id, today, doubtful)
+            } else if (s !in needed && !stale && s.id in followed) {
+                prefs.setDisputed(s.id, today, emptySet())
+            }
+            val candidate = result.takeUnless { s in checks }
             if (prev == null && candidate == null) continue
             val main = base?.region(s.id)
             val fallback = main == null || (s in needed && stale)
@@ -247,6 +291,29 @@ object Backup {
         return Refresh(true, covered)
     }
 
+    internal fun regionalFact(s: Source, raw: JSONObject, today: LocalDate, now: Long, cdn: Boolean): JSONObject {
+        require(raw.getString("regionId") == s.regionId)
+        val status = raw.optJSONObject("lastUpdateStatus")
+        require(!raw.has("lastUpdateStatus") || status?.get("ok") == true) { "failed scrape" }
+        val entry = convert(s, raw, null, today, now, definiteOnly = true)
+        val schedule = entry.getJSONObject("schedule")
+        require(entry.getJSONObject("conditional").keys().asSequence().all { it in QueueCatalog.groups(null, s.id) })
+        val hasToday = schedule.keys().asSequence().any { schedule.getJSONObject(it).has(today.toString()) }
+        require(hasToday || entry.getJSONObject("conditional").length() > 0)
+        require(schedule.keys().asSequence().all { it in QueueCatalog.groups(null, s.id) })
+        // Both Dnipro operators use regionId=dnipro, but their group inventories differ.
+        if (s.regionId == "dnipro") require(schedule.keys().asSequence().filter { schedule.getJSONObject(it).has(today.toString()) }.toSet() ==
+            QueueCatalog.groups(null, s.id).toSet())
+        val timestamp = status?.getString("at") ?: raw.optString("lastUpdated").takeIf { it.isNotEmpty() }
+        if (timestamp != null) {
+            val at = Instant.parse(timestamp).toEpochMilli()
+            require(at in 1..now)
+            entry.put("source_at", at).put("fetched_at", at)
+            if (cdn || entry.optBoolean("emergency")) entry.put("checked_at", at)
+        } else entry.put("fetched_at", 0L)
+        return entry.put("cdn", cdn)
+    }
+
     /** Keep only backup days that win over the main feed or fill its gaps. */
     internal fun select(
         s: Source, main: RegionData?, known: RegionData?, mainAt: Long, prev: JSONObject?,
@@ -264,6 +331,10 @@ object Backup {
             for (date in listOf(today, today.plusDays(1))) {
                 val d = date.toString()
                 val key = "$g/$d"
+                if (s.id == Chernivtsi.ID) {
+                    val field = if (date == today) "conditional" else "nextConditional"
+                    if (candidate?.optJSONObject(field)?.has(g) == true) continue
+                }
                 val previous = old.optJSONObject(g)?.optJSONObject(d)
                 val incoming = fresh.optJSONObject(g)?.optJSONObject(d)
                 val primary = main?.days(g)?.find { it.date == date }
@@ -298,15 +369,19 @@ object Backup {
         }
         val sourceAt = candidate?.optLong("fetched_at") ?: 0L
         val confirmed = candidate?.has("published") == true || candidate?.has("source_at") == true
+        val priorEmergency = prev?.takeIf { it.optString("emergency_day") == today.toString() }?.optBoolean("emergency")
         val emergency = when {
+            !fallback && main?.emergency == true -> true
+            candidate?.optBoolean("emergency") == true -> true
             !fallback && main != null -> main.emergency
             confirmed && sourceAt > maxOf(mainAt, prev?.optLong("fetched_at") ?: 0L) -> candidate.optBoolean("emergency")
-            else -> prev?.optBoolean("emergency") ?: known?.emergency ?: candidate?.optBoolean("emergency") ?: false
+            else -> priorEmergency ?: known?.emergency ?: false
         }
         if (schedule.length() == 0 && emergency == (known?.emergency ?: false)) return null
         if (checked == Long.MAX_VALUE) checked = candidate?.optLong("checked_at") ?: sourceAt.takeIf { it > 0 } ?: prev?.optLong("fetched_at") ?: 0L
         return JSONObject().put("cpu", s.id).put("name_ua", s.uk).put("name_en", s.en)
-            .put("emergency", emergency).put("schedule", schedule).put("stamps", stamps).put("original", original).put("checks", checks)
+            .put("emergency", emergency).put("emergency_day", today.toString())
+            .put("schedule", schedule).put("stamps", stamps).put("original", original).put("checks", checks)
             .put("fetched_at", checked).put("override", true)
     }
 
@@ -315,7 +390,10 @@ object Backup {
      * Converted like the main feed does it. Days from [today] on that [prev] had and the source dropped are kept;
      * then, or when the source has nothing for today or reports a failed scrape, the time does not move on.
      */
-    fun convert(s: Source, src: JSONObject, prev: JSONObject?, today: LocalDate, now: Long): JSONObject {
+    fun convert(
+        s: Source, src: JSONObject, prev: JSONObject?, today: LocalDate, now: Long, definiteOnly: Boolean = false,
+    ): JSONObject {
+        val uncertain = JSONObject()
         val data = src.getJSONObject("fact").getJSONObject("data")
         val sched = JSONObject()
         var current = false
@@ -330,10 +408,13 @@ object Backup {
             while (gKeys.hasNext()) {
                 val gpv = gKeys.next()
                 val hours = groups.getJSONObject(gpv)
+                require(hours.length() == 24)
                 val slots = JSONObject()
                 var before = "yes"
+                var conditional = false
                 for (h in 0 until 24) {
                     val v = hours.optString(HOUR_KEYS[h])
+                    if (v == "mfirst" || v == "msecond" || v == "maybe") conditional = true
                     val a: Int
                     val b: Int
                     when (v) {
@@ -350,10 +431,16 @@ object Backup {
                     before = v
                 }
                 val g = if (gpv.startsWith("GPV")) gpv.substring(3) else gpv
-                (sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }).put(dateStr, slots)
+                if (definiteOnly && conditional) {
+                    if (date == today) uncertain.put(g, true)
+                    continue
+                }
+                val days = sched.optJSONObject(g) ?: JSONObject().also { sched.put(g, it) }
+                require(!days.has(dateStr)) { "duplicate group day" }
+                days.put(dateStr, slots)
             }
         }
-        if (sched.length() == 0) error("no schedule")
+        if (sched.length() == 0 && uncertain.length() == 0) error("no schedule")
         var kept = false
         val prevSched = prev?.optJSONObject("schedule")
         if (prevSched != null) {
@@ -382,7 +469,9 @@ object Backup {
             .put("cpu", s.id)
             .put("name_ua", s.uk)
             .put("name_en", s.en)
-            .put("emergency", emergency(src.optJSONObject("attention")?.optString("text").orEmpty()))
+            .put("emergency", src.optJSONObject("meta")?.optBoolean("emergency") == true ||
+                emergency(src.optJSONObject("attention")?.optString("text").orEmpty()))
+            .put("conditional", uncertain)
             .put("fetched_at", fetched)
             .put("schedule", sched)
     }

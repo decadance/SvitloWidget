@@ -140,16 +140,23 @@ object Facts {
     }
 }
 
-class ScheduleWarning(val emergency: Boolean, val updated: Long) {
-    val short = if (emergency) R.string.warn_emergency else R.string.warn_old
+class ScheduleWarning(val emergency: Boolean, val updated: Long, private val disputed: Boolean = false) {
+    val short = when {
+        emergency -> R.string.warn_emergency
+        disputed -> R.string.warn_disputed
+        else -> R.string.warn_old
+    }
 
-    fun detail(ctx: Context) = if (emergency) ctx.getString(R.string.emergency_banner)
-        else ctx.getString(R.string.warn_detail, kyivStamp(updated))
+    fun detail(ctx: Context) = when {
+        emergency -> ctx.getString(R.string.emergency_banner)
+        disputed -> ctx.getString(R.string.disputed_detail)
+        else -> ctx.getString(R.string.warn_detail, kyivStamp(updated))
+    }
 }
 
 internal fun Prefs.warning(region: RegionData?, group: String?): ScheduleWarning? {
     if (region == null || group == null || (!region.emergency && !isStale(region.id, group))) return null
-    return ScheduleWarning(region.emergency, fetchedAt(region.id, group))
+    return ScheduleWarning(region.emergency, fetchedAt(region.id, group), disputed(region.id, group))
 }
 
 internal fun Prefs.displaySnapshot(region: RegionData?, group: String?, now: LocalDateTime): Snapshot {

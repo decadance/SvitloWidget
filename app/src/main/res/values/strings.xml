@@ -502,6 +502,8 @@
     <string name="v2_log_send">Report a problem</string>
     <string name="v2_log_sub">Review a report or measure performance</string>
     <string name="v2_log_crash_sub">Crash detected. Review the report</string>
+    <string name="warn_disputed">⚠ Unconfirmed</string>
+    <string name="disputed_detail">Some intervals are uncertain or the sources disagree. The schedule is for reference only.</string>
     <string name="warn_old">⚠ Outdated</string>
     <string name="warn_emergency">⚠ Emergency outages</string>
     <string name="warn_schedule">Schedule may not apply</string>

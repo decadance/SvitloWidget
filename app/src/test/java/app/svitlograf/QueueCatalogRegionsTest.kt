@@ -40,7 +40,12 @@ class QueueCatalogRegionsTest(private val id: String, csv: String) {
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
     private val now = LocalDateTime.now(KYIV)
     private val place get() = Prefs(ctx).places.first()
-    private val other = if (id == "kyiv") "kiivska-oblast" else "kyiv"
+    private val other = when (id) {
+        "kyiv" -> "kiivska-oblast"
+        "dnipro-cek" -> "dnipropetrovska-oblast"
+        "dnipro-dnem", "dnipropetrovska-oblast" -> "dnipro-cek"
+        else -> "kyiv"
+    }
 
     @Before fun coldStart() {
         RuntimeEnvironment.setQualifiers("uk-w411dp-h891dp-xxhdpi")
@@ -53,6 +58,10 @@ class QueueCatalogRegionsTest(private val id: String, csv: String) {
 
     private fun select(region: MaterialAutoCompleteTextView) {
         val names = listOf("uk", "en").map { QueueCatalog.name(null, id, it) }
+        if (id == "dnipro-cek") {
+            assertEquals(listOf("Дніпропетровська область (ЦЕК)", "Dnipropetrovsk Region (CEK)"), names)
+            assertEquals("6.2", expected.last())
+        }
         val pos = (0 until region.adapter.count).single { region.adapter.getItem(it).toString() in names }
         region.onItemClickListener!!.onItemClick(null, null, pos, pos.toLong())
         assertEquals(id, place.region)
@@ -98,7 +107,14 @@ class QueueCatalogRegionsTest(private val id: String, csv: String) {
         try {
             val screen = c.get()
             select(screen.findViewById(R.id.region))
-            chips(screen.findViewById(R.id.groups)).first().performClick()
+            val options = chips(screen.findViewById(R.id.groups))
+            if (id == "dnipro-cek") {
+                options.single { it.text.toString() == "6.2" }.performClick()
+                unavailable("6.2")
+                screen.refresh()
+                chips(screen.findViewById(R.id.groups), "6.2")
+            }
+            chips(screen.findViewById(R.id.groups), if (id == "dnipro-cek") "6.2" else null).first().performClick()
             unavailable(expected.first())
         } finally {
             c.stop().destroy()
@@ -108,7 +124,10 @@ class QueueCatalogRegionsTest(private val id: String, csv: String) {
             val pane = tv.get().findViewById<View>(R.id.tv_pane)
             fun pick(target: String) {
                 pane.findViewWithTag<ChipGroup>("region").getChildAt(0).performClick()
-                pane.findViewWithTag<Chip>("region:" + target).performClick()
+                val chip = pane.findViewWithTag<Chip>("region:" + target)
+                if (target == "dnipro-cek") assertTrue(chip.text.toString() in listOf(
+                    "Дніпропетровська область (ЦЕК)", "Dnipropetrovsk Region (CEK)"))
+                chip.performClick()
                 assertEquals(target, place.region)
                 assertNull(place.group)
             }

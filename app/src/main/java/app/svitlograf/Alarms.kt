@@ -50,6 +50,16 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
 }
 
 object Sync {
+    fun onSelection(ctx: Context, place: Place) {
+        if (!place.configured) return
+        val prefs = Prefs(ctx)
+        if (QueueCatalog.missingSchedule(Store.load(ctx), place, java.time.LocalDate.now(KYIV)) ||
+            prefs.isStale(place.region, place.group) ||
+            place.region in setOf("poltavska-oblast", "dnipro-dnem", "dnipropetrovska-oblast") ||
+            place.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000
+        ) now(ctx)
+    }
+
     private val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
     fun schedulePeriodic(ctx: Context) {

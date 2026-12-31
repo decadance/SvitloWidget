@@ -18,7 +18,7 @@ val signing = Properties().apply {
     signingFile.takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-val appCode = 37
+val appCode = 38
 
 android {
     namespace = "app.svitlograf"
