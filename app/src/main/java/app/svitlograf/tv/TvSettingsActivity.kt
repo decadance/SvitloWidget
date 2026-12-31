@@ -16,6 +16,7 @@ import app.svitlograf.BuildConfig
 import app.svitlograf.KYIV
 import app.svitlograf.Place
 import app.svitlograf.Prefs
+import app.svitlograf.QueueCatalog
 import app.svitlograf.R
 import app.svitlograf.Store
 import app.svitlograf.Sync
@@ -96,7 +97,7 @@ class TvSettingsActivity : AppCompatActivity() {
         val feed = Store.load(this)
         prefs.places.forEach { p ->
             val sub = if (p.configured) {
-                val r = feed?.region(p.region)?.name(lang()) ?: p.region
+                val r = QueueCatalog.name(feed, p.region, lang())
                 "$r · ${getString(R.string.group_lower, p.group)}"
             } else getString(R.string.tv_not_set)
             addNav(Item.Address(p.id), R.drawable.ic_tv_place, p.displayName(this), sub)
@@ -203,10 +204,10 @@ class TvSettingsActivity : AppCompatActivity() {
         title(p.displayName(this))
 
         val feed = Store.load(this)
-        val region = feed?.region(p.region)
+        val regions = QueueCatalog.regions(feed, p.region)
+        val region = regions.firstOrNull { it.id == p.region }
         label(getString(R.string.region))
         when {
-            feed == null -> body(getString(R.string.no_data_yet), 0)
             region != null && !pickRegion -> {
                 // One chip for the set region; pressing it opens the full list.
                 val g = chips()
@@ -223,10 +224,10 @@ class TvSettingsActivity : AppCompatActivity() {
             else -> {
                 val collator = Collator.getInstance(Locale.forLanguageTag(lang()))
                 val g = chips()
-                feed.regions.sortedWith(compareBy(collator) { it.name(lang()) }).forEach { r ->
+                regions.sortedWith(compareBy(collator) { it.name(lang()) }).forEach { r ->
                     chip(g, r.name(lang()), r.id == p.region, "region:" + r.id, onSame = ::closeRegions) {
                         pickRegion = false
-                        changed(p.copy(region = r.id, group = p.group?.takeIf { it in r.groups.keys }), focusGroups = true)
+                        changed(p.copy(region = r.id, group = null), focusGroups = true)
                     }
                 }
             }
@@ -236,8 +237,8 @@ class TvSettingsActivity : AppCompatActivity() {
             label(getString(R.string.group))
             val g = chips()
             g.tag = "groups"
-            region.sortedGroups.forEach { gr -> chip(g, gr, gr == p.group) { changed(p.copy(group = gr)) } }
-            body(getString(R.string.group_hint))
+            QueueCatalog.groups(feed, p.region, p.group).forEach { gr -> chip(g, gr, gr == p.group) { changed(p.copy(group = gr)) } }
+            body(getString(QueueCatalog.hint(feed, p)))
         }
 
         // Last, so DOWN never gets stuck in the text field on the way to the chips.

@@ -81,7 +81,9 @@ class Prefs(private val ctx: Context) {
         val lostKey = old.scheduleKey?.takeIf { key -> rest.none { it.scheduleKey == key } }
         val clearHouse = next == null || old.address != next.address
         val keys = if (next == null || old.name != next.name) sp.all else emptyMap()
-        sp.edit {
+        // A picker can close immediately. Persist a changed selection before returning to the caller.
+        val selectionChanged = next != null && (old.region != next.region || old.group != next.group)
+        sp.edit(commit = selectionChanged) {
             putString("places", Place.listToJson(rest))
             if (clearHouse) remove("dtek_$id")
             if (lostChannel != null) remove("sb_$lostChannel")

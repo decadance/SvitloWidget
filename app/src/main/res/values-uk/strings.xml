@@ -152,6 +152,13 @@
     <string name="sb_last_error">Остання перевірка не вдалася: %1$s</string>
     <string name="fact_on">· факт: є %1$s</string>
     <string name="fact_off">· факт: нема %1$s</string>
+    <string name="fact_last_on_short">⚠ Є</string>
+    <string name="fact_last_off_short">⚠ Нема</string>
+    <string name="fact_last_on">⚠ Останнє: є</string>
+    <string name="fact_last_off">⚠ Останнє: нема</string>
+    <string name="sb_page_unreadable">Не вдалося перевірити повідомлення каналу</string>
+    <string name="sb_last_on_unconfirmed">⚠ Востаннє світло є з %1$s · стан не підтверджено</string>
+    <string name="sb_last_off_unconfirmed">⚠ Востаннє світла немає з %1$s · стан не підтверджено</string>
     <string name="fact_unknown">· факт: ?</string>
     <string name="live_updates">Живий відлік</string>
     <string name="live_updates_sub">Постійне сповіщення з відліком до відключення і до повернення світла, також у рядку стану й на заблокованому екрані</string>
@@ -519,7 +526,7 @@
     <string name="group_help">Не знаю свою чергу</string>
     <string name="group_map">Знайти на карті СвітлоБота</string>
     <string name="group_site">Відкрити сайт оператора</string>
-    <string name="group_offline">Перевірте з’єднання з інтернетом і повторіть завантаження областей.</string>
+    <string name="group_offline">Регіон і чергу можна вибрати офлайн. Підключіться до інтернету, щоб оновити графік.</string>
     <string name="group_info">Виберіть публічний канал поруч. Якщо графіки збігаються, застосунок може визначити чергу. Карта використовує файли cookie й Google Analytics.</string>
     <string name="setup_short">Виберіть чергу</string>
     <string name="channel_status">СвітлоБот · %1$s</string>
@@ -636,4 +643,7 @@
     <string name="report_subject">Світлограф · Видалення даних</string>
     <string name="report_request">Прошу видалити такі дані зі Світлографа\n\nЩо потрібно видалити\n\nДля звіту вкажіть приблизну дату, час, часовий пояс і категорію\n</string>
     <string name="report_manual">Не вдалося відкрити пошту. Скопіюйте адресу й напишіть нам вручну.</string>
+    <string name="group_catalog_hint">Графік недоступний. Чергу можна вибрати вручну; час відключень невідомий.</string>
+    <string name="sb_group_no_region_match">У вибраній області збігів із графіком бота не знайдено</string>
+    <string name="group_unconfirmed">Немає підтверджених даних про чергу. Уточніть її в оператора мережі.</string>
 </resources>

@@ -64,11 +64,12 @@ object Compact {
         val v = RemoteViews(ctx.packageName, layout)
         val glass = Glass.enabled(ctx)
         val group = place?.group
-        val configured = region != null && group != null
+        val configured = place?.configured == true
         val snap = prefs.displaySnapshot(region, group, now)
         // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
         val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured, now.atZone(KYIV).toInstant().toEpochMilli())
         val state = actual.power
+        val lastKnown = Facts.lastKnownLabel(ctx, actual)
         fun pick(on: Int, off: Int, unknown: Int) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
 
         if (layout == R.layout.widget_c21a) v.setViewVisibility(R.id.until, View.VISIBLE)
@@ -142,6 +143,13 @@ object Compact {
             v.setTextViewText(R.id.at, "—")
             v.setViewVisibility(R.id.countdown, View.GONE)
         }
+        if (lastKnown != null && snap.warning == null && !actual.offSchedule) {
+            val label = if (w < 220) ctx.getString(if (actual.lastKnown == true) R.string.fact_last_on_short else R.string.fact_last_off_short) else lastKnown
+            v.setTextViewText(R.id.label, label)
+            v.setTextViewText(R.id.verb2, label)
+            v.setTextViewText(R.id.until, label)
+            v.setViewVisibility(R.id.until, View.VISIBLE)
+        }
         // Width left for the warning after padding, icons and adjacent text.
         when (layout) {
             R.layout.widget_c12a, R.layout.widget_c12b ->
@@ -161,7 +169,11 @@ object Compact {
             }
         }
         // Narrow 2×1 pill: "до 10:30" and the countdown don't both fit; the countdown stays.
-        if (layout == R.layout.widget_c21a && next != null && !actual.offSchedule && w < 200) v.setViewVisibility(R.id.until, View.GONE)
+        if (layout == R.layout.widget_c21a && next != null && !actual.offSchedule && lastKnown == null && w < 200) v.setViewVisibility(R.id.until, View.GONE)
+        // With a stale source, keep both the explicit last-known warning and
+        // the schedule timer. The status text already identifies current power.
+        if (layout == R.layout.widget_c21a) v.setViewVisibility(R.id.badge,
+            if (lastKnown != null && snap.warning == null && next != null && w < 220 * ctx.resources.configuration.fontScale) View.GONE else View.VISIBLE)
         val fetched = prefs.fetchedAt(region?.id, group)
         val title = if (group != null) ctx.getString(R.string.group_fmt, group) else ctx.getString(R.string.app_name)
         val stale = prefs.isStale(region?.id, group)
@@ -179,8 +191,8 @@ object Compact {
             R.layout.widget_c41b -> pick(R.drawable.c_ic_on_glance, R.drawable.c_ic_off_glance, R.drawable.c_ic_unknown_glance)
             else -> pick(R.drawable.c_ic_on_oc, R.drawable.c_ic_off_oc, R.drawable.c_ic_unknown_oc)
         }
-        if (b == Bucket.S11) v.setContentDescription(android.R.id.background, snap.warning?.let { ctx.getString(it.short) })
-        if (snap.warning != null && (layout == R.layout.widget_c11a || layout == R.layout.widget_c11b)) {
+        v.setContentDescription(android.R.id.background, snap.warning?.let { ctx.getString(it.short) } ?: lastKnown)
+        if ((snap.warning != null || lastKnown != null) && (layout == R.layout.widget_c11a || layout == R.layout.widget_c11b)) {
             v.setImageViewResource(R.id.icon, android.R.drawable.ic_dialog_alert)
         } else v.setImageViewResource(R.id.icon, icon)
         when (layout) {

@@ -24,6 +24,8 @@ class Actual(
     val scheduled: Power, val power: Power, val deviation: Deviation, val since: LocalDateTime?,
     /** An unplanned DTEK outage at the exact address (emergency or repairs); overrides the schedule unless a fresh channel reports power. */
     val outage: Dtek.House? = null,
+    /** Last reported channel state when the source cannot currently confirm it. */
+    val lastKnown: Boolean? = null,
 ) {
     val offSchedule: Boolean get() = deviation != Deviation.NONE || outage != null
 }
@@ -35,26 +37,22 @@ object Facts {
      */
     const val OVERRIDE_MS = 40 * 60_000L
 
-    // A successful page reload does not make an old channel event new.
-    const val EVENT_MS = 24 * 60 * 60_000L
-
-    internal fun expiresAt(fact: Svitlobot.State): Long {
-        val event = fact.since?.atZone(KYIV)?.toInstant()?.toEpochMilli() ?: return 0L
-        return minOf(fact.checkedAt + OVERRIDE_MS, event + EVENT_MS)
-    }
+    internal fun expiresAt(fact: Svitlobot.State): Long =
+        if (fresh(fact, fact.checkedAt) != null) fact.checkedAt + OVERRIDE_MS else 0L
 
     private val hm = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
     /** The fact's on/off if it is fresh enough to trust, else null (then only the schedule counts). */
     fun fresh(fact: Svitlobot.State?, nowMs: Long): Boolean? {
         val on = fact?.on ?: return null
-        if (fact.checkedAt <= 0 || nowMs - fact.checkedAt !in 0 until OVERRIDE_MS) return null
+        if (fact.error != null || fact.checkedAt <= 0 || nowMs - fact.checkedAt !in 0 until OVERRIDE_MS) return null
         val event = fact.since?.atZone(KYIV)?.toInstant()?.toEpochMilli() ?: return null
-        return on.takeIf { event <= fact.checkedAt && nowMs - event in 0 until EVENT_MS }
+        return on.takeIf { event <= fact.checkedAt }
     }
 
     fun resolve(scheduled: Power, fact: Svitlobot.State?, nowMs: Long): Actual {
-        val on = fresh(fact, nowMs) ?: return Actual(scheduled, scheduled, Deviation.NONE, null)
+        val on = fresh(fact, nowMs) ?: return Actual(scheduled, scheduled, Deviation.NONE, null,
+            lastKnown = fact?.takeIf { it.since != null }?.on)
         val deviation = when {
             on && scheduled == Power.OFF -> Deviation.ON_UNPLANNED
             !on && scheduled == Power.ON -> Deviation.OFF_UNPLANNED
@@ -73,11 +71,14 @@ object Facts {
     fun resolve(scheduled: Power, fact: Svitlobot.State?, outage: Dtek.House?, nowMs: Long): Actual {
         val base = resolve(scheduled, fact, nowMs)
         val h = outage ?: return base
-        if (base.power == Power.ON && base.since != null && (h.start == null || base.since.isAfter(h.start))) {
+        if (base.power == Power.ON && base.since != null && h.start != null && base.since.isAfter(h.start)) {
             return Actual(scheduled, Power.ON, base.deviation, base.since, h)
         }
-        return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h)
+        return Actual(scheduled, Power.OFF, if (scheduled == Power.ON) Deviation.OFF_UNPLANNED else Deviation.NONE, h.start, h, base.lastKnown)
     }
+
+    fun lastKnownLabel(ctx: Context, a: Actual): String? =
+        a.lastKnown?.let { ctx.getString(if (it) R.string.fact_last_on else R.string.fact_last_off) }
 
     /** "не за графіком", or "аварія" for a DTEK outage at the address. */
     fun short(ctx: Context, a: Actual): String = a.outage?.let {

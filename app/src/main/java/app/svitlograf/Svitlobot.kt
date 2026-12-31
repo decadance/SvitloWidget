@@ -40,7 +40,7 @@ object Svitlobot {
     class Match(val region: String, val group: String)
 
     /** Stored per channel after each check. */
-    class State(
+    data class State(
         val name: String,
         val title: String,
         val checkedAt: Long,
@@ -51,6 +51,8 @@ object Svitlobot {
         /** All groups whose schedule equals the channel's, "region|group" joined with ','. */
         val candidates: List<String>,
         val error: String?,
+        /** Check attempt timestamp, including failed attempts (checkedAt is successful checks only). */
+        val attemptedAt: Long = checkedAt,
     ) {
         fun toJson(): String = JSONObject()
             .put("name", name).put("title", title).put("checkedAt", checkedAt)
@@ -58,7 +60,7 @@ object Svitlobot {
             .put("since", since?.toString() ?: JSONObject.NULL)
             .put("region", region ?: JSONObject.NULL).put("group", group ?: JSONObject.NULL)
             .put("candidates", candidates.joinToString(","))
-            .put("error", error ?: JSONObject.NULL)
+            .put("error", error ?: JSONObject.NULL).put("attemptedAt", attemptedAt)
             .toString()
 
         companion object {
@@ -71,7 +73,7 @@ object Svitlobot {
                     str("since")?.let { LocalDateTime.parse(it) },
                     str("region"), str("group"),
                     o.optString("candidates").split(',').filter { it.isNotBlank() },
-                    str("error"),
+                    str("error"), o.optLong("attemptedAt", o.optLong("checkedAt")),
                 )
             }.getOrNull()
         }
@@ -295,9 +297,11 @@ object Svitlobot {
         return out
     }
 
-    /** The channel's group: the place's own if it is among the matches, else the only match. */
-    fun pick(matches: List<Match>, place: Place?): Match? =
-        matches.firstOrNull { it.region == place?.region && it.group == place?.group } ?: matches.singleOrNull()
+    /** Constrain schedule inference to a manually selected region (identical schedules can cross regions). */
+    fun pick(matches: List<Match>, place: Place?): Match? {
+        val regional = if (place?.region == null) matches else matches.filter { it.region == place.region }
+        return regional.firstOrNull { it.region == place?.region && it.group == place?.group } ?: regional.singleOrNull()
+    }
 
     // --- network + storage ---
 
@@ -317,59 +321,80 @@ object Svitlobot {
         }
     }
 
-    fun check(ctx: Context, name: String, place: Place?, trace: Int = 0): State {
+    fun check(ctx: Context, name: String, place: Place?, trace: Int = 0,
+              fetchPage: (String) -> String = ::fetch): State {
         val started = Diagnostics.clock()
         var failure: Outcome? = null
-        val now = System.currentTimeMillis()
+        val attempted = System.currentTimeMillis()
         val state = try {
-            val ch = parseChannel(name, fetch(name))
+            val ch = parseChannel(name, fetchPage(name))
             if (ch.events.isEmpty() && ch.schedule.isEmpty()) {
-                State(name, ch.title, now, null, null, null, null, emptyList(), "no_posts")
+                State(name, ch.title, 0, null, null, null, null, emptyList(), "no_posts", attempted)
             } else {
                 val all = Store.load(ctx)?.let { matches(it, ch.schedule) }.orEmpty()
                 val m = pick(all, place)
                 State(
-                    name, ch.title, now, ch.last?.on, ch.last?.at, m?.region, m?.group,
-                    all.map { "${it.region}|${it.group}" }, null,
+                    name, ch.title, System.currentTimeMillis(), ch.last?.on, ch.last?.at, m?.region, m?.group,
+                    all.map { "${it.region}|${it.group}" }, null, attempted,
                 )
             }
         } catch (e: Exception) {
             failure = Diagnostics.reason(e)
-            // Keep the last known state, only note the error.
-            val old = state(ctx, name)
-            State(
-                name, old?.title ?: name, old?.checkedAt ?: 0, old?.on, old?.since, old?.region, old?.group,
-                old?.candidates.orEmpty(), e.message ?: e.javaClass.simpleName,
-            )
+            State(name, name, 0, null, null, null, null, emptyList(),
+                e.message ?: e.javaClass.simpleName, attempted)
         }
+        val saved = record(ctx, state)
         Diagnostics.event(ctx, Step.CHANNEL, failure ?: when {
-            state.on == null -> Outcome.NO_EVENT
-            Facts.fresh(state, System.currentTimeMillis()) == null -> Outcome.STALE
+            saved.error != null || saved.on == null -> Outcome.NO_EVENT
+            Facts.fresh(saved, System.currentTimeMillis()) == null -> Outcome.STALE
             else -> Outcome.OK
         }, trace, started)
-        return record(ctx, state)
+        return saved
     }
+
+    /** Merge a verified page separately from the state transition it reports. */
+    internal fun merge(old: State?, next: State): State {
+        if (old != null && next.attemptedAt < old.attemptedAt) return old
+        val invalid = next.on != null && (next.since == null ||
+            next.since.atZone(KYIV).toInstant().toEpochMilli() > next.checkedAt)
+        val regressed = old?.since != null && next.since != null &&
+            (next.since < old.since || (next.since == old.since && next.on != old.on))
+        val error = next.error ?: when {
+            invalid -> "invalid_event"
+            regressed -> "outdated_event"
+            else -> null
+        }
+        if (error != null) {
+            return old?.copy(error = error, attemptedAt = next.attemptedAt)
+                ?: next.copy(checkedAt = 0, on = null, since = null, error = error)
+        }
+        if (next.on == null && old?.on != null) {
+            // A parsed schedule-only page confirms the channel was reachable, not a new transition.
+            return next.copy(on = old.on, since = old.since)
+        }
+        return next
+    }
+
+    internal fun shouldNotify(old: State?, saved: State, nowMs: Long): Boolean =
+        old?.on != null && saved.on != null && old.on != saved.on &&
+            old.since != null && saved.since != null && saved.since > old.since &&
+            Facts.fresh(saved, nowMs) != null &&
+            nowMs - saved.since.atZone(KYIV).toInstant().toEpochMilli() in 0..60 * 60_000L
 
     internal fun record(ctx: Context, next: State): State = synchronized(Prefs.placeLock) {
         val name = next.name
         if (Prefs(ctx).places.none { it.channel == name }) return next
         val old = state(ctx, name)
-        if (old != null && (next.checkedAt < old.checkedAt ||
-                (next.since != null && old.since != null && next.since < old.since))) return old
-        val saved = if (next.on == null && old?.on != null)
-            State(name, next.title, old.checkedAt, old.on, old.since, next.region, next.group, next.candidates, next.error)
-        else next
+        val saved = merge(old, next)
+        if (saved === old) return saved
         ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).edit { putString("sb_$name", saved.toJson()) }
-        if (old?.on != null && next.on != null && old.on != next.on && next.error == null &&
-            old.since != null && next.since != null && next.since > old.since &&
-            Facts.fresh(next, System.currentTimeMillis()) != null &&
-            kyivMillisBetween(next.since, LocalDateTime.now(KYIV)) in 0..60 * 60_000L) {
+        if (shouldNotify(old, saved, System.currentTimeMillis()) && old != null) {
             for (p in Prefs(ctx).places) {
-                if (p.channel == name && (if (next.on) p.notifyOn else p.notifyOff))
-                    Notifier.powerChanged(ctx, p, next, old)
+                if (p.channel == name && (if (saved.on == true) p.notifyOn else p.notifyOff))
+                    Notifier.powerChanged(ctx, p, saved, old)
             }
         }
-        return saved
+        saved
     }
 
     private val stateCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, State?>>()

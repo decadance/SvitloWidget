@@ -470,8 +470,8 @@ class HomeActivity : AppCompatActivity() {
     // --- data ---
 
     private class Data(ctx: Context, val place: Place, val region: RegionData?, val now: LocalDateTime) {
-        val configured = region != null && place.group != null
-        val days: List<DaySlots> = if (configured) region!!.days(place.group!!) else emptyList()
+        val configured = place.configured
+        val days: List<DaySlots> = place.group?.let { region?.days(it) }.orEmpty()
         val snap = Prefs(ctx).displaySnapshot(region, place.group, now)
         val warning = snap.warning
         val scheduled = if (configured) snap.power else Power.UNKNOWN
@@ -508,7 +508,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun where(d: Data): String = when {
-        d.region != null && d.place.group != null -> getString(R.string.place_group_fmt, d.region.name(lang()), d.place.group)
+        d.configured -> getString(R.string.place_group_fmt, d.region?.name(lang()) ?: QueueCatalog.name(null, d.place.region, lang()), d.place.group)
         else -> getString(R.string.place_not_set)
     }
 
@@ -582,7 +582,7 @@ class HomeActivity : AppCompatActivity() {
         val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
         val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
         if (fresh && sb?.since != null && (d.actual.outage == null || (d.state == Power.ON) == sb.on)) {
-            since.text = getString(R.string.channel_status, sb.since.format(hm))
+            since.text = getString(R.string.channel_status, kyivStamp(sb.since.atZone(KYIV).toInstant().toEpochMilli()))
         } else if (d.warning == null && d.scheduled != Power.UNKNOWN && !d.actual.offSchedule) {
             val at = prefs.fetchedAt(d.region?.id, d.place.group)
             val source = if (at > 0) getString(R.string.by_schedule) + " · " + kyivStamp(at) else getString(R.string.by_schedule)
@@ -610,7 +610,7 @@ class HomeActivity : AppCompatActivity() {
         } else {
             next.text = getString(when {
                 !d.configured -> R.string.v2_setup
-                d.state == Power.UNKNOWN -> R.string.not_published
+                d.scheduled == Power.UNKNOWN -> R.string.not_published
                 // The state holds to midnight and tomorrow isn't published: say so, not "until the schedule ends".
                 d.snap.tomorrow == null -> R.string.until_eod
                 else -> R.string.no_change
@@ -618,7 +618,7 @@ class HomeActivity : AppCompatActivity() {
             count.visibility = View.GONE; wave.visibility = View.GONE
         }
         if (sb == null) fact.visibility = View.GONE else {
-            fact.text = if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
+            fact.text = Facts.lastKnownLabel(this, d.actual) ?: if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
                 else if (d.actual.offSchedule) Facts.short(this, d.actual)
                 else getString(R.string.v2_fact_unknown)
             fact.setTextColor(t.fg)
@@ -763,7 +763,10 @@ class HomeActivity : AppCompatActivity() {
                 val full = label(name, date)
                 val group = parent as View
                 val available = (group.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - px(48))) / 2
-                val compact = paint.measureText(full.substringAfter('\n')) + paddingStart + paddingEnd > available
+                // Keep the date format consistent across both days on compact screens with large text,
+                // even when a short month/day name happens to fit on one of the buttons.
+                val narrowLargeText = resources.configuration.screenWidthDp <= 360 && resources.configuration.fontScale >= 1.3f
+                val compact = narrowLargeText || paint.measureText(full.substringAfter('\n')) + paddingStart + paddingEnd > available
                 setSingleLine(false)
                 ellipsize = null
                 contentDescription = full
@@ -863,7 +866,7 @@ class HomeActivity : AppCompatActivity() {
             }
             listOf(R.id.pl_name, R.id.pl_where, R.id.pl_left, R.id.pl_until).forEach { card.findViewById<TextView>(it).setTextColor(t.fg) }
             card.findViewById<TextView>(R.id.pl_name).text = p.displayName(this)
-            card.findViewById<TextView>(R.id.pl_where).text = when (d.state) {
+            card.findViewById<TextView>(R.id.pl_where).text = Facts.lastKnownLabel(this, d.actual) ?: when (d.state) {
                 Power.ON -> getString(R.string.power_on) + " · " + where(d)
                 Power.OFF -> getString(R.string.power_off) + " · " + where(d)
                 else -> where(d)
@@ -885,7 +888,7 @@ class HomeActivity : AppCompatActivity() {
                 card.findViewById<TextView>(R.id.pl_left).visibility = View.GONE
                 card.findViewById<TextView>(R.id.pl_until).text = getString(when {
                     !d.configured -> R.string.v2_not_set_short
-                    d.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+                    d.scheduled == Power.UNKNOWN -> R.string.v2_no_schedule_short
                     d.snap.tomorrow == null -> R.string.v2_until_eod_short
                     else -> R.string.v2_no_change_short
                 })

@@ -14,16 +14,31 @@ class FactsTest {
     private fun fact(on: Boolean?, ageMin: Long = 5) =
         Svitlobot.State("ch", "Ch", nowMs - ageMin * 60_000, on, since, null, null, emptyList(), null)
 
-    @Test fun readingTheSameOldEventDoesNotRenewIt() {
-        fun at(event: LocalDateTime?) = Svitlobot.State("ch", "Ch", nowMs, true, event, null, null, emptyList(), null)
-        assertNull(Facts.fresh(at(since.minusDays(7)), nowMs))
-        assertNull(Facts.fresh(at(since.minusHours(23)), nowMs))
-        assertNull(Facts.fresh(at(since.plusHours(2)), nowMs))
-        assertNull(Facts.fresh(at(null), nowMs))
-        assertEquals(true, Facts.fresh(at(since.minusHours(22)), nowMs))
-        for (age in listOf(40L, 59L, 60L)) assertNull(Facts.fresh(fact(true, age), nowMs))
+    @Test fun checkingAnOldEventRenewsTheCheckNotTheEvent() {
+        for (on in listOf(true, false)) {
+            val old = Svitlobot.State("ch", "Ch", nowMs, on, since.minusDays(3), null, null, emptyList(), null)
+            assertEquals(on, Facts.fresh(old, nowMs))
+            assertEquals(since.minusDays(3), Facts.resolve(Power.UNKNOWN, old, nowMs).since)
+            assertEquals(nowMs + Facts.OVERRIDE_MS, Facts.expiresAt(old))
+            for (age in listOf(40L, 59L, 60L)) {
+                val stale = old.copy(checkedAt = nowMs - age * 60_000)
+                assertNull(Facts.fresh(stale, nowMs))
+                val actual = Facts.resolve(Power.UNKNOWN, stale, nowMs)
+                assertEquals(Power.UNKNOWN, actual.power)
+                assertEquals(on, actual.lastKnown)
+            }
+            val failed = old.copy(error = "network")
+            assertNull(Facts.fresh(failed, nowMs))
+            assertEquals(on, Facts.resolve(Power.UNKNOWN, failed, nowMs).lastKnown)
+            assertEquals(0L, Facts.expiresAt(failed))
+            assertNull(Facts.fresh(old.copy(since = since.plusHours(2)), nowMs))
+            assertNull(Facts.fresh(old.copy(since = null), nowMs))
+        }
+        val oldOn = fact(true).copy(since = since.minusDays(3))
         val newer = Dtek.House("Аварія", since.plusMinutes(1), null, emptyList())
-        assertEquals(Power.OFF, Facts.resolve(Power.ON, fact(true), newer, nowMs).power)
+        assertEquals(Power.OFF, Facts.resolve(Power.ON, oldOn, newer, nowMs).power)
+        assertEquals(Power.OFF, Facts.resolve(Power.ON, oldOn, Dtek.House("Аварія", null, null, emptyList()), nowMs).power)
+        assertEquals(Power.ON, Facts.resolve(Power.OFF, fact(true), emergency, nowMs).power)
     }
 
     @Test fun onBySchedule_onByFact() {

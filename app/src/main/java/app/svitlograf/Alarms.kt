@@ -117,7 +117,7 @@ object Alarms {
         val live = if (prefs.liveIds.isNotEmpty()) listOf(now.plusMinutes(5)) else emptyList()
         val debug = (if (BuildConfig.DEBUG) prefs.debugOutage else null)
             ?.let { listOf(it.start, it.end) }.orEmpty().map { it.plusSeconds(1) }.filter { it.isAfter(now) }
-        // WorkManager may not run offline. Expire the displayed schedule even without a sync.
+        // WorkManager may not run offline. Expire the schedule and the last successful channel check.
         val clock = System.currentTimeMillis()
         val expiry = places.filter { it.configured }.flatMap { p ->
             val feedExpiry = prefs.fetchedAt(p.region, p.group) + STALE_MS

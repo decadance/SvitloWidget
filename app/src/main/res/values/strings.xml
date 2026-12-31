@@ -152,6 +152,13 @@
     <string name="sb_last_error">Last check failed: %1$s</string>
     <string name="fact_on">· actual: on %1$s</string>
     <string name="fact_off">· actual: off %1$s</string>
+    <string name="fact_last_on_short">⚠ On</string>
+    <string name="fact_last_off_short">⚠ Off</string>
+    <string name="fact_last_on">⚠ Last: on</string>
+    <string name="fact_last_off">⚠ Last: off</string>
+    <string name="sb_page_unreadable">Could not verify the channel messages</string>
+    <string name="sb_last_on_unconfirmed">⚠ Last reported on since %1$s · unconfirmed</string>
+    <string name="sb_last_off_unconfirmed">⚠ Last reported off since %1$s · unconfirmed</string>
     <string name="fact_unknown">· actual: ?</string>
     <string name="live_updates">Live countdown</string>
     <string name="live_updates_sub">An ongoing notification with a countdown to the outage and to power coming back, also in the status bar and on the lock screen</string>
@@ -521,7 +528,7 @@
     <string name="group_help">I don’t know my group</string>
     <string name="group_map">Find on the SvitloBot map</string>
     <string name="group_site">Open the operator’s website</string>
-    <string name="group_offline">Check your internet connection and retry loading regions.</string>
+    <string name="group_offline">You can choose your region and group offline. Connect to the internet to refresh the schedule.</string>
     <string name="group_info">Choose a nearby public channel. If the schedule matches, the app can fill in your group. The map uses cookies and Google Analytics.</string>
     <string name="setup_short">Choose a group</string>
     <string name="channel_status">SvitloBot · %1$s</string>
@@ -638,4 +645,7 @@
     <string name="report_subject">Svitlograf · Data deletion</string>
     <string name="report_request">Please delete the following data from Svitlograf\n\nData to remove\n\nFor a report, approximate date, time, time zone and category\n</string>
     <string name="report_manual">No email app opened. Copy the address and write to us manually.</string>
+    <string name="group_catalog_hint">Schedule unavailable. You can select your group manually; outage times are not known.</string>
+    <string name="sb_group_no_region_match">No matching bot schedule in the selected region</string>
+    <string name="group_unconfirmed">No confirmed group information. Check with your electricity provider.</string>
 </resources>

@@ -55,7 +55,8 @@ class OnboardingActivity : AppCompatActivity() {
     private lateinit var next: MaterialButton
     private lateinit var dots: LinearLayout
     private var page = 0
-    private var regions: List<RegionData> = emptyList()
+    private var regions: List<QueueCatalog.Region> = emptyList()
+    private var addressFeed: Feed? = null
 
     private val previewOnly by lazy { BuildConfig.DEBUG && intent.getBooleanExtra("preview_new", false) }
     private var sample = Place(-1, "", null, null)
@@ -98,9 +99,9 @@ class OnboardingActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { if (page > 0) show(page - 1, false) else done() }
         })
         repeat(PAGES) { dots.addView(View(this), LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(6) }) }
-        // Regions arrive with the first sync; the address page fills in when they do.
+        // Refresh availability after sync without replacing the saved selection.
         WorkManager.getInstance(this).getWorkInfosForUniqueWorkLiveData("sync_now").observe(this) { infos ->
-            if (page == 1 && infos.none { it.state == WorkInfo.State.RUNNING } && regions.isEmpty() && Store.load(this) != null) show(1, null)
+            if (page == 1 && infos.none { it.state == WorkInfo.State.RUNNING } && Store.load(this) !== addressFeed) show(1, null)
         }
         show(savedInstanceState?.getInt("page") ?: 0, null)
     }
@@ -370,7 +371,8 @@ class OnboardingActivity : AppCompatActivity() {
         val feed = Store.load(this)
         val lang = lang()
         val collator = Collator.getInstance(resources.configuration.locales[0])
-        regions = feed?.regions.orEmpty().sortedWith(compareBy(collator) { it.name(lang) })
+        addressFeed = feed
+        regions = QueueCatalog.regions(feed, p.region).sortedWith(compareBy(collator) { it.name(lang) })
 
         v.findViewById<TextInputEditText>(R.id.onb_name).apply {
             setText(p.name)
@@ -384,27 +386,32 @@ class OnboardingActivity : AppCompatActivity() {
             setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE) { save(); hideKeyboard() }; false }
             setOnFocusChangeListener { _, has -> if (!has) save() }
         }
-        val region = feed?.region(p.region)
+        val region = regions.firstOrNull { it.id == p.region }
         val regionView = v.findViewById<MaterialAutoCompleteTextView>(R.id.onb_region)
         regionView.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, regions.map { it.name(lang) }))
-        regionView.setText(region?.name(lang) ?: if (feed == null) getString(R.string.no_data_yet) else "", false)
-        v.findViewById<View>(R.id.onb_region_layout).isEnabled = feed != null
+        regionView.setText(region?.name(lang).orEmpty(), false)
+        v.findViewById<View>(R.id.onb_region_layout).isEnabled = regions.isNotEmpty()
         regionView.setOnItemClickListener { _, _, pos, _ ->
             val r = regions.getOrNull(pos) ?: return@setOnItemClickListener
-            if (r.id != place.region) changed(place.copy(region = r.id, group = place.group?.takeIf { it in r.groups.keys }))
+            if (r.id != place.region) changed(place.copy(region = r.id, group = null))
             show(1, null)
         }
 
         val groups = v.findViewById<ChipGroup>(R.id.onb_groups)
         listOf(R.id.onb_group_title, R.id.onb_group_hint, R.id.onb_groups).forEach { v.findViewById<View>(it).visibility = if (region != null) View.VISIBLE else View.GONE }
-        region?.sortedGroups?.forEach { g ->
+        v.findViewById<TextView>(R.id.onb_group_hint).setText(QueueCatalog.hint(feed, p))
+        QueueCatalog.groups(feed, p.region, p.group).forEach { g ->
             groups.addView((layoutInflater.inflate(R.layout.item_chip, groups, false) as Chip).apply {
                 id = View.generateViewId(); text = g; tag = g; isChecked = g == p.group
             })
         }
         groups.setOnCheckedStateChangeListener { group, ids ->
             val g = ids.firstOrNull()?.let { group.findViewById<Chip>(it).tag as String }
-            if (g != place.group) { changed(place.copy(group = g)); showResult(v) }
+            if (g != place.group) {
+                changed(place.copy(group = g))
+                v.findViewById<TextView>(R.id.onb_group_hint).setText(QueueCatalog.hint(feed, place))
+                showResult(v)
+            }
         }
         if (feed == null) {
             label(extra, R.string.group_offline, 8)
@@ -412,7 +419,8 @@ class OnboardingActivity : AppCompatActivity() {
                 setText(R.string.retry)
                 onCommit { Sync.now(this@OnboardingActivity) }
             })
-        } else if (region != null) {
+        }
+        if (region != null) {
             extra.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 setText(R.string.group_help)
                 onCommit { groupHelp(region.id) }

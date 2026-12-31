@@ -13,11 +13,12 @@ if (firebase) {
 }
 
 // Release signing comes from keystore.properties (not in git). Missing credentials leave local release artifacts unsigned.
+val signingFile = rootProject.file(providers.gradleProperty("releaseSigningFile").getOrElse("keystore.properties"))
 val signing = Properties().apply {
-    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    signingFile.takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
-val appCode = 36
+val appCode = 37
 
 android {
     namespace = "app.svitlograf"
@@ -28,7 +29,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = appCode
-        versionName = "2.3.0"
+        versionName = "2.3.1"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -54,6 +55,8 @@ android {
         }
     }
 
+    sourceSets.getByName("test").kotlin.directories += "src/widgetTest/java"
+
     sourceSets.getByName("main") {
         kotlin.directories += if (firebase) "src/connected/java" else "src/localOnly/java"
     }
@@ -68,7 +71,7 @@ android {
 
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
-            storeFile = rootProject.file(signing.getProperty("storeFile"))
+            storeFile = signingFile.parentFile.resolve(signing.getProperty("storeFile"))
             storePassword = signing.getProperty("storePassword")
             keyAlias = signing.getProperty("keyAlias")
             keyPassword = signing.getProperty("keyPassword")

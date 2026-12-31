@@ -1,0 +1,4 @@
+{
+  "uk": "Тепер регіон і чергу можна вибрати без інтернету, навіть якщо графіка ще немає. Світлограф позначає останній відомий стан зі СвітлоБота, коли перевірка не вдалася. Виправили обрізання підписів у віджеті «Коло доби».",
+  "en": "Choose your region and group offline, even before a schedule is available. Svitlograf marks the last known SvitloBot status when a check fails. Fixed clipped labels in the day dial widget."
+}

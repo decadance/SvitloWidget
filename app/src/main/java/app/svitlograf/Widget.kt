@@ -287,7 +287,7 @@ open class Widget : AppWidgetProvider() {
         ): Prepared {
             val ctx = context.localized()
             val group = place?.group
-            val configured = region != null && group != null
+            val configured = place?.configured == true
             val snap = prefs.displaySnapshot(region, group, now)
             // A fresh SvitloBot fact wins over the schedule (then there is no schedule countdown).
             val actual = Facts.of(ctx, place, if (configured) snap.power else Power.UNKNOWN, configured, now.atZone(KYIV).toInstant().toEpochMilli())
@@ -423,28 +423,53 @@ open class Widget : AppWidgetProvider() {
                 heightDp, widthDp, prep.fontScale, prep.lineCounts, prep.alertLines, prep.rows.size, heroStyle,
                 alertReplacesPill = !actual.offSchedule,
             )
-            val headerWidth = widthDp - 44 - (if (fit.badge) 46 else 0) - (if (fit.refresh) 56 else 0)
-            val statusSp = if (fit.hero) 30f else 22f
+            var showBadge = fit.badge
+            var showRefresh = fit.refresh
+            fun headerRoom() = widthDp - 44 - (if (showBadge) 46 else 0) - (if (showRefresh) 56 else 0)
+            var statusSp = if (fit.hero) 30f else 22f
+            val lastKnown = Facts.lastKnownLabel(ctx, actual)
+            val statusText = ctx.getString(when {
+                !configured -> R.string.power_setup
+                actual.power == Power.ON -> R.string.power_on
+                actual.power == Power.OFF -> R.string.power_off
+                snap.warning == null -> R.string.power_unknown
+                headerRoom() < 8 * statusSp * prep.fontScale -> R.string.status_short_unknown
+                else -> R.string.unknown_state
+            })
+            var factLabel = lastKnown
+            if (lastKnown != null) {
+                // A warning is meaningful only if both the last-known value and the
+                // current (schedule/DTEK) status remain legible. Badge is redundant.
+                val metrics = ctx.resources.displayMetrics
+                val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG)
+                fun textDp(text: String, sp: Float, status: Boolean): Float {
+                    paint.typeface = if (status) android.graphics.Typeface.create("google-sans", android.graphics.Typeface.NORMAL)
+                        else android.graphics.Typeface.DEFAULT
+                    paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+                    return paint.measureText(text) / density
+                }
+                fun fits(label: String) = textDp(statusText, statusSp, true) + textDp(label, 13f, false) + 10 <= headerRoom()
+                val shortLabel = ctx.getString(if (actual.lastKnown == true) R.string.fact_last_on_short else R.string.fact_last_off_short)
+                if (!fits(lastKnown)) showBadge = false
+                if (!fits(lastKnown)) factLabel = shortLabel
+                if (!fits(factLabel!!)) showRefresh = false
+                while (!fits(factLabel!!) && statusSp > 16f) statusSp -= 1f
+                if (fits(lastKnown)) factLabel = lastKnown
+            }
+            val headerWidth = headerRoom()
             v.setTextViewTextSize(R.id.status, TypedValue.COMPLEX_UNIT_SP, statusSp)
+            v.setTextViewText(R.id.status, statusText)
             when {
                 !configured -> {
-                    v.setTextViewText(R.id.status, ctx.getString(R.string.power_setup))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_unknown)
                 }
                 actual.power == Power.ON -> {
-                    v.setTextViewText(R.id.status, ctx.getString(R.string.power_on))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_on)
                 }
                 actual.power == Power.OFF -> {
-                    v.setTextViewText(R.id.status, ctx.getString(R.string.power_off))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_off)
                 }
                 else -> {
-                    v.setTextViewText(R.id.status, ctx.getString(when {
-                        snap.warning == null -> R.string.power_unknown
-                        headerWidth < 8 * statusSp * prep.fontScale -> R.string.status_short_unknown
-                        else -> R.string.unknown_state
-                    }))
                     v.setImageViewResource(R.id.badge, R.drawable.badge_unknown)
                 }
             }
@@ -457,11 +482,12 @@ open class Widget : AppWidgetProvider() {
                 val current = Facts.fresh(fact, now.atZone(KYIV).toInstant().toEpochMilli()) != null
                 // The status already follows a fresh fact: name the mismatch instead of a red warning.
                 val mismatch = current && snap.power != Power.UNKNOWN && (snap.power == Power.ON) != fact.on && !actual.offSchedule
-                val text = if (actual.offSchedule) "· " + Facts.short(ctx, actual) else if (!current) ctx.getString(R.string.fact_unknown) else {
+                val text = factLabel ?: if (actual.offSchedule) "· " + Facts.short(ctx, actual) else if (!current) ctx.getString(R.string.fact_unknown) else {
                     val dur = duration(ctx, kyivMillisBetween(fact.since!!, now).coerceAtLeast(0))
                     ctx.getString(if (fact.on == true) R.string.fact_on else R.string.fact_off, dur)
                 }
                 v.setTextViewText(R.id.fact, if (mismatch) "⚠ $text" else text)
+                v.setContentDescription(R.id.fact, lastKnown)
                 v.setTextColor(R.id.fact, ctx.getColor(if (mismatch) R.color.w_error else R.color.w_on_surface_variant))
                 v.setViewVisibility(R.id.fact, View.VISIBLE)
             }
@@ -509,8 +535,8 @@ open class Widget : AppWidgetProvider() {
                 v.setTextViewText(R.id.subtitle, subtitle)
             }
             v.setViewVisibility(R.id.pill, if (fit.pill) View.VISIBLE else View.GONE)
-            v.setViewVisibility(R.id.refresh, if (fit.refresh) View.VISIBLE else View.GONE)
-            v.setViewVisibility(R.id.badge, if (fit.badge) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.refresh, if (showRefresh) View.VISIBLE else View.GONE)
+            v.setViewVisibility(R.id.badge, if (showBadge) View.VISIBLE else View.GONE)
             val pillSp = if (fit.hero && !heroStyle) 16 else 14
             if (!heroStyle) v.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_SP, pillSp.toFloat())
             // Texts from the layout XML would be resolved by the launcher in the system language, not the app's.

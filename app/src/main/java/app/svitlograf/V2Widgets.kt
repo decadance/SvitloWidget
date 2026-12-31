@@ -11,10 +11,12 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDateTime
@@ -47,7 +49,9 @@ object V2Widgets {
         val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
         val dot = Paint(Paint.ANTI_ALIAS_FLAG)
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        val measure = android.text.TextPaint(android.text.TextPaint.ANTI_ALIAS_FLAG)
+        val measure = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create("google-sans-text", Typeface.NORMAL)
+        }
         val oval = RectF()
         val path = Path()
     }
@@ -111,8 +115,8 @@ object V2Widgets {
 
     private class S(ctx: Context, val place: Place?, feed: Feed?, val now: LocalDateTime) {
         val region = feed?.region(place?.region)
-        val configured = region != null && place?.group != null
-        val days = if (configured) region!!.days(place!!.group!!) else emptyList()
+        val configured = place?.configured == true
+        val days = place?.group?.let { region?.days(it) }.orEmpty()
         val snap = Prefs(ctx).displaySnapshot(region, place?.group, now)
         val warning = snap.warning
         val scheduled = if (configured) snap.power else Power.UNKNOWN
@@ -121,6 +125,7 @@ object V2Widgets {
         val state = actual.power
         val next = snap.nextChange.takeIf { configured && warning == null && snap.power != Power.UNKNOWN && !actual.offSchedule }
         val note = Facts.note(ctx, actual, snap.nextChange.takeIf { configured }, now)
+        val lastKnown = Facts.lastKnownLabel(ctx, actual)
         fun <T> pick(on: T, off: T, unknown: T) = when (state) { Power.ON -> on; Power.OFF -> off; else -> unknown }
     }
 
@@ -149,7 +154,7 @@ object V2Widgets {
         if (s.actual.offSchedule) return if (short) Facts.short(ctx, s.actual) else s.note.orEmpty()
         val next = s.next ?: return ctx.getString(when {
             !s.configured -> R.string.setup_short
-            s.state == Power.UNKNOWN -> R.string.not_published
+            s.snap.power == Power.UNKNOWN -> R.string.not_published
             s.snap.tomorrow == null -> if (short) R.string.v2_until_eod_short else R.string.until_eod
             else -> R.string.no_change
         })
@@ -173,7 +178,7 @@ object V2Widgets {
     /** Why a row has no countdown, short enough for the right edge of a row. */
     private fun shortState(ctx: Context, s: S) = s.warning?.let { ctx.getString(it.short) } ?: if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
         !s.configured -> R.string.v2_not_set_short
-        s.state == Power.UNKNOWN -> R.string.v2_no_schedule_short
+        s.snap.power == Power.UNKNOWN -> R.string.v2_no_schedule_short
         s.snap.tomorrow == null -> R.string.v2_until_eod_short
         else -> R.string.v2_no_change_short
     })
@@ -207,13 +212,14 @@ object V2Widgets {
             else V2.stretchStart(V2.withYesterday(ctx, s.region?.id, place?.group, s.days, now), now)
         val name = place?.displayName(ctx).takeIf { multi }
         val since = start?.let { ctx.getString(R.string.v2_since, formatHm(it.hour, it.minute), Widget.duration(ctx, kyivMillisBetween(it, now) / 60_000 * 60_000)).substringBefore(" · ") }
-        v.setTextViewText(R.id.sub, listOfNotNull(name, since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
+        v.setTextViewText(R.id.sub, listOfNotNull(name, s.lastKnown ?: since).joinToString(" · ").ifEmpty { place?.group?.let { ctx.getString(R.string.group_fmt, it) } ?: "" })
         val wrap = emergency && h >= 80 + 30 * fontScale
         v.setTextViewText(R.id.next, when {
             s.warning != null -> if (w >= 360 && !s.warning.emergency) ctx.getString(R.string.tv_updated_stale, kyivStamp(s.warning.updated)) else ctx.getString(s.warning.short)
             s.actual.offSchedule -> Facts.note(ctx, s.actual, s.snap.nextChange, now, Facts.formFor(w - 32))
+            s.lastKnown != null && (h < 150 || w < 260 || fontScale > 1.15f && w < 340) -> s.lastKnown
             // The status already says "Немає графіка"; the long wording doesn't fit a narrow card.
-            s.configured && s.state == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
+            s.configured && s.snap.power == Power.UNKNOWN && w < 300 -> ctx.getString(R.string.v2_no_schedule_short)
             // Same for "until midnight · tomorrow unknown": a narrow card keeps "until midnight".
             s.configured && s.next == null && s.snap.tomorrow == null && w < 300 * fontScale -> nextLabel(ctx, s, short = true)
             else -> nextLabel(ctx, s, short = false)
@@ -227,7 +233,7 @@ object V2Widgets {
         // The chip shares the status line: only on wide cards.
         if (sb == null || h < 150 || !roomy || w < 260) v.setViewVisibility(R.id.fact, View.GONE) else {
             val fresh = Facts.fresh(sb, now.atZone(KYIV).toInstant().toEpochMilli()) != null
-            v.setTextViewText(R.id.fact, if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
+            v.setTextViewText(R.id.fact, s.lastKnown ?: if (s.actual.offSchedule) Facts.short(ctx, s.actual) else ctx.getString(when {
                 !fresh -> R.string.v2_fact_unknown
                 sb.on == true -> R.string.v2_fact_on
                 else -> R.string.v2_fact_off
@@ -292,8 +298,14 @@ object V2Widgets {
         val density = ctx.resources.displayMetrics.density
         val size = (minDim * density).toInt().coerceAtLeast(8)
         // The text sits inside the ring: its side margins follow the dial, so small dials keep the countdown whole.
-        val inset = ((minDim * 0.2f + (w - minDim) / 2f) * density).toInt().coerceAtLeast(8)
-        v.setViewPadding(R.id.center, inset, 0, inset, 0)
+        val inset = ((minDim * 0.2f + (w - minDim) / 2f - 1f) * density).toInt().coerceAtLeast(8)
+        val small = minDim < 140 && s.next != null
+        v.setViewPadding(R.id.center, inset, 0, inset, if (small) (3 * density).toInt() else 0)
+        if (Build.VERSION.SDK_INT >= 31) {
+            // A wrap-content Chronometer reserves its largest font even after auto-sizing.
+            v.setViewLayoutHeight(R.id.icon, if (small) minDim * 0.14f else 22f, TypedValue.COMPLEX_UNIT_DIP)
+            v.setViewLayoutHeight(R.id.countdown, (minDim * 0.18f).coerceIn(17f, 32f), TypedValue.COMPLEX_UNIT_DIP)
+        }
         val emergency = s.warning?.emergency == true
         val l = dial(size, density, s.snap.today, if (s.snap.today != null) V2.nowHours(now) else null,
             labels = minDim >= 150, sides = s.next == null && !emergency)
@@ -302,40 +314,42 @@ object V2Widgets {
         }
         bindLayer(R.id.d_track, l[0]); bindLayer(R.id.d_on, l[1]); bindLayer(R.id.d_off, l[2]); bindLayer(R.id.d_hand, l[3]); bindLayer(R.id.d_text, l[4])
         countdown(v, R.id.countdown, now, s.next)
-        val room = minDim * 0.6f - 12
+        // Subtract both 6dp background paddings and allow 1dp for rounding in the host.
+        val room = w - 13f - 2 * inset / density
         if (emergency) {
             v.fitEmergency(ctx, R.id.until, true, room.toInt(), 12, wrap = minDim >= 130)
             v.setViewVisibility(R.id.until, View.VISIBLE)
         } else {
-            dayLabel(ctx, v, s, room, density)
+            // The line below the timer has a shorter chord than the center of the dial.
+            val width = if (small && s.lastKnown == null) minOf(room, minDim * 0.45f) else room
+            dayLabel(ctx, v, s, width * density)
         }
         v.setImageViewResource(R.id.icon, s.pick(R.drawable.v2_cookie_on, R.drawable.v2_cookie_off, R.drawable.v2_cookie_unknown))
         v.setOnClickPendingIntent(android.R.id.background, openIntent(ctx, place, widgetId))
         return v
     }
 
-    private fun dayLabel(ctx: Context, v: RemoteViews, s: S, room: Float, density: Float) {
+    private fun dayLabel(ctx: Context, v: RemoteViews, s: S, roomPx: Float) {
         // Inside the dial: one line that shrinks to fit (no-break spaces keep "не за графіком" whole).
-        val until = (if (s.warning != null) ctx.getString(s.warning.short) else if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)).replace(' ', '\u00A0')
-        v.setTextViewText(R.id.until, until)
-        // Shrink the line to the space inside the ring (autosize needs a fixed height, which this layout doesn't have).
-        val scaledDensity = density * ctx.resources.configuration.fontScale
+        val warning = s.warning?.let { ctx.getString(it.short) } ?: s.lastKnown
+        val text = warning ?: if (s.next == null && !s.actual.offSchedule) statusText(ctx, s) else nextLabel(ctx, s, short = true)
+        val until = text.replace(' ', '\u00A0')
+        // Measure the same typeface and SP conversion as widget_v2_day, including nonlinear font scaling.
         val paint = drawTools.get()!!.measure
-        paint.textSize = 12f * scaledDensity
-        val w12 = paint.measureText(until) / density
-        var sp = if (w12 <= room) 12f else (kotlin.math.floor(12.0 * room / w12 * 2.0) / 2.0).toFloat().coerceIn(8f, 12f)
-        while (sp > 8f) {
-            paint.textSize = sp * scaledDensity
-            if (paint.measureText(until) / density <= room) break
+        val metrics = ctx.resources.displayMetrics
+        var sp = 12f
+        var fits: Boolean
+        while (true) {
+            paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+            fits = paint.measureText(until) <= roomPx
+            if (fits || sp <= 8f) break
             sp -= 0.5f
         }
-        v.setTextViewTextSize(R.id.until, android.util.TypedValue.COMPLEX_UNIT_SP, sp)
-        // Even the smallest size doesn't fit a tiny dial: the icon's colour carries the state alone.
-        paint.textSize = sp * scaledDensity
+        v.setTextViewTextSize(R.id.until, TypedValue.COMPLEX_UNIT_SP, sp)
         v.setInt(R.id.until, "setMaxLines", 1)
-        v.setContentDescription(R.id.until, s.warning?.let { ctx.getString(it.short) })
-        if (s.warning != null && paint.measureText(until) / density > room) v.setTextViewText(R.id.until, "⚠")
-        v.setViewVisibility(R.id.until, if (s.warning != null || paint.measureText(until) / density <= room) View.VISIBLE else View.GONE)
+        v.setContentDescription(R.id.until, warning)
+        v.setTextViewText(R.id.until, if (!fits && warning != null) "⚠" else until)
+        v.setViewVisibility(R.id.until, if (fits || warning != null) View.VISIBLE else View.GONE)
     }
 
     /** Layers: track, on, off, hand, hour labels. Hours are drawn only when the dial is big enough. */
@@ -404,6 +418,7 @@ object V2Widgets {
         val title = ctx.getString(R.string.v2_upcoming)
         v.setTextViewText(R.id.title, when {
             s.warning != null -> ctx.getString(s.warning.short)
+            s.lastKnown != null -> s.lastKnown
             multiple && place != null -> "${place.displayName(ctx)} · $title"
             else -> title
         })
@@ -493,13 +508,18 @@ object V2Widgets {
                 // "Not configured" is already shown on the right. Keep the whole
                 // address column for the name if the longer explanation won't fit.
                 val narrow = w < 260 * ctx.resources.configuration.fontScale
+                row.setViewVisibility(R.id.badge, if (narrow && s.lastKnown != null) View.GONE else View.VISIBLE)
                 row.setViewVisibility(R.id.where, if (!s.configured && narrow) View.GONE else View.VISIBLE)
-                row.setTextViewText(R.id.until, if (s.next != null) nextLabel(ctx, s, short = true) else shortState(ctx, s))
+                // Give the warning its own measured column instead of clipping it
+                // beside the address. Keep the schedule countdown in the row above.
+                row.setTextViewText(R.id.until, s.lastKnown ?: if (s.next != null) nextLabel(ctx, s, short = true) else shortState(ctx, s))
+                row.setContentDescription(R.id.until, s.lastKnown)
             } else {
                 listOf(R.id.name, R.id.countdown, R.id.until).forEach { color(row, ctx, it, "setTextColor", fg) }
                 // Dense rows: the countdown, or why there is none.
-                row.setTextViewText(R.id.until, shortState(ctx, s))
-                row.setViewVisibility(R.id.until, if (s.next == null) View.VISIBLE else View.GONE)
+                row.setTextViewText(R.id.until, s.lastKnown ?: shortState(ctx, s))
+                row.setViewVisibility(R.id.until, if (s.next == null || s.lastKnown != null) View.VISIBLE else View.GONE)
+                if (s.lastKnown != null) row.setViewVisibility(R.id.countdown, View.GONE)
             }
             if (s.warning?.emergency == true) {
                 val rowWidth = if (mode == 2) (w - 20) / 2 else w - 16

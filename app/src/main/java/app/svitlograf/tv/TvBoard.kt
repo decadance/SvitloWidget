@@ -201,7 +201,7 @@ class TvBoard(private val root: View, private val interactive: Boolean) {
         if (fact == null) factView.visibility = View.INVISIBLE else {
             val current = Facts.fresh(fact, System.currentTimeMillis()) != null
             val mismatch = current && s.power != Power.UNKNOWN && (s.power == Power.ON) != fact.on
-            val t = if (!current) ctx.getString(R.string.fact_unknown) else ctx.getString(
+            val t = Facts.lastKnownLabel(ctx, a) ?: if (a.outage != null) Facts.short(ctx, a) else if (!current) ctx.getString(R.string.fact_unknown) else ctx.getString(
                 if (fact.on == true) R.string.fact_on else R.string.fact_off,
                 Widget.duration(ctx, kyivMillisBetween(fact.since!!, now).coerceAtLeast(0)),
             )

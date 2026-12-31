@@ -53,8 +53,8 @@ import kotlin.concurrent.thread
 class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private val sp: SharedPreferences by lazy { getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE) }
-    private var shownRegions: List<RegionData> = emptyList()
-    private var regionsKey: Pair<Feed?, String>? = null
+    private var shownRegions: List<QueueCatalog.Region> = emptyList()
+    private var regionsKey: Triple<Feed?, String, String?>? = null
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in setOf("fetched_at", "last_error", "update_available")) runOnUiThread {
             if (!isFinishing && !isDestroyed) refresh()
@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
             val r = shownRegions.getOrNull(pos) ?: return@setOnItemClickListener
             val p = place
             if (r.id == p.region) return@setOnItemClickListener
-            placeChanged(p.copy(region = r.id, group = p.group?.takeIf { it in r.groups.keys }))
+            placeChanged(p.copy(region = r.id, group = null))
         }
 
         findViewById<TextInputEditText>(R.id.name).apply {
@@ -332,8 +332,10 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 // An address without a schedule yet takes the channel's one.
                 val now = place
-                if (!now.configured && now.channel == name && state.region != null && state.group != null) {
-                    placeChanged(now.copy(region = state.region, group = state.group))
+                val suggested = if (now.id == p.id && now.region == p.region && now.group == p.group)
+                    QueueCatalog.applyHint(now, state) else now
+                if (suggested != now) {
+                    placeChanged(suggested)
                 } else {
                     Widget.updateAll(this)
                     refresh()
@@ -363,33 +365,37 @@ class MainActivity : AppCompatActivity() {
         val name = p.channel ?: return getString(R.string.sb_hint)
         if (checkingChannel) return getString(R.string.sb_checking)
         val s = Svitlobot.state(this, name) ?: return getString(R.string.sb_checking)
-        if (s.checkedAt == 0L) return getString(R.string.sb_failed, s.error.orEmpty())
-        if (s.error == "no_posts") return getString(R.string.sb_no_posts, s.title)
+        if (s.error == "no_posts" && s.on == null) return getString(R.string.sb_page_unreadable)
+        if (s.checkedAt == 0L && s.on == null) return getString(R.string.sb_failed, s.error.orEmpty())
         val lines = mutableListOf(s.title)
         if (s.on != null && s.since != null) {
             val today = LocalDateTime.now(KYIV).toLocalDate()
             val at = s.since.format(if (s.since.toLocalDate() == today) hmFmt else footerFmt)
             val fresh = Facts.fresh(s, System.currentTimeMillis()) != null
             lines += getString(when {
-                !fresh -> R.string.sb_expired
+                !fresh && s.on -> R.string.sb_last_on_unconfirmed
+                !fresh -> R.string.sb_last_off_unconfirmed
                 s.on -> R.string.sb_now_on
                 else -> R.string.sb_now_off
             }, at)
-            lines += getString(R.string.sb_checked, kyivStamp(s.checkedAt))
-        }
+        } else lines += getString(R.string.v2_fact_unknown)
+        if (s.checkedAt > 0) lines += getString(R.string.sb_checked, kyivStamp(s.checkedAt))
         val lang = lang()
         fun label(region: String?, group: String?) =
-            "${feed?.region(region)?.name(lang) ?: region}, ${getString(R.string.group_fmt, group)}"
+            "${QueueCatalog.name(feed, region, lang) ?: region}, ${getString(R.string.group_fmt, group)}"
+        val candidates = s.candidates.filter { p.region == null || it.substringBefore('|') == p.region }
         lines += when {
             s.region != null && s.region == p.region && s.group == p.group -> getString(R.string.sb_group_same, label(s.region, s.group))
+            p.region != null && s.region != null && s.region != p.region -> getString(R.string.sb_group_no_region_match)
             s.region != null && p.configured -> getString(R.string.sb_group_other, label(s.region, s.group))
             s.region != null -> getString(R.string.sb_group_found, label(s.region, s.group))
-            s.candidates.size > 1 -> getString(R.string.sb_group_many, s.candidates.take(4).joinToString(", ") {
+            candidates.size > 1 -> getString(R.string.sb_group_many, candidates.take(4).joinToString(", ") {
                 label(it.substringBefore('|'), it.substringAfter('|'))
             })
+            p.region != null && s.candidates.isNotEmpty() && candidates.isEmpty() -> getString(R.string.sb_group_no_region_match)
             else -> getString(R.string.sb_group_unknown)
         }
-        s.error?.let { lines += getString(R.string.sb_last_error, it) }
+        s.error?.let { lines += if (it == "no_posts") getString(R.string.sb_page_unreadable) else getString(R.string.sb_last_error, it) }
         return lines.joinToString("\n")
     }
 
@@ -751,16 +757,15 @@ class MainActivity : AppCompatActivity() {
         // Region dropdown
         val region = feed?.region(p.region)
         val regionView = findViewById<MaterialAutoCompleteTextView>(R.id.region)
-        val nextKey = feed to lang
+        val nextKey = Triple(feed, lang, p.region)
         if (regionsKey != nextKey) {
             val collator = Collator.getInstance(locale())
-            shownRegions = feed?.regions.orEmpty().sortedWith(compareBy(collator) { it.name(lang) })
+            shownRegions = QueueCatalog.regions(feed, p.region).sortedWith(compareBy(collator) { it.name(lang) })
             regionView.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, shownRegions.map { it.name(lang) }))
             regionsKey = nextKey
         }
-        regionView.setText(region?.name(lang) ?: "", false)
-        findViewById<View>(R.id.region_layout).isEnabled = feed != null
-        if (feed == null) regionView.setText(getString(R.string.no_data_yet), false)
+        regionView.setText(QueueCatalog.name(feed, p.region, lang).orEmpty(), false)
+        findViewById<View>(R.id.region_layout).isEnabled = shownRegions.isNotEmpty()
 
         val staleNote = findViewById<TextView>(R.id.stale_note)
         val heldAt = prefs.heldAt(region?.id, p.group)
@@ -776,7 +781,8 @@ class MainActivity : AppCompatActivity() {
         val groups = findViewById<ChipGroup>(R.id.groups)
         groups.setOnCheckedStateChangeListener(null)
         groups.removeAllViews()
-        region?.sortedGroups?.forEach { g ->
+        findViewById<TextView>(R.id.group_hint).setText(QueueCatalog.hint(feed, p))
+        QueueCatalog.groups(feed, p.region, p.group).forEach { g ->
             val chip = layoutInflater.inflate(R.layout.item_chip, groups, false) as Chip
             chip.id = View.generateViewId()
             chip.text = g
