@@ -11,8 +11,8 @@ import java.time.LocalDate
 object Yasno {
     enum class Region(val id: String, val uk: String, val en: String, val region: Int, val dso: Int) {
         KYIV("kyiv", "Київ", "Kyiv", 25, 902),
-        DNIPRO_DNEM("dnipro-dnem", "м. Дніпро (ДнЕМ)", "Dnipro City (DNEM)", 3, 301),
-        DNIPRO_CEK("dnipro-cek", "м. Дніпро (ЦЕК)", "Dnipro City (CEK)", 3, 303);
+        DNIPRO_DNEM("dnipro-dnem", "м. Дніпро (ДТЕК ДнЕМ)", "Dnipro City (DTEK DNEM)", 3, 301),
+        DNIPRO_CEK("dnipro-cek", "Дніпропетровська область (ЦЕК)", "Dnipropetrovsk Region (CEK)", 3, 303);
 
         val url: String
             get() = "https://app.yasno.ua/api/blackout-service/public/shutdowns/regions/$region/dsos/$dso/planned-outages"
@@ -28,6 +28,7 @@ object Yasno {
         var emergency = false
         for (group in raw.keys()) {
             if (group == "updatedOn") continue
+            require(group in QueueCatalog.groups(null, r.id))
             val days = raw.getJSONObject(group)
             val at = Instant.parse(days.getString("updatedOn")).toEpochMilli()
             require(at in 1..now) { "invalid YASNO timestamp" }
@@ -36,6 +37,7 @@ object Yasno {
                 val d = days.optJSONObject(key) ?: continue
                 val date = LocalDate.parse(d.getString("date").take(10))
                 if (date != today && date != today.plusDays(1)) continue
+                require(date == if (key == "today") today else today.plusDays(1))
                 when (d.getString("status")) {
                     "WaitingForSchedule" -> continue
                     "EmergencyShutdowns" -> if (date == today) emergency = true

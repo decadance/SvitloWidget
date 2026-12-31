@@ -6,7 +6,6 @@ import java.time.LocalDate
  * The independent queue-ids.tsv fixture tracks the verified region and group IDs. */
 internal object QueueCatalog {
     const val ODESA = "odeska-oblast"
-    private const val CHERNIVTSI = "chernivetska-oblast"
 
     data class Region(val id: String, val uk: String, val en: String) {
         fun name(lang: String) = if (lang == "uk") uk else en
@@ -14,7 +13,6 @@ internal object QueueCatalog {
 
     private val known = (Backup.SOURCES.map { Region(it.id, it.uk, it.en) } + listOf(
         Region(Volyn.ID, "Волинська область", "Volyn Oblast"),
-        Region(CHERNIVTSI, "Чернівецька область", "Chernivtsi Region"),
     )).associateBy { it.id }
 
     private val pairs = (1..6).flatMap { listOf("$it.1", "$it.2") }
@@ -26,7 +24,7 @@ internal object QueueCatalog {
     private fun verified(id: String): List<String> = when (id) {
         "kyiv" -> kyiv
         "dnipropetrovska-oblast", "dnipro-dnem" -> dnem
-        CHERNIVTSI -> chernivtsi
+        Chernivtsi.ID -> chernivtsi
         Volyn.ID -> Volyn.GROUPS
         "kiivska-oblast", ODESA, "dnipro-cek", "lvivska-oblast", "poltavska-oblast",
         "cherkaska-oblast", "chernihivska-oblast", "kharkivska-oblast", "khmelnytska-oblast",
@@ -44,8 +42,10 @@ internal object QueueCatalog {
         return result.values.toList()
     }
 
+    fun knownName(id: String?, lang: String): String? = known[id]?.name(lang)
+
     fun name(feed: Feed?, id: String?, lang: String): String? =
-        known[id]?.name(lang) ?: feed?.region(id)?.name(lang) ?: id
+        knownName(id, lang) ?: feed?.region(id)?.name(lang) ?: id
 
     fun groups(feed: Feed?, region: String?, selected: String? = null): List<String> {
         if (region == null) return emptyList()

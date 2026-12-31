@@ -38,7 +38,7 @@ class RegionData(
     val groups: Map<String, List<DaySlots>>,
 ) {
     fun days(group: String): List<DaySlots> = groups[group].orEmpty()
-    fun name(lang: String) = if (lang == "uk") nameUk else nameEn
+    fun name(lang: String): String = QueueCatalog.knownName(id, lang) ?: if (lang == "uk") nameUk else nameEn
     val sortedGroups: List<String> by lazy { groups.keys.sortedWith(GroupOrder) }
 }
 
@@ -425,6 +425,7 @@ object Parser {
             var emergency = false
             var groups: Map<String, List<DaySlots>> = emptyMap()
             var hasSchedule = false
+            var hasEmergency = false
             skipWs()
             if (peek() != '}') {
                 while (true) {
@@ -439,7 +440,11 @@ object Parser {
                         }
                         "name_ua" -> nameUk = readOptString()
                         "name_en" -> nameEn = readOptString()
-                        "emergency" -> emergency = readOptBoolean()
+                        "emergency" -> {
+                            if (strict && (hasEmergency || peek() !in "tf")) throw JSONException("Invalid emergency flag")
+                            hasEmergency = true
+                            emergency = readOptBoolean()
+                        }
                         "schedule" -> {
                             if (strict && hasSchedule) throw JSONException("Duplicate schedule")
                             hasSchedule = true
@@ -521,6 +526,7 @@ object Parser {
                     expect(':')
                     skipWs()
                     if (idx < 0) {
+                        if (strict) throw JSONException("Invalid slot key")
                         skipValue()
                     } else {
                         val bit = 1L shl idx
@@ -840,7 +846,8 @@ class Snapshot(
                 if (d.date == todayDate) today = d
                 else if (d.date == tomorrowDate) tomorrow = d
             }
-            if (today == null) return Snapshot(Power.UNKNOWN, null, null, tomorrow, region?.emergency ?: false)
+            if (today == null || region?.emergency == true)
+                return Snapshot(Power.UNKNOWN, null, today, tomorrow, region?.emergency ?: false)
             val idx = Logic.slotIndex(now)
             val cur = today.off[idx]
             var next: LocalDateTime? = null

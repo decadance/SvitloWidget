@@ -500,6 +500,8 @@
     <string name="v2_log_send">Повідомити про проблему</string>
     <string name="v2_log_sub">Перегляньте звіт або виміряйте швидкодію</string>
     <string name="v2_log_crash_sub">Стався збій. Перегляньте звіт</string>
+    <string name="warn_disputed">⚠ Не підтверджено</string>
+    <string name="disputed_detail">Деякі інтервали не підтверджено або джерела суперечать одне одному. Графік лише орієнтовний.</string>
     <string name="warn_old">⚠ Застаріло</string>
     <string name="warn_emergency">⚠ Екстрені відключення</string>
     <string name="warn_schedule">Графік може не діяти</string>

@@ -56,13 +56,15 @@ class VolynTest {
         val html = javaClass.getResource("/volyn_site.html")!!.readText()
         val days = Volyn.parseSite(html)
         assertEquals(setOf(date), days.keys)
-        assertEquals(expected, describe(days.getValue(date)))
+        assertEquals(expected - "6.2", describe(days.getValue(date)))
+        assertTrue(Volyn.region(days).days("6.2").isEmpty())
     }
 
     @Test fun pictureAndTableAgree() {
         val a = Volyn.parsePicture(picture())!!
         val b = Volyn.parseSite(javaClass.getResource("/volyn_site.html")!!.readText()).getValue(date)
-        Volyn.GROUPS.forEach { assertTrue(it, a.getValue(it).contentEquals(b.getValue(it))) }
+        assertEquals(Volyn.GROUPS.toSet() - "6.2", b.keys)
+        b.keys.forEach { assertTrue(it, a.getValue(it).contentEquals(b.getValue(it))) }
     }
 
     @Test fun badPictureIsRejected() {

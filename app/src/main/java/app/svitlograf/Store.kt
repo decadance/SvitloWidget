@@ -135,8 +135,9 @@ class Prefs(private val ctx: Context) {
         get() = if (sp.contains("selected_place")) sp.getInt("selected_place", 1) else (places.firstOrNull()?.id ?: 1)
         set(v) = sp.edit { putInt("selected_place", v) }
 
-    fun bindWidget(widgetId: Int, placeId: Int) = sp.edit { putInt("widget_$widgetId", placeId) }
-    fun unbindWidget(widgetId: Int) = sp.edit {
+    // Configuration can finish immediately. Losing the binding would silently select the first address.
+    fun bindWidget(widgetId: Int, placeId: Int) = sp.edit(commit = true) { putInt("widget_$widgetId", placeId) }
+    fun unbindWidget(widgetId: Int) = sp.edit(commit = true) {
         remove("widget_$widgetId")
         sp.all.keys.filter { it.startsWith("ws_${widgetId}_") }.forEach { remove(it) }
     }
@@ -193,8 +194,23 @@ class Prefs(private val ctx: Context) {
         }.getOrDefault(emptyMap())
         set(v) = sp.edit { putString("volyn_pictures", JSONObject(v).toString()) }
 
+    internal fun setDisputed(id: String, day: LocalDate, groups: Set<String>) {
+        val key = "disputed_$id"
+        sp.edit {
+            if (groups.isEmpty()) remove(key)
+            else putStringSet(key, groups.map { "$day/$it" }.toSet())
+        }
+    }
+
+    internal fun disputed(region: String?, group: String?): Boolean {
+        if (region == null || group == null) return false
+        val keys = sp.getStringSet("disputed_$region", null) ?: return false
+        return "${LocalDate.now(KYIV)}/$group" in keys
+    }
+
     /** True when the source dropped [region] (or days of [group]) or its data could not be refreshed for over an hour. */
     fun isStale(region: String?, group: String? = null): Boolean {
+        if (disputed(region, group)) return true
         val backup = Backup.fetchedAt(ctx, region, group)
         val at = when {
             backup != null -> backup
@@ -463,18 +479,23 @@ object Store {
     fun mainFrozen(ctx: Context): Boolean = loadMain(ctx)?.day != LocalDate.now(KYIV)
 
     @Synchronized
-    fun sync(ctx: Context, trace: Int = Diagnostics.newRun()): Boolean {
-        val res = fetch(ctx, trace)
+    fun sync(
+        ctx: Context, trace: Int = Diagnostics.newRun(),
+        primary: (String, String?) -> Net.Reply = { url, tag -> Net.get(url, etag = tag) },
+        regional: (String, Long) -> String = { url, deadline -> Net.get(url, deadline = deadline).body },
+        volynSync: (Context, Feed?) -> Boolean = { context, feed -> Volyn.sync(context, feed) },
+    ): Boolean {
+        val res = fetch(ctx, trace, primary)
         val main = loadMain(ctx)
         val isFrozen = mainFrozen(ctx)
         var volyn = false
         val backupStart = Diagnostics.clock()
         val volynThread = Thread {
-            volyn = runCatching { Volyn.sync(ctx, main) }.onSuccess {
+            volyn = runCatching { volynSync(ctx, main) }.onSuccess {
                 Diagnostics.event(ctx, Step.VOLYN, if (it) Outcome.UPDATED else Outcome.UNCHANGED, trace, backupStart)
             }.onFailure { Diagnostics.event(ctx, Step.VOLYN, Outcome.FAILED, trace, backupStart) }.getOrDefault(false)
         }.apply { start() }
-        val backup = runCatching { Backup.refresh(ctx, main, isFrozen || res is Result.Failed) }
+        val backup = runCatching { Backup.refresh(ctx, main, isFrozen || res is Result.Failed, get = regional) }
             .getOrElse {
                 SourceHealth.record(ctx, "backup", false, "local", it.javaClass.simpleName)
                 Backup.Refresh(false, false)
@@ -534,7 +555,7 @@ object Store {
         val multi = places.size > 1
         for (s in Schedules.followed(places)) {
             val region = feed.region(s.region) ?: continue
-            if (prefs.isStale(s.region, s.group)) continue
+            if (region.emergency || prefs.isStale(s.region, s.group)) continue
             val seen = prefs.seen(s.region, s.group)
             val wantChanges = s.places.any { it.notifyChanges }
             if (seen != null && wantChanges) {

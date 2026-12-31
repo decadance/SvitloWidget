@@ -140,7 +140,8 @@ class FailoverTest {
         val empty = page().replace("[240,480,\"off\"],[660,900,\"off\"],[1290,1440,\"off\"]", "").replace("630", "0")
         val days = parse(empty).getJSONObject("schedule").getJSONObject("1.1")
         assertFalse(days.has(tomorrow.toString()))
-        assertTrue(SLOT_HM.all { days.getJSONObject(today.toString()).getInt(it) == 1 })
+        assertEquals(48, days.getJSONObject(today.toString()).length())
+        assertTrue(SLOT_HM.take(SLOTS).all { days.getJSONObject(today.toString()).getInt(it) == 1 })
     }
 
     @Test fun badFeedKeepsPreviousBodyTimeAndEtag() {

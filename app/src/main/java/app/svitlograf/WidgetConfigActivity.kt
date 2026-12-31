@@ -67,7 +67,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             card.findViewById<TextView>(R.id.option_title).text = p.displayName(this)
             val region = feed?.region(p.region)
             card.findViewById<TextView>(R.id.option_sub).text =
-                if (region != null && p.group != null) "${region.name(lang())} · ${getString(R.string.group_lower, p.group)}"
+                if (p.configured) "${QueueCatalog.name(feed, p.region, lang())} · ${getString(R.string.group_lower, p.group)}"
                 else getString(R.string.place_not_set)
             val power = prefs.displaySnapshot(region, p.group, now).power
             card.findViewById<ImageView>(R.id.option_badge).setImageResource(

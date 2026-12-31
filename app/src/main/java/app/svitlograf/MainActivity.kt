@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
     private fun placeChanged(p: Place) {
         prefs.updatePlace(p)
         Store.reseed(this, p)
-        if (p.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000) Sync.now(this)
+        Sync.onSelection(this, p)
         Widget.updateAll(this)
         Live.refresh(this)
         Shortcuts.update(this)
@@ -770,6 +770,7 @@ class MainActivity : AppCompatActivity() {
         val staleNote = findViewById<TextView>(R.id.stale_note)
         val heldAt = prefs.heldAt(region?.id, p.group)
         staleNote.text = when {
+            prefs.disputed(p.region, p.group) -> getString(R.string.disputed_detail)
             heldAt != null && Held.isWhole(this, region?.id) -> getString(R.string.stale_held, kyivStamp(heldAt))
             heldAt != null -> getString(R.string.stale_partial, kyivStamp(heldAt))
             region != null && prefs.isStale(region.id, p.group) -> getString(R.string.stale_failed, kyivStamp(prefs.fetchedAt(region.id, p.group)))

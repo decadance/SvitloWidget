@@ -42,7 +42,11 @@ object Volyn {
     }
 
     /** Refreshes the cache; true when the stored schedule changed. Keeps the last good data on any failure. */
-    fun sync(ctx: Context, base: Feed?): Boolean {
+    internal fun sync(
+        ctx: Context, base: Feed?,
+        pictures: (Prefs, RegionData?, LocalDate) -> Map<LocalDate, Map<String, BooleanArray>> = ::fromPictures,
+        site: (LocalDate) -> Map<LocalDate, Map<String, BooleanArray>> = ::fromSite,
+    ): Boolean {
         val prefs = Prefs(ctx)
         val f = file(ctx)
         if (base?.region(ID) != null) {
@@ -50,19 +54,20 @@ object Volyn {
             prefs.volynFetchedAt = 0
             return false
         }
-        if (f.exists() && prefs.places.none { it.region == ID }) return false
+        if (prefs.places.none { it.region == ID }) return false
         val today = java.time.LocalDateTime.now(KYIV).toLocalDate()
         val now = System.currentTimeMillis()
         val old = load(ctx)
-        val days = runCatching { fromPictures(prefs, old, today) }.getOrNull()?.takeIf { it.isNotEmpty() }
-            ?: if (now - prefs.volynSiteAt >= SITE_EVERY_MS) {
-                prefs.volynSiteAt = now
-                runCatching { fromSite(today) }.getOrNull()
-            } else null
-        days ?: return false
+        val images = runCatching { pictures(prefs, old, today) }.getOrDefault(emptyMap())
+        val table = if (today !in images && now - prefs.volynSiteAt >= SITE_EVERY_MS) {
+            prefs.volynSiteAt = now
+            runCatching { site(today) }.getOrDefault(emptyMap())
+        } else emptyMap()
+        val days = table + images
+        if (days.isEmpty()) return false
         val kept = keep(old, days, today)
         // A day the sources stopped listing stays, and the region turns stale instead of losing it.
-        if (kept.size == days.size) prefs.volynFetchedAt = now
+        if (today in days && kept.size == days.size) prefs.volynFetchedAt = now
         val json = toJson(region(kept))
         if (f.exists() && runCatching { f.readText() }.getOrNull() == json) return false
         val tmp = File(ctx.filesDir, "volyn.json.tmp")
@@ -124,7 +129,7 @@ object Volyn {
             val date = runCatching { LocalDate.parse(o.getString("dateGraph").take(10)) }.getOrNull() ?: continue
             if (date < today || date > today.plusDays(1)) continue
             val path = o.optJSONObject("imageUrl")?.optString("contentUrl").orEmpty()
-            if (!path.startsWith("/")) continue
+            if (!path.startsWith("/media/") || ".." in path || !path.endsWith(".png")) continue
             val id = o.optLong("id")
             if ((best[date]?.first ?: Long.MIN_VALUE) < id) best[date] = id to path
         }
@@ -252,13 +257,13 @@ object Volyn {
         val map: LinkedHashMap<String, BooleanArray>,
         val arrs: Array<BooleanArray>,
         val lastHours: Array<String?> = arrayOfNulls(12),
-        var extraSeen: HashSet<String>? = null,
     )
 
-    /** Address table rows grouped by date and subqueue; subqueues missing on a listed date have no outages. */
+    /** An omitted row is not evidence that the group has power. */
     fun parseSite(html: String): Map<LocalDate, Map<String, BooleanArray>> {
         val out = LinkedHashMap<LocalDate, MutableMap<String, BooleanArray>>()
         val states = HashMap<LocalDate, SiteDateState>(4)
+        val invalid = mutableSetOf<Pair<LocalDate, String>>()
         val len = html.length
         var pos = 0
         var lastDateStr = ""
@@ -279,7 +284,7 @@ object Volyn {
             while (gStart < gEnd && html[gStart] <= ' ') gStart++
             while (gEnd > gStart && html[gEnd - 1] <= ' ') gEnd--
             val gIdx = groupIndex(html, gStart, gEnd)
-            if (gIdx < 0 && !isGroup(html, gStart, gEnd)) {
+            if (gIdx < 0) {
                 pos = end1 + 5
                 continue
             }
@@ -323,7 +328,7 @@ object Volyn {
                 if (date == null) { lastState = null; continue }
                 ds = states.getOrPut(date) {
                     val map = LinkedHashMap<String, BooleanArray>(16)
-                    val arrs = Array(12) { idx -> BooleanArray(SLOTS).also { map[GROUPS[idx]] = it } }
+                    val arrs = Array(12) { BooleanArray(SLOTS) }
                     out[date] = map
                     SiteDateState(map, arrs)
                 }
@@ -332,27 +337,19 @@ object Volyn {
 
             val hStart = gt3 + 1
             val hLen = end3 - hStart
-            if (gIdx >= 0) {
-                val prev = ds.lastHours[gIdx]
-                if (prev != null) {
-                    if (prev.length == hLen && html.regionMatches(hStart, prev, 0, hLen)) continue
-                    val hours = html.substring(hStart, end3)
-                    val extra = ds.extraSeen ?: HashSet<String>(16).also { ds.extraSeen = it }
-                    if (!extra.add("${GROUPS[gIdx]}|$hours")) continue
-                } else {
-                    ds.lastHours[gIdx] = html.substring(hStart, end3)
-                }
-                parseSpans(html, hStart, end3, ds.arrs[gIdx])
-            } else {
-                val group = html.substring(gStart, gEnd)
-                val hours = html.substring(hStart, end3)
-                val extra = ds.extraSeen ?: HashSet<String>(16).also { ds.extraSeen = it }
-                if (!extra.add("$group|$hours")) continue
-                val off = ds.map.getOrPut(group) { BooleanArray(SLOTS) }
-                parseSpans(html, hStart, end3, off)
+            val prev = ds.lastHours[gIdx]
+            if (prev != null && prev.length == hLen && html.regionMatches(hStart, prev, 0, hLen)) continue
+            val group = GROUPS[gIdx]
+            val hours = html.substring(hStart, end3)
+            if (prev != null || !parseSpans(hours, ds.arrs[gIdx])) {
+                invalid.add(checkNotNull(lastDate) to group)
+                continue
             }
+            ds.lastHours[gIdx] = hours
+            ds.map[group] = ds.arrs[gIdx]
         }
-        return out
+        for ((date, group) in invalid) out[date]?.remove(group)
+        return out.filterValues { it.isNotEmpty() }
     }
 
     private fun groupIndex(s: String, start: Int, end: Int): Int {
@@ -362,62 +359,26 @@ object Volyn {
         return if (q in 0..5 && sub in 0..1) q * 2 + sub else -1
     }
 
-    private fun isGroup(s: String, start: Int, end: Int): Boolean {
-        if (end - start < 3 || s[start] !in '0'..'9') return false
-        var dot = -1
-        for (i in start until end) {
-            val c = s[i]
-            if (c == '.') {
-                if (dot >= 0 || i == start || i == end - 1) return false
-                dot = i
-            } else if (c !in '0'..'9') {
-                return false
-            }
-        }
-        return dot > 0
-    }
+    private val span = Regex("""(\d{1,2}):(00|30)\s*-\s*(\d{1,2}):(00|30)""")
 
-    private fun parseSpans(s: String, start: Int, end: Int, off: BooleanArray) {
-        var i = start
-        while (i < end) {
-            if (s[i] !in '0'..'9') { i++; continue }
-            val h1Start = i
-            while (i < end && s[i] in '0'..'9' && i - h1Start < 2) i++
-            if (i >= end || s[i] != ':' || i + 2 >= end) continue
-            val h1 = parseInt2(s, h1Start, i)
-            val m1 = parseInt2(s, i + 1, i + 3)
-            if (m1 < 0) continue
-            var j = i + 3
-            while (j < end && s[j] <= ' ') j++
-            if (j >= end || s[j] != '-') { i = j; continue }
-            j++
-            while (j < end && s[j] <= ' ') j++
-            val h2Start = j
-            while (j < end && s[j] in '0'..'9' && j - h2Start < 2) j++
-            if (j == h2Start || j >= end || s[j] != ':' || j + 2 >= end) { i = j; continue }
-            val h2 = parseInt2(s, h2Start, j)
-            val m2 = parseInt2(s, j + 1, j + 3)
-            if (m2 < 0) { i = j; continue }
-            val from = ((h1 * 60 + m1) / 30).coerceIn(0, SLOTS)
-            val to = ((h2 * 60 + m2 + 29) / 30).coerceIn(0, SLOTS)
-            for (k in from until to) off[k] = true
-            i = j + 3
+    private fun parseSpans(text: String, off: BooleanArray): Boolean {
+        var end = 0
+        for (part in text.split("<br>")) {
+            if (part.isBlank()) continue
+            val m = span.matchEntire(part.trim()) ?: return false
+            val (h1, m1, h2, m2) = m.destructured
+            val start = h1.toInt() * 2 + m1.toInt() / 30
+            if (start < end) return false
+            end = h2.toInt() * 2 + m2.toInt() / 30
+            if (end <= start || end > SLOTS) return false
+            for (i in start until end) off[i] = true
         }
-    }
-
-    private fun parseInt2(s: String, start: Int, end: Int): Int {
-        var v = 0
-        for (i in start until end) {
-            val d = s[i] - '0'
-            if (d !in 0..9) return -1
-            v = v * 10 + d
-        }
-        return v
+        return end > 0
     }
 
     fun region(days: Map<LocalDate, Map<String, BooleanArray>>): RegionData {
         val groups = (GROUPS + days.values.flatMap { it.keys }).distinct().associateWith { g ->
-            days.toSortedMap().map { (d, m) -> DaySlots(d, m[g] ?: BooleanArray(SLOTS)) }
+            days.toSortedMap().mapNotNull { (d, m) -> m[g]?.let { DaySlots(d, it) } }
         }
         return RegionData(ID, "Волинська область", "Volyn Oblast", false, groups)
     }

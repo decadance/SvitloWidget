@@ -509,7 +509,7 @@ class OnboardingActivity : AppCompatActivity() {
         if (previewOnly) { sample = p; return }
         prefs.updatePlace(p)
         Store.reseed(this, p)
-        if (p.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000) Sync.now(this)
+        Sync.onSelection(this, p)
         Widget.updateAll(this)
         Live.refresh(this)
         Shortcuts.update(this)

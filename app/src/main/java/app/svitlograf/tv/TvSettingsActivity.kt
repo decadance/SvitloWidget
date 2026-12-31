@@ -20,7 +20,6 @@ import app.svitlograf.QueueCatalog
 import app.svitlograf.R
 import app.svitlograf.Store
 import app.svitlograf.Sync
-import app.svitlograf.Volyn
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
@@ -269,7 +268,7 @@ class TvSettingsActivity : AppCompatActivity() {
         quiet = true
         prefs.updatePlace(p)
         Store.reseed(this, p)
-        if (p.region == Volyn.ID && System.currentTimeMillis() - prefs.volynFetchedAt > 15 * 60_000) Sync.now(this)
+        Sync.onSelection(this, p)
         Alarms.reschedule(this)
         buildNav()
         showPane()

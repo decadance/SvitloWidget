@@ -4,8 +4,8 @@ Android home-screen widget with Ukraine's rolling power-outage schedule for a ch
 
 - Repo: https://github.com/decadance/SvitloWidget (public, MIT, owner `decadance`)
 - Package / applicationId: `app.svitlograf`
-- GitHub release target: **2.3.1** (versionCode **37**), tag `v2.3.1`, APK `svitlograf-2.3.1.apk`.
-- Reserve code 38 or higher for subsequent updates.
+- GitHub release target: **2.3.1** (versionCode **38**), tag `v2.3.1-38`, APK `svitlograf-2.3.1-38.apk`.
+- Reserve code 39 or higher for subsequent updates.
 - Update feed (live): https://beta.decadance.me/svitlograf/latest.json
 - Privacy policy (live): https://beta.decadance.me/svitlograf/privacy.html (contact: viodance@gmail.com)
 - Both public flavors are free. The production Play release is built separately. Do not ship the store-compatible test flavor to production.
@@ -285,3 +285,4 @@ scripts/publish-update.sh app/build/outputs/apk/github/release/app-github-releas
 | 2.2.6 | 29 | GitHub and Alpha. Full emergency warnings, better text fit on small widgets and clearer schedule labels |
 | 2.3.0 | 36 | Material 3 Expressive, Glass, Meadow, schedule and widget fixes, optional diagnostics |
 | 2.3.1 | 37 | Offline region and group selection, last known SvitloBot status and day dial fixes |
+| 2.3.1 | 38 | Regional schedule validation, CEK coverage and widget address persistence |
