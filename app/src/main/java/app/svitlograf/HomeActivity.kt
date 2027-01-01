@@ -582,7 +582,9 @@ class HomeActivity : AppCompatActivity() {
         val sb = if (d.configured) Svitlobot.state(this, d.place.channel) else null
         val fresh = Facts.fresh(sb, System.currentTimeMillis()) != null
         if (fresh && sb?.since != null && (d.actual.outage == null || (d.state == Power.ON) == sb.on)) {
-            since.text = getString(R.string.channel_status, kyivStamp(sb.since.atZone(KYIV).toInstant().toEpochMilli()))
+            since.text = getString(R.string.sb_event_time,
+                kyivStamp(sb.since.atZone(KYIV).toInstant().toEpochMilli()),
+                getString(R.string.sb_checked, kyivStamp(sb.checkedAt)))
         } else if (d.warning == null && d.scheduled != Power.UNKNOWN && !d.actual.offSchedule) {
             val at = prefs.fetchedAt(d.region?.id, d.place.group)
             val source = if (at > 0) getString(R.string.by_schedule) + " · " + kyivStamp(at) else getString(R.string.by_schedule)
@@ -617,7 +619,9 @@ class HomeActivity : AppCompatActivity() {
             })
             count.visibility = View.GONE; wave.visibility = View.GONE
         }
-        if (sb == null) fact.visibility = View.GONE else {
+        // The status and both timestamps already describe a matching channel report.
+        val matchesPlan = fresh && !d.actual.offSchedule && d.state == d.scheduled && d.warning == null
+        if (sb == null || matchesPlan) fact.visibility = View.GONE else {
             fact.text = Facts.lastKnownLabel(this, d.actual) ?: if (fresh && d.actual.outage == null) getString(if (sb.on == true) R.string.v2_fact_on else R.string.v2_fact_off)
                 else if (d.actual.offSchedule) Facts.short(this, d.actual)
                 else getString(R.string.v2_fact_unknown)
@@ -790,6 +794,19 @@ class HomeActivity : AppCompatActivity() {
         }
         val view = findViewById<DayScheduleView>(R.id.sch_view)
         val empty = findViewById<TextView>(R.id.sch_empty)
+        val channel = if (schedTomorrow || !d.configured) null else Svitlobot.state(this, d.place.channel)
+        findViewById<MaterialButton>(R.id.sch_history).apply {
+            visibility = if (channel?.since != null) View.VISIBLE else View.GONE
+            setOnClickListener {
+                Svitlobot.state(context, place.channel)?.let { ChannelHistory.show(this@HomeActivity, it, LocalDateTime.now(KYIV)) }
+            }
+        }
+        view.facts = if (day == null || schedTomorrow) emptyList() else when {
+            channel != null && channel.on != null -> ChannelHistory.bands(channel, d.now, System.currentTimeMillis())
+            d.actual.outage != null && d.actual.since != null && d.actual.since <= d.now -> listOf(
+                DayScheduleView.Fact(V2.nowHours(maxOf(today.atStartOfDay(), d.actual.since)), V2.nowHours(d.now), true))
+            else -> emptyList()
+        }
         if (day == null) {
             view.visibility = View.GONE; empty.visibility = View.VISIBLE
             empty.text = getString(if (!d.configured) R.string.v2_setup else if (schedTomorrow) R.string.v2_no_tomorrow else R.string.not_published)
@@ -814,18 +831,6 @@ class HomeActivity : AppCompatActivity() {
             DayScheduleView.Block(a, b, isOff, "${t(a)} – ${t(b)}", getString(if (isOff) R.string.v2_block_off else R.string.v2_block_on, len))
         }
         view.nowH = if (!schedTomorrow) V2.nowHours(d.now) else null
-        // Today, off schedule: hatch the stretch the fact differs from the schedule, from the fact's change to now.
-        view.fact = if (schedTomorrow || !d.actual.offSchedule) null else {
-            val nowH = V2.nowHours(d.now)
-            val since = d.actual.since
-            val from = if (since == null || since.toLocalDate() != today) 0f else V2.nowHours(since).coerceAtMost(nowH)
-            // A fact a few minutes old still gets a visible band (about half an hour).
-            val shown = minOf(from, (nowH - 0.5f).coerceAtLeast(0f))
-            val off = d.actual.power == Power.OFF
-            val label = (if (d.actual.outage != null) Facts.short(this, d.actual) else getString(if (off) R.string.dev_live_off else R.string.dev_live_on)) +
-                (since?.takeIf { it.toLocalDate() == today }?.let { " · " + it.format(hm) } ?: "")
-            DayScheduleView.Fact(shown, nowH, off, label)
-        }
         val factOff = d.actual.power == Power.OFF
         if (!schedTomorrow && d.actual.offSchedule) chip(d.actual.outage?.let { Facts.note(this, d.actual, null, d.now, Facts.Form.FULL) }
                 ?: getString(if (factOff) R.string.dev_live_off else R.string.dev_live_on),

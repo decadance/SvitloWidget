@@ -533,6 +533,12 @@
     <string name="group_offline">You can choose your region and group offline. Connect to the internet to refresh the schedule.</string>
     <string name="group_info">Choose a nearby public channel. If the schedule matches, the app can fill in your group. The map uses cookies and Google Analytics.</string>
     <string name="setup_short">Choose a group</string>
+    <string name="sb_history">SvitloBot history</string>
+    <string name="sb_event_time">SvitloBot · since %1$s\n%2$s</string>
+    <string name="sb_history_on">Power on · %1$s</string>
+    <string name="sb_history_off">Power off · %1$s</string>
+    <string name="sb_history_stale">%1$s. Current status unconfirmed.</string>
+    <string name="sb_history_hint">The thin bar shows channel reports. Dots mark brief or isolated events. Times are in Kyiv time. Reports can arrive late.</string>
     <string name="channel_status">SvitloBot · %1$s</string>
     <string name="status_short_unknown">Unknown</string>
     <string name="fact_delay">SvitloBot checks during sync. Alerts may arrive late.</string>

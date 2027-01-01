@@ -126,15 +126,18 @@ object Notifier {
         else s.places.joinToString(", ") { it.displayName(ctx) } + " · " + ctx.getString(R.string.group_lower, s.group)
     }
 
-    fun powerChanged(context: Context, place: Place, state: Svitlobot.State, previous: Svitlobot.State) {
+    fun powerChanged(context: Context, place: Place, state: Svitlobot.State) {
         val ctx = context.localized()
         val on = state.on ?: return
         val at = state.since ?: return
         val title = ctx.getString(if (on) R.string.fact_returned else R.string.fact_lost, place.displayName(ctx))
         val body = buildList {
             add(ctx.getString(R.string.channel_status, at.format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))))
-            if (on && previous.since != null) add(ctx.getString(R.string.fact_duration,
-                Widget.duration(ctx, kyivMillisBetween(previous.since, at))))
+            val last = state.history.lastOrNull()
+            val previous = state.history.getOrNull(state.history.size - 2)
+            if (on && last?.at == at && previous != null && last.closes(previous)) {
+                add(ctx.getString(R.string.fact_duration, Widget.duration(ctx, kyivMillisBetween(previous.at, at))))
+            }
         }.joinToString(" · ")
         post(ctx, CH_FACT, 7000 + place.id, title, body, place.id)
     }

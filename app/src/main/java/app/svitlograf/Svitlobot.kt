@@ -5,6 +5,7 @@ import app.svitlograf.Diagnostics.Stage as Step
 
 import android.content.Context
 import androidx.core.content.edit
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,7 +26,17 @@ object Svitlobot {
     class Post(val id: Int, val at: Instant, val text: String)
 
     /** One switch, Kyiv wall-clock time. */
-    class Event(val on: Boolean, val at: LocalDateTime, val postId: Int)
+    data class Event(val on: Boolean, val at: LocalDateTime, val postId: Int, val previousMinutes: Int? = null) {
+        fun closes(previous: Event): Boolean {
+            if (previous.on == on || previous.at >= at || previous.postId >= postId) return false
+            if (KYIV.rules.getValidOffsets(previous.at).size != 1 || KYIV.rules.getValidOffsets(at).size != 1) return false
+            // Some channels skip post IDs. In that case require explicit duration evidence.
+            return if (previousMinutes != null) kyivMillisBetween(previous.at, at) == previousMinutes * 60_000L
+                else postId == previous.postId + 1
+        }
+    }
+
+    private const val HISTORY_LIMIT = 64
 
     class Channel(
         val name: String,
@@ -33,6 +44,7 @@ object Svitlobot {
         val events: List<Event>,
         /** Days from the latest "Розклад" post. */
         val schedule: List<DaySlots>,
+        val invalidLatest: Boolean = false,
     ) {
         val last: Event? get() = events.maxByOrNull { it.postId }
     }
@@ -53,6 +65,7 @@ object Svitlobot {
         val error: String?,
         /** Check attempt timestamp, including failed attempts (checkedAt is successful checks only). */
         val attemptedAt: Long = checkedAt,
+        val history: List<Event> = emptyList(),
     ) {
         fun toJson(): String = JSONObject()
             .put("name", name).put("title", title).put("checkedAt", checkedAt)
@@ -61,9 +74,21 @@ object Svitlobot {
             .put("region", region ?: JSONObject.NULL).put("group", group ?: JSONObject.NULL)
             .put("candidates", candidates.joinToString(","))
             .put("error", error ?: JSONObject.NULL).put("attemptedAt", attemptedAt)
+            .put("events", JSONArray().apply {
+                for (e in history) put(JSONArray().put(e.postId).put(e.at.toString()).put(e.on).put(e.previousMinutes ?: JSONObject.NULL))
+            })
             .toString()
 
         companion object {
+            private fun events(rows: JSONArray?): List<Event> = runCatching {
+                if (rows == null || rows.length() > HISTORY_LIMIT) return emptyList()
+                List(rows.length()) { i ->
+                    val row = rows.getJSONArray(i)
+                    Event(row.getBoolean(2), LocalDateTime.parse(row.getString(1)), row.getInt(0),
+                        row.optInt(3, -1).takeIf { it >= 0 })
+                }
+            }.getOrDefault(emptyList())
+
             fun fromJson(raw: String?): State? = runCatching {
                 val o = JSONObject(raw ?: return null)
                 fun str(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
@@ -74,6 +99,7 @@ object Svitlobot {
                     str("region"), str("group"),
                     o.optString("candidates").split(',').filter { it.isNotBlank() },
                     str("error"), o.optLong("attemptedAt", o.optLong("checkedAt")),
+                    events(o.optJSONArray("events")),
                 )
             }.getOrNull()
         }
@@ -106,7 +132,7 @@ object Svitlobot {
     private const val TIME_MARKER = "<time datetime=\""
     private const val TITLE_MARKER = "<meta property=\"og:title\" content=\""
 
-    fun parsePosts(html: String): List<Post> {
+    fun parsePosts(html: String, channel: String? = null): List<Post> {
         val len = html.length
         val out = ArrayList<Post>(24)
         var pos = html.indexOf(POST_MARKER)
@@ -118,7 +144,7 @@ object Svitlobot {
             val chunkEnd = if (nextPos >= 0) nextPos else len
             val slash = html.indexOf('/', valStart)
             val id = if (slash in (valStart + 1) until quote) parsePositiveInt(html, slash + 1, quote) else -1
-            if (id >= 0) {
+            if (id > 0 && (channel == null || html.substring(valStart, slash).equals(channel, ignoreCase = true))) {
                 val tDiv = html.indexOf(TEXT_MARKER, quote + 1)
                 if (tDiv in 0 until chunkEnd) {
                     val tGt = html.indexOf('>', tDiv + TEXT_MARKER.length)
@@ -149,6 +175,7 @@ object Svitlobot {
         for (i in start until end) {
             val d = s[i] - '0'
             if (d !in 0..9) return -1
+            if (v > (Int.MAX_VALUE - d) / 10) return -1
             v = v * 10 + d
         }
         return v
@@ -192,15 +219,26 @@ object Svitlobot {
         return sb.toString()
     }
 
-    private val eventRe = Regex("""(\d{1,2}):(\d{2})\s+Світло\s+(зникло|з.явилося)""")
+    private val eventRe = Regex("""(?<!\d)(\d{1,2}):(\d{2})\s+Світло\s+(зникло|з.явилося)""")
+
+    private val durationRe = Regex("""(Воно було|Його не було)\s+(?:(\d{1,3})\s*год\s*)?(\d{1,2})\s*хв(?![\p{L}\d])""")
 
     fun event(post: Post): Event? {
         val m = eventRe.find(post.text) ?: return null
         val posted = LocalDateTime.ofInstant(post.at, KYIV)
-        var at = posted.toLocalDate().atTime(m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2].toInt().coerceIn(0, 59))
+        val hour = m.groupValues[1].toInt()
+        val minute = m.groupValues[2].toInt()
+        if (hour > 23 || minute > 59) return null
+        var at = posted.toLocalDate().atTime(hour, minute)
         // "23:58 Світло зникло" posted at 00:03 belongs to the day before.
         if (at.isAfter(posted.plusMinutes(10))) at = at.minusDays(1)
-        return Event(m.groupValues[3] != "зникло", at, post.id)
+        val on = m.groupValues[3] != "зникло"
+        val duration = durationRe.find(post.text, m.range.last + 1)?.groupValues?.let { groups ->
+            val minutes = groups[3].toInt()
+            if (minutes >= 60 || (groups[1] == "Його не було") != on) null
+            else (groups[2].toIntOrNull() ?: 0) * 60 + minutes
+        }
+        return Event(on, at, post.id, duration)
     }
 
     private val dayRe = Regex("""на\s+(?:сьогодні|завтра)[^0-9]*(\d{2})\.(\d{2})\.(\d{4})""")
@@ -236,7 +274,7 @@ object Svitlobot {
     }
 
     fun parseChannel(name: String, html: String): Channel {
-        val posts = parsePosts(html)
+        val posts = parsePosts(html, name)
         val tIdx = html.indexOf(TITLE_MARKER)
         val title = if (tIdx >= 0) {
             val s = tIdx + TITLE_MARKER.length
@@ -246,16 +284,19 @@ object Svitlobot {
         var bestSchedId = Int.MIN_VALUE
         var sched: List<DaySlots> = emptyList()
         val events = ArrayList<Event>(posts.size)
+        var invalidId = -1
         for (i in posts.indices) {
             val p = posts[i]
-            event(p)?.let { events.add(it) }
+            val e = event(p)
+            if (e != null) events.add(e)
+            else if (eventRe.containsMatchIn(p.text)) invalidId = maxOf(invalidId, p.id)
             if (p.id > bestSchedId && p.text.contains("Розклад")) {
                 val parsed = schedule(p.text)
                 if (parsed.isNotEmpty()) { bestSchedId = p.id; sched = parsed }
             }
         }
         events.sortBy { it.postId }
-        return Channel(name, title, events, sched)
+        return Channel(name, title, events, sched, invalidId >= (events.lastOrNull()?.postId ?: 0))
     }
 
     /** Groups whose published schedule equals the channel's on every day both know (at least one). */
@@ -328,14 +369,15 @@ object Svitlobot {
         val attempted = System.currentTimeMillis()
         val state = try {
             val ch = parseChannel(name, fetchPage(name))
-            if (ch.events.isEmpty() && ch.schedule.isEmpty()) {
-                State(name, ch.title, 0, null, null, null, null, emptyList(), "no_posts", attempted)
+            if (ch.invalidLatest || (ch.events.isEmpty() && ch.schedule.isEmpty())) {
+                State(name, ch.title, 0, null, null, null, null, emptyList(),
+                    if (ch.invalidLatest) "invalid_event" else "no_posts", attempted)
             } else {
                 val all = Store.load(ctx)?.let { matches(it, ch.schedule) }.orEmpty()
                 val m = pick(all, place)
                 State(
                     name, ch.title, System.currentTimeMillis(), ch.last?.on, ch.last?.at, m?.region, m?.group,
-                    all.map { "${it.region}|${it.group}" }, null, attempted,
+                    all.map { "${it.region}|${it.group}" }, null, attempted, ch.events,
                 )
             }
         } catch (e: Exception) {
@@ -359,20 +401,28 @@ object Svitlobot {
             next.since.atZone(KYIV).toInstant().toEpochMilli() > next.checkedAt)
         val regressed = old?.since != null && next.since != null &&
             (next.since < old.since || (next.since == old.since && next.on != old.on))
+        val checked = LocalDateTime.ofInstant(Instant.ofEpochMilli(next.checkedAt), KYIV)
+        val cutoff = checked.toLocalDate().minusDays(1).atStartOfDay()
+        val combined = (old?.history.orEmpty() + next.history)
+            .filter { it.at >= cutoff }.distinct().sortedBy { it.postId }
+        val conflict = combined.zipWithNext().any { (a, b) ->
+            a.postId == b.postId || a.at > b.at || (a.at == b.at && a.on != b.on)
+        }
         val error = next.error ?: when {
-            invalid -> "invalid_event"
+            invalid || conflict || next.history.any { it.at > checked } -> "invalid_event"
             regressed -> "outdated_event"
             else -> null
         }
         if (error != null) {
             return old?.copy(error = error, attemptedAt = next.attemptedAt)
-                ?: next.copy(checkedAt = 0, on = null, since = null, error = error)
+                ?: next.copy(checkedAt = 0, on = null, since = null, error = error, history = emptyList())
         }
+        val history = combined.takeLast(HISTORY_LIMIT)
         if (next.on == null && old?.on != null) {
             // A parsed schedule-only page confirms the channel was reachable, not a new transition.
-            return next.copy(on = old.on, since = old.since)
+            return next.copy(on = old.on, since = old.since, history = history)
         }
-        return next
+        return next.copy(history = history)
     }
 
     internal fun shouldNotify(old: State?, saved: State, nowMs: Long): Boolean =
@@ -391,7 +441,7 @@ object Svitlobot {
         if (shouldNotify(old, saved, System.currentTimeMillis()) && old != null) {
             for (p in Prefs(ctx).places) {
                 if (p.channel == name && (if (saved.on == true) p.notifyOn else p.notifyOff))
-                    Notifier.powerChanged(ctx, p, saved, old)
+                    Notifier.powerChanged(ctx, p, saved)
             }
         }
         saved
@@ -406,7 +456,7 @@ object Svitlobot {
         val raw = ctx.getSharedPreferences(Prefs.NAME, Context.MODE_PRIVATE).getString("sb_$name", null) ?: return null
         val cached = stateCache[name]
         if (cached != null && (cached.first === raw || cached.first == raw)) return cached.second
-        return State.fromJson(raw).also { stateCache[name] = raw to it }
+        return State.fromJson(raw)?.takeIf { it.name == name }.also { stateCache[name] = raw to it }
     }
 
     /** Called from the periodic sync: one request per distinct channel. */
