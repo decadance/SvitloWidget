@@ -513,6 +513,17 @@
                         android:maxLines="2" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/sch_history"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:text="@string/sb_history"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_v2_bolt"
+                    app:iconGravity="textStart" />
+
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/sch_chips"
                     android:layout_width="match_parent"

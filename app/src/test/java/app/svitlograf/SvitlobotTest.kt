@@ -48,7 +48,7 @@ class SvitlobotTest {
     }
 
     @Test fun schedulePostOfChannel() {
-        val ch = Svitlobot.parseChannel("x", html)
+        val ch = Svitlobot.parseChannel("svitlobot_DesantniyBylv", html)
         assertEquals(1, ch.schedule.size)
         assertEquals(LocalDate.of(2026, 12, 5), ch.schedule[0].date)
         assertEquals("10:00–12:30", Logic.formatDay(ch.schedule[0]))
@@ -75,7 +75,7 @@ class SvitlobotTest {
         val mine = Place(1, "", "odeska-oblast", "2.2")
         assertEquals("2.2", Svitlobot.pick(m, mine)!!.group)
         // A date the feed doesn't know matches nothing.
-        assertTrue(Svitlobot.matches(feed, Svitlobot.parseChannel("x", html).schedule).isEmpty())
+        assertTrue(Svitlobot.matches(feed, Svitlobot.parseChannel("svitlobot_DesantniyBylv", html).schedule).isEmpty())
     }
 
     @Test fun stateRoundTrip() {

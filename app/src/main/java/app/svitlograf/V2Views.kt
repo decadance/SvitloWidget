@@ -346,16 +346,15 @@ class DayBarsView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
 /** One day as a vertical timeline: an hour grid with a card per stretch and a "now" line. */
 class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     class Block(val from: Float, val to: Float, val off: Boolean, val time: String, val label: String)
-    /** The stretch where SvitloBot's fact differs from the schedule (up to now): hatched in the actual state's colour. */
-    class Fact(val from: Float, val to: Float, val off: Boolean, val label: String)
+    /** A separate observation track. Equal endpoints represent one event with unknown duration. */
+    data class Fact(val from: Float, val to: Float, val off: Boolean)
     var blocks: List<Block> = emptyList(); var nowH: Float? = null; var nowLabel = ""
-    var fact: Fact? = null
+    var facts: List<Fact> = emptyList()
     var onColor = 0; var offColor = 0; var onBg = 0; var offBg = 0; var onFg = 0; var offFg = 0
     var gridColor = 0; var textColor = 0; var handColor = 0; var bgColor = 0
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val clipPath = Path()
 
     private fun hourH() = dp(46f)
 
@@ -366,13 +365,13 @@ class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
         fun y(h: Float) = top0 + h * hh
         t.typeface = V2.sans(600); t.textSize = minOf(sp(12f), dp(16f)); t.color = textColor; t.textAlign = Paint.Align.LEFT
         val barL = maxOf(dp(48f), t.measureText("00:00") + dp(10f))
-        val cardL = barL + dp(24f); val right = width.toFloat()
+        val cardL = barL + dp(if (facts.isEmpty()) 24f else 40f); val right = width.toFloat()
         val markerY = nowH?.let { y(it) }
         // At a block boundary the floating time would cover the interval or its status.
         // Move the clock into the gutter and leave the text column clear in that case.
         val inGutter = markerY != null && (markerY < dp(32f) || blocks.any {
             markerY >= y(it.from) && markerY <= minOf(y(it.to), y(it.from) + dp(68f)) + dp(28f)
-        } || fact != null)
+        } || facts.isNotEmpty())
         p.color = gridColor; p.strokeWidth = dp(1f)
         val ty = t.textSize / 3
         for (h in 0..24) {
@@ -415,39 +414,27 @@ class DayScheduleView @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
                 c.drawText(line, x16, a + h / 2 + t.textSize / 3, t)
             }
         }
-        fact?.let { dv ->
-            val a = y(dv.from) + pad2; val e = maxOf(y(dv.to) - pad2, a + dp(8f))
-            rect.set(cardL, a, right, e)
-            val boxH = rect.height()
-            val boxW = rect.width()
-            val save = c.save()
-            clipPath.reset(); clipPath.addRoundRect(rect, r20, r20, Path.Direction.CW)
-            c.clipPath(clipPath)
-            p.style = Paint.Style.FILL
-            p.color = if (dv.off) offBg else onBg; c.drawRect(rect, p)
-            p.color = if (dv.off) offColor else onColor; p.alpha = 70; p.strokeWidth = dp(6f)
-            var x = rect.left - boxH
-            val step = dp(16f)
-            while (x < rect.right) { c.drawLine(x, rect.bottom, x + boxH, rect.top, p); x += step }
-            p.alpha = 255
-            c.restoreToCount(save)
-            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2f); p.color = if (dv.off) offColor else onColor
-            val d1 = dp(1f)
-            rect.set(cardL + d1, a + d1, right - d1, e - d1)
-            c.drawRoundRect(rect, dp(19f), dp(19f), p)
-            p.style = Paint.Style.FILL
-            // The bar on the left too: the actual state, not the schedule.
-            rect.set(barL, a, barL + barW, e)
-            c.drawRoundRect(rect, r7, r7, p)
-            t.textSize = sp13; t.typeface = bold; t.color = if (dv.off) offFg else onFg
-            val maxW = boxW - dp(32f)
-            var label = dv.label
-            while (label.length > 4 && t.measureText(label) > maxW) label = label.dropLast(2).trimEnd() + "…"
-            if (boxH >= dp(26f)) c.drawText(label, x16, a + minOf(boxH / 2 + sp13 / 3, dp(14f) + sp13), t)
+        val track = barL + dp(26f)
+        for (fact in facts) {
+            p.color = if (fact.off) offColor else onColor
+            c.drawRect(track - dp(4f), y(fact.from), track + dp(4f), y(fact.to), p)
+        }
+        // The symbol is centred at the event, without extending either endpoint.
+        for (fact in facts) {
+            val a = y(fact.from)
+            val e = y(fact.to)
+            if (e - a >= dp(8f)) continue
+            val mid = (a + e) / 2
+            // Offset opposite markers so a new event cannot cover a one-minute pulse.
+            val x = track + dp(if (fact.off) 5f else -5f)
+            p.color = bgColor
+            c.drawCircle(x, mid, dp(5.5f), p)
+            p.color = if (fact.off) offColor else onColor
+            c.drawCircle(x, mid, dp(4.5f), p)
         }
         markerY?.let { yy ->
             p.color = handColor; p.strokeWidth = dp(3f)
-            c.drawLine(barL - dp(8f), yy, if (inGutter) cardL else right, yy, p)
+            c.drawLine(barL - dp(8f), yy, if (facts.isNotEmpty()) barL + barW else if (inGutter) cardL else right, yy, p)
             p.style = Paint.Style.FILL
             t.typeface = bold
             t.textSize = minOf(sp(12f), dp(15f))

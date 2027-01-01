@@ -1,0 +1,4 @@
+{
+  "uk": "• У «Графіку» можна переглянути події СвітлоБота. Короткі ввімкнення й вимкнення залишаються в історії, навіть коли світло знову за графіком.\n• Фактичну тривалість показуємо окремо від планового графіка.\n• На головному екрані видно час події та останньої перевірки каналу.",
+  "en": "• Open Schedule to see SvitloBot history. Brief power cuts and restorations stay visible when power follows the schedule again.\n• Reported intervals appear separately from the planned schedule, with their actual duration.\n• The home screen shows the event time and the last successful channel check separately."
+}

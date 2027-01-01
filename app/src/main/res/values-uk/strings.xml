@@ -531,6 +531,12 @@
     <string name="group_offline">Регіон і чергу можна вибрати офлайн. Підключіться до інтернету, щоб оновити графік.</string>
     <string name="group_info">Виберіть публічний канал поруч. Якщо графіки збігаються, застосунок може визначити чергу. Карта використовує файли cookie й Google Analytics.</string>
     <string name="setup_short">Виберіть чергу</string>
+    <string name="sb_history">Події СвітлоБота</string>
+    <string name="sb_event_time">СвітлоБот · з %1$s\n%2$s</string>
+    <string name="sb_history_on">Зі світлом · %1$s</string>
+    <string name="sb_history_off">Без світла · %1$s</string>
+    <string name="sb_history_stale">%1$s. Поточний стан не підтверджено.</string>
+    <string name="sb_history_hint">Тонка смуга на графіку показує дані каналу, крапки — короткі або окремі події. Час за Києвом. Повідомлення можуть надходити із затримкою.</string>
     <string name="channel_status">СвітлоБот · %1$s</string>
     <string name="status_short_unknown">Невідомо</string>
     <string name="fact_delay">СвітлоБот перевіряється під час синхронізації. Сповіщення можуть запізнюватися.</string>
